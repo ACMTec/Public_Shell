@@ -520,7 +520,7 @@ jobs:
     if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && needs.play-graphics.result == 'success' && (inputs.channel == '' || inputs.channel == 'android-play')
     needs: [nikatru-pin, nikatru-approve, gate, play-graphics]
     runs-on: ubuntu-24.04
-    timeout-minutes: 70
+    timeout-minutes: 150
     permissions:
       contents: read
       id-token: write
@@ -722,8 +722,21 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Bound the Gradle and Kotlin daemons' memory (two emulators share this runner)
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle"
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError' 'kotlin.daemon.jvmargs=-Xmx1g' 'org.gradle.workers.max=2' 'org.gradle.parallel=false' >> "$HOME/.gradle/gradle.properties"
+          cat "$HOME/.gradle/gradle.properties"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Boot one Android emulator per Play set (the register's frame sizes)
         timeout-minutes: 16
+        env:
+          BOOT_EMULATOR_MEMORY_MB: "3072"
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -743,7 +756,7 @@ jobs:
           done < "${RUNNER_TEMP}/play-avds.txt"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Publish the red step's FINDING line (red run only)
         if: failure()
         run: |
@@ -752,7 +765,7 @@ jobs:
           node tooling/ci/red-finding.mjs --publish
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.11 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.12 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: List the booted Play emulators (the pinned adb boot-emulator.sh exported)
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -760,7 +773,7 @@ jobs:
           "${BOOT_EMULATOR_ADB}" devices -l
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: flutter pub get
         working-directory: apps/${{ matrix.app }}
         run: |
@@ -769,7 +782,7 @@ jobs:
           flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Provision throwaway confirmed user
         id: user
         env:
@@ -781,7 +794,7 @@ jobs:
           node tooling/store/capture-account.mjs provision
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Capture the set
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -797,7 +810,7 @@ jobs:
           node tooling/store/capture-deadline.mjs --minutes 45 -- node tooling/store/capture-play-screenshots.mjs --app "$APP" --locale "$LOCALE" --android-avds "${RUNNER_TEMP}/play-avds.json"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No string overflowed its box in a captured frame
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -805,7 +818,7 @@ jobs:
           node tooling/store/capture-overflow.mjs --channel android-play --locale "$LOCALE" --profile-blind
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The captured set satisfies the listing-asset guard
         id: listing
         run: |
@@ -814,7 +827,7 @@ jobs:
           node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission --channel android-play --locale "$LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Re-derive every set the register derives from this capture
         id: finish
         run: |
@@ -826,15 +839,16 @@ jobs:
           echo "paths=$(tr '\n' ' ' < "${RUNNER_TEMP}/finish-capture.txt")" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every derived set was derived from the files in this tree
+        id: first_done
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-derived-sets.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Re-derive the site copies of the Play phone frames (tooling/site-shots.json)
         id: site
         run: |
@@ -860,7 +874,7 @@ jobs:
           echo "paths=$(tr '\n' ' ' < "${RUNNER_TEMP}/site-shots.txt")" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every site copy is derived from the frame on disk
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -868,7 +882,7 @@ jobs:
           node tooling/sites/derive-site-shots.mjs --check
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install the fleet Playwright (lockfile)
         working-directory: _playwright
         run: |
@@ -877,7 +891,7 @@ jobs:
           node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --no-audit --no-fund
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Re-render the social cards drawn from a re-captured frame (tooling/sites/nikatru-og-cards.json)
         id: og
         run: |
@@ -890,7 +904,7 @@ jobs:
           echo "paths=$(tr '\n' ' ' < "${RUNNER_TEMP}/og-cards.txt")" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Site integrity — the frames, the site copies and the social cards agree
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -902,7 +916,7 @@ jobs:
           node tooling/ci/check-site-integrity.mjs . $sites
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.25 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store FAILED-not-a-listing-set-${{ github.run_id }}-${{ matrix.app }}${{ matrix.suffix }} in the bridge's private home (generated)
         if: failure()
         shell: bash
@@ -925,7 +939,7 @@ jobs:
           node --single-threaded tooling/store/measure-frame-ink.mjs "apps/${APP}/store/android-play/${LOCALE_DIR}screenshots" "apps/${APP}/store/android-play/${LOCALE_DIR}screenshots-tablet"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.26 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.27 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store play-screenshots-${{ matrix.app }}${{ matrix.suffix }} in the bridge's private home (generated)
         if: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
         shell: bash
@@ -988,6 +1002,213 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Batch language 2 — capture and check it on this leg's build
+        id: more1
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_1 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "150"
+          MORE_LOCALE: ${{ matrix.more_1 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel android-play --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.31 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_1 }} for this run's later jobs (generated)
+        id: nikatru-stage-2
+        if: ${{ !cancelled() && steps.more1.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/android-play/${{ matrix.more_1 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_1 }} for this run's later jobs (generated)
+        id: nikatru-seal-2
+        if: ${{ (!cancelled() && steps.more1.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-2.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_1 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_1 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more1.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-2.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_1 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 3 — capture and check it on this leg's build
+        id: more2
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_2 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "150"
+          MORE_LOCALE: ${{ matrix.more_2 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel android-play --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.33 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_2 }} for this run's later jobs (generated)
+        id: nikatru-stage-3
+        if: ${{ !cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/android-play/${{ matrix.more_2 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_2 }} for this run's later jobs (generated)
+        id: nikatru-seal-3
+        if: ${{ (!cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-3.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_2 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_2 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-3.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_2 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 4 — capture and check it on this leg's build
+        id: more3
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_3 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "150"
+          MORE_LOCALE: ${{ matrix.more_3 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel android-play --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.35 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_3 }} for this run's later jobs (generated)
+        id: nikatru-stage-4
+        if: ${{ !cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/android-play/${{ matrix.more_3 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_3 }} for this run's later jobs (generated)
+        id: nikatru-seal-4
+        if: ${{ (!cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-4.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_3 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_3 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-4.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_3 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 5 — capture and check it on this leg's build
+        id: more4
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_4 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "150"
+          MORE_LOCALE: ${{ matrix.more_4 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel android-play --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.37 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_4 }} for this run's later jobs (generated)
+        id: nikatru-stage-5
+        if: ${{ !cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/android-play/${{ matrix.more_4 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_4 }} for this run's later jobs (generated)
+        id: nikatru-seal-5
+        if: ${{ (!cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-5.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_4 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_4 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-5.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_4 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Name every language of this leg that failed (a retry asks for exactly these)
+        if: ${{ always() }}
+        env:
+          FIRST_OUTCOME: ${{ steps.first_done.outcome }}
+          MORE_LOCALES: ${{ toJSON(matrix.more) }}
+          HANDOFF_EXPECTED: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+          FIRST_HANDOFF: ${{ matrix.dir != '' && steps.handoff0.outcome || '' }}
+          HANDOFFS: ${{ steps.handoff1.outcome }},${{ steps.handoff2.outcome }},${{ steps.handoff3.outcome }},${{ steps.handoff4.outcome }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs report --first "$LOCALE" --first-outcome "$FIRST_OUTCOME" --more "$MORE_LOCALES" --handoff-expected "$HANDOFF_EXPECTED" --first-handoff "$FIRST_HANDOFF" --handoffs "$HANDOFFS"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.39 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Propose the set for human review (pull request)
         if: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir == '' }}
         env:
@@ -1023,7 +1244,7 @@ jobs:
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.30 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.40 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Purge the throwaway user
         if: always()
         env:
@@ -1041,7 +1262,7 @@ jobs:
           node tooling/store/capture-account.mjs purge
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.31 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.41 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -1478,7 +1699,7 @@ jobs:
     if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && (inputs.channel == 'windows-store' || inputs.channel == 'macos-appstore')
     needs: [nikatru-pin, nikatru-approve, gate]
     runs-on: ${{ inputs.channel == 'windows-store' && 'windows-2025' || 'macos-26' }}
-    timeout-minutes: 45
+    timeout-minutes: 120
     permissions:
       contents: read
       id-token: write
@@ -1742,6 +1963,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.16 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Every derived set was derived from the files in this tree
+        id: first_done
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1796,7 +2018,7 @@ jobs:
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
       - name: Stage locale-set-${{ matrix.locale }} for this run's later jobs (generated)
-        id: nikatru-stage-2
+        id: nikatru-stage-6
         if: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir != '' }}
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -1805,8 +2027,8 @@ jobs:
           NIKATRU_IF_NO_FILES: error
         run: node tooling/ci/shell-handoff.mjs stage
       - name: Seal locale-set-${{ matrix.locale }} for this run's later jobs (generated)
-        id: nikatru-seal-2
-        if: ${{ (!inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir != '') && steps.nikatru-stage-2.outputs.has == 'true' }}
+        id: nikatru-seal-6
+        if: ${{ (!inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir != '') && steps.nikatru-stage-6.outputs.has == 'true' }}
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -1814,7 +2036,7 @@ jobs:
           NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.locale }}-${{ github.run_id }}-run
         run: node tooling/ci/shell-handoff.mjs seal
       - name: Hand off locale-set-${{ matrix.locale }} to this run's later jobs, sealed (generated)
-        if: ${{ (!inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir != '') && steps.nikatru-seal-2.outcome == 'success' }}
+        if: ${{ (!inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir != '') && steps.nikatru-seal-6.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: nikatru-handoff-locale-set-${{ matrix.locale }}
@@ -1823,6 +2045,549 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Batch language 2 — capture and check it on this leg's build
+        id: more1
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_1 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "120"
+          MORE_LOCALE: ${{ matrix.more_1 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.23 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_1 }} for this run's later jobs (generated)
+        id: nikatru-stage-7
+        if: ${{ !cancelled() && steps.more1.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_1 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_1 }} for this run's later jobs (generated)
+        id: nikatru-seal-7
+        if: ${{ (!cancelled() && steps.more1.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-7.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_1 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_1 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more1.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-7.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_1 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 3 — capture and check it on this leg's build
+        id: more2
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_2 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "120"
+          MORE_LOCALE: ${{ matrix.more_2 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.25 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_2 }} for this run's later jobs (generated)
+        id: nikatru-stage-8
+        if: ${{ !cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_2 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_2 }} for this run's later jobs (generated)
+        id: nikatru-seal-8
+        if: ${{ (!cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-8.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_2 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_2 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-8.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_2 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 4 — capture and check it on this leg's build
+        id: more3
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_3 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "120"
+          MORE_LOCALE: ${{ matrix.more_3 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.27 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_3 }} for this run's later jobs (generated)
+        id: nikatru-stage-9
+        if: ${{ !cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_3 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_3 }} for this run's later jobs (generated)
+        id: nikatru-seal-9
+        if: ${{ (!cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-9.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_3 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_3 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-9.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_3 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 5 — capture and check it on this leg's build
+        id: more4
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_4 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "120"
+          MORE_LOCALE: ${{ matrix.more_4 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.29 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_4 }} for this run's later jobs (generated)
+        id: nikatru-stage-10
+        if: ${{ !cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_4 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_4 }} for this run's later jobs (generated)
+        id: nikatru-seal-10
+        if: ${{ (!cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-10.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_4 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_4 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-10.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_4 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 6 — capture and check it on this leg's build
+        id: more5
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_5 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "120"
+          MORE_LOCALE: ${{ matrix.more_5 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.31 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_5 }} for this run's later jobs (generated)
+        id: nikatru-stage-11
+        if: ${{ !cancelled() && steps.more5.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_5 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_5 }} for this run's later jobs (generated)
+        id: nikatru-seal-11
+        if: ${{ (!cancelled() && steps.more5.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-11.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_5 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_5 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more5.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-11.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_5 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 7 — capture and check it on this leg's build
+        id: more6
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_6 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "120"
+          MORE_LOCALE: ${{ matrix.more_6 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.33 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_6 }} for this run's later jobs (generated)
+        id: nikatru-stage-12
+        if: ${{ !cancelled() && steps.more6.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_6 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_6 }} for this run's later jobs (generated)
+        id: nikatru-seal-12
+        if: ${{ (!cancelled() && steps.more6.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-12.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_6 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_6 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more6.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-12.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_6 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 8 — capture and check it on this leg's build
+        id: more7
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_7 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "120"
+          MORE_LOCALE: ${{ matrix.more_7 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.35 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_7 }} for this run's later jobs (generated)
+        id: nikatru-stage-13
+        if: ${{ !cancelled() && steps.more7.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_7 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_7 }} for this run's later jobs (generated)
+        id: nikatru-seal-13
+        if: ${{ (!cancelled() && steps.more7.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-13.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_7 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_7 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more7.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-13.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_7 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 9 — capture and check it on this leg's build
+        id: more8
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_8 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "120"
+          MORE_LOCALE: ${{ matrix.more_8 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.37 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_8 }} for this run's later jobs (generated)
+        id: nikatru-stage-14
+        if: ${{ !cancelled() && steps.more8.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_8 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_8 }} for this run's later jobs (generated)
+        id: nikatru-seal-14
+        if: ${{ (!cancelled() && steps.more8.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-14.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_8 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_8 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more8.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-14.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_8 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 10 — capture and check it on this leg's build
+        id: more9
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_9 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "120"
+          MORE_LOCALE: ${{ matrix.more_9 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.39 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_9 }} for this run's later jobs (generated)
+        id: nikatru-stage-15
+        if: ${{ !cancelled() && steps.more9.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_9 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_9 }} for this run's later jobs (generated)
+        id: nikatru-seal-15
+        if: ${{ (!cancelled() && steps.more9.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-15.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_9 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_9 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more9.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-15.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_9 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 11 — capture and check it on this leg's build
+        id: more10
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_10 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "120"
+          MORE_LOCALE: ${{ matrix.more_10 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.41 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_10 }} for this run's later jobs (generated)
+        id: nikatru-stage-16
+        if: ${{ !cancelled() && steps.more10.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_10 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_10 }} for this run's later jobs (generated)
+        id: nikatru-seal-16
+        if: ${{ (!cancelled() && steps.more10.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-16.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_10 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_10 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more10.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-16.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_10 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 12 — capture and check it on this leg's build
+        id: more11
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_11 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "120"
+          MORE_LOCALE: ${{ matrix.more_11 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.43 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_11 }} for this run's later jobs (generated)
+        id: nikatru-stage-17
+        if: ${{ !cancelled() && steps.more11.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_11 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_11 }} for this run's later jobs (generated)
+        id: nikatru-seal-17
+        if: ${{ (!cancelled() && steps.more11.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-17.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_11 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_11 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more11.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-17.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_11 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Name every language of this leg that failed (a retry asks for exactly these)
+        if: ${{ always() }}
+        env:
+          FIRST_OUTCOME: ${{ steps.first_done.outcome }}
+          MORE_LOCALES: ${{ toJSON(matrix.more) }}
+          HANDOFF_EXPECTED: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+          FIRST_HANDOFF: ${{ matrix.dir != '' && steps.handoff0.outcome || '' }}
+          HANDOFFS: ${{ steps.handoff1.outcome }},${{ steps.handoff2.outcome }},${{ steps.handoff3.outcome }},${{ steps.handoff4.outcome }},${{ steps.handoff5.outcome }},${{ steps.handoff6.outcome }},${{ steps.handoff7.outcome }},${{ steps.handoff8.outcome }},${{ steps.handoff9.outcome }},${{ steps.handoff10.outcome }},${{ steps.handoff11.outcome }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs report --first "$LOCALE" --first-outcome "$FIRST_OUTCOME" --more "$MORE_LOCALES" --handoff-expected "$HANDOFF_EXPECTED" --first-handoff "$FIRST_HANDOFF" --handoffs "$HANDOFFS"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.45 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Propose the set for human review (pull request)
         if: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir == '' }}
         env:
@@ -1859,7 +2624,7 @@ jobs:
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.23 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.46 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Purge the throwaway user
         if: always()
         env:
@@ -1877,7 +2642,7 @@ jobs:
           node tooling/store/capture-account.mjs purge
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.24 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.47 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -1896,7 +2661,7 @@ jobs:
     if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && (inputs.channel == 'ios-appstore')
     needs: [nikatru-pin, nikatru-approve, gate]
     runs-on: macos-26
-    timeout-minutes: 114
+    timeout-minutes: 180
     permissions:
       contents: read
       id-token: write
@@ -2194,6 +2959,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every derived set was derived from the files in this tree
+        id: first_done
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2271,7 +3037,7 @@ jobs:
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
       - name: Stage locale-set-${{ matrix.locale }} for this run's later jobs (generated)
-        id: nikatru-stage-3
+        id: nikatru-stage-18
         if: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir != '' }}
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -2280,8 +3046,8 @@ jobs:
           NIKATRU_IF_NO_FILES: error
         run: node tooling/ci/shell-handoff.mjs stage
       - name: Seal locale-set-${{ matrix.locale }} for this run's later jobs (generated)
-        id: nikatru-seal-3
-        if: ${{ (!inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir != '') && steps.nikatru-stage-3.outputs.has == 'true' }}
+        id: nikatru-seal-18
+        if: ${{ (!inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir != '') && steps.nikatru-stage-18.outputs.has == 'true' }}
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -2289,7 +3055,7 @@ jobs:
           NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.locale }}-${{ github.run_id }}-run
         run: node tooling/ci/shell-handoff.mjs seal
       - name: Hand off locale-set-${{ matrix.locale }} to this run's later jobs, sealed (generated)
-        if: ${{ (!inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir != '') && steps.nikatru-seal-3.outcome == 'success' }}
+        if: ${{ (!inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir != '') && steps.nikatru-seal-18.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: nikatru-handoff-locale-set-${{ matrix.locale }}
@@ -2298,6 +3064,405 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Batch language 2 — capture and check it on this leg's build
+        id: more1
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_1 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "180"
+          MORE_LOCALE: ${{ matrix.more_1 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.27 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_1 }} for this run's later jobs (generated)
+        id: nikatru-stage-19
+        if: ${{ !cancelled() && steps.more1.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_1 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_1 }} for this run's later jobs (generated)
+        id: nikatru-seal-19
+        if: ${{ (!cancelled() && steps.more1.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-19.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_1 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_1 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more1.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-19.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_1 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 3 — capture and check it on this leg's build
+        id: more2
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_2 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "180"
+          MORE_LOCALE: ${{ matrix.more_2 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.29 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_2 }} for this run's later jobs (generated)
+        id: nikatru-stage-20
+        if: ${{ !cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_2 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_2 }} for this run's later jobs (generated)
+        id: nikatru-seal-20
+        if: ${{ (!cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-20.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_2 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_2 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-20.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_2 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 4 — capture and check it on this leg's build
+        id: more3
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_3 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "180"
+          MORE_LOCALE: ${{ matrix.more_3 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.31 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_3 }} for this run's later jobs (generated)
+        id: nikatru-stage-21
+        if: ${{ !cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_3 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_3 }} for this run's later jobs (generated)
+        id: nikatru-seal-21
+        if: ${{ (!cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-21.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_3 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_3 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-21.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_3 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 5 — capture and check it on this leg's build
+        id: more4
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_4 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "180"
+          MORE_LOCALE: ${{ matrix.more_4 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.33 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_4 }} for this run's later jobs (generated)
+        id: nikatru-stage-22
+        if: ${{ !cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_4 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_4 }} for this run's later jobs (generated)
+        id: nikatru-seal-22
+        if: ${{ (!cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-22.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_4 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_4 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-22.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_4 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 6 — capture and check it on this leg's build
+        id: more5
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_5 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "180"
+          MORE_LOCALE: ${{ matrix.more_5 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.35 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_5 }} for this run's later jobs (generated)
+        id: nikatru-stage-23
+        if: ${{ !cancelled() && steps.more5.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_5 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_5 }} for this run's later jobs (generated)
+        id: nikatru-seal-23
+        if: ${{ (!cancelled() && steps.more5.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-23.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_5 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_5 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more5.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-23.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_5 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 7 — capture and check it on this leg's build
+        id: more6
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_6 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "180"
+          MORE_LOCALE: ${{ matrix.more_6 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.37 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_6 }} for this run's later jobs (generated)
+        id: nikatru-stage-24
+        if: ${{ !cancelled() && steps.more6.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_6 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_6 }} for this run's later jobs (generated)
+        id: nikatru-seal-24
+        if: ${{ (!cancelled() && steps.more6.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-24.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_6 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_6 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more6.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-24.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_6 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 8 — capture and check it on this leg's build
+        id: more7
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_7 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "180"
+          MORE_LOCALE: ${{ matrix.more_7 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.39 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_7 }} for this run's later jobs (generated)
+        id: nikatru-stage-25
+        if: ${{ !cancelled() && steps.more7.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_7 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_7 }} for this run's later jobs (generated)
+        id: nikatru-seal-25
+        if: ${{ (!cancelled() && steps.more7.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-25.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_7 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_7 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more7.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-25.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_7 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Batch language 9 — capture and check it on this leg's build
+        id: more8
+        if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_8 }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          LEG_TIMEOUT_MINUTES: "180"
+          MORE_LOCALE: ${{ matrix.more_8 }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.41 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage locale-set-${{ matrix.more_8 }} for this run's later jobs (generated)
+        id: nikatru-stage-26
+        if: ${{ !cancelled() && steps.more8.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_8 }}/
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal locale-set-${{ matrix.more_8 }} for this run's later jobs (generated)
+        id: nikatru-seal-26
+        if: ${{ (!cancelled() && steps.more8.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-stage-26.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-locale-set-${{ matrix.more_8 }}-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off locale-set-${{ matrix.more_8 }} to this run's later jobs, sealed (generated)
+        if: ${{ (!cancelled() && steps.more8.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main') && steps.nikatru-seal-26.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-locale-set-${{ matrix.more_8 }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+      - name: Name every language of this leg that failed (a retry asks for exactly these)
+        if: ${{ always() }}
+        env:
+          FIRST_OUTCOME: ${{ steps.first_done.outcome }}
+          MORE_LOCALES: ${{ toJSON(matrix.more) }}
+          HANDOFF_EXPECTED: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
+          FIRST_HANDOFF: ${{ matrix.dir != '' && steps.handoff0.outcome || '' }}
+          HANDOFFS: ${{ steps.handoff1.outcome }},${{ steps.handoff2.outcome }},${{ steps.handoff3.outcome }},${{ steps.handoff4.outcome }},${{ steps.handoff5.outcome }},${{ steps.handoff6.outcome }},${{ steps.handoff7.outcome }},${{ steps.handoff8.outcome }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-batch.mjs report --first "$LOCALE" --first-outcome "$FIRST_OUTCOME" --more "$MORE_LOCALES" --handoff-expected "$HANDOFF_EXPECTED" --first-handoff "$FIRST_HANDOFF" --handoffs "$HANDOFFS"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.43 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Propose the sets for human review (pull request)
         if: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir == '' }}
         env:
@@ -2337,7 +3502,7 @@ jobs:
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.27 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.44 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Purge the throwaway user
         if: always()
         env:
@@ -2355,7 +3520,7 @@ jobs:
           node tooling/store/capture-account.mjs purge
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.28 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.45 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -2480,35 +3645,376 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: List this run's artifacts, to name a single flattened locale-set-* hand-off (generated)
-        id: nikatru-names-4
+        id: nikatru-names-27
         timeout-minutes: 6
         continue-on-error: true
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-4.json"
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-27.json"
       - name: Restore every locale-set-* hand-off of this run (generated)
-        id: nikatru-restore-4
+        id: nikatru-restore-27
         timeout-minutes: 6
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: nikatru-handoff-locale-set-*
-          path: .nikatru-handoff/legs-4
+          path: .nikatru-handoff/legs-27
       - name: Unseal and place each locale-set-* hand-off (generated)
-        id: nikatru-unseal-4
-        if: ${{ (success()) && steps.nikatru-restore-4.outcome == 'success' }}
+        id: nikatru-unseal-27
+        if: ${{ (success()) && steps.nikatru-restore-27.outcome == 'success' }}
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
           NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
-          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-4
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-27
           NIKATRU_HANDOFF_LEG: '^locale-set-[A-Za-z0-9._-]+$'
           NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
           NIKATRU_TO: ${{ runner.temp }}/locale-sets
           NIKATRU_HANDOFF_FLAT: 'false'
-          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-4.json
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-27.json
+        run: node tooling/ci/shell-handoff.mjs unseal-legs
+      - name: List this run's artifacts, to name a single flattened locale-set-* hand-off (generated)
+        id: nikatru-names-28
+        timeout-minutes: 6
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-28.json"
+      - name: Restore every locale-set-* hand-off of this run (generated)
+        id: nikatru-restore-28
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-handoff-locale-set-*
+          path: .nikatru-handoff/legs-28
+      - name: Unseal and place each locale-set-* hand-off (generated)
+        id: nikatru-unseal-28
+        if: ${{ (success()) && steps.nikatru-restore-28.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-28
+          NIKATRU_HANDOFF_LEG: '^locale-set-[A-Za-z0-9._-]+$'
+          NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
+          NIKATRU_TO: ${{ runner.temp }}/locale-sets
+          NIKATRU_HANDOFF_FLAT: 'false'
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-28.json
+        run: node tooling/ci/shell-handoff.mjs unseal-legs
+      - name: List this run's artifacts, to name a single flattened locale-set-* hand-off (generated)
+        id: nikatru-names-29
+        timeout-minutes: 6
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-29.json"
+      - name: Restore every locale-set-* hand-off of this run (generated)
+        id: nikatru-restore-29
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-handoff-locale-set-*
+          path: .nikatru-handoff/legs-29
+      - name: Unseal and place each locale-set-* hand-off (generated)
+        id: nikatru-unseal-29
+        if: ${{ (success()) && steps.nikatru-restore-29.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-29
+          NIKATRU_HANDOFF_LEG: '^locale-set-[A-Za-z0-9._-]+$'
+          NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
+          NIKATRU_TO: ${{ runner.temp }}/locale-sets
+          NIKATRU_HANDOFF_FLAT: 'false'
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-29.json
+        run: node tooling/ci/shell-handoff.mjs unseal-legs
+      - name: List this run's artifacts, to name a single flattened locale-set-* hand-off (generated)
+        id: nikatru-names-30
+        timeout-minutes: 6
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-30.json"
+      - name: Restore every locale-set-* hand-off of this run (generated)
+        id: nikatru-restore-30
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-handoff-locale-set-*
+          path: .nikatru-handoff/legs-30
+      - name: Unseal and place each locale-set-* hand-off (generated)
+        id: nikatru-unseal-30
+        if: ${{ (success()) && steps.nikatru-restore-30.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-30
+          NIKATRU_HANDOFF_LEG: '^locale-set-[A-Za-z0-9._-]+$'
+          NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
+          NIKATRU_TO: ${{ runner.temp }}/locale-sets
+          NIKATRU_HANDOFF_FLAT: 'false'
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-30.json
+        run: node tooling/ci/shell-handoff.mjs unseal-legs
+      - name: List this run's artifacts, to name a single flattened locale-set-* hand-off (generated)
+        id: nikatru-names-31
+        timeout-minutes: 6
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-31.json"
+      - name: Restore every locale-set-* hand-off of this run (generated)
+        id: nikatru-restore-31
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-handoff-locale-set-*
+          path: .nikatru-handoff/legs-31
+      - name: Unseal and place each locale-set-* hand-off (generated)
+        id: nikatru-unseal-31
+        if: ${{ (success()) && steps.nikatru-restore-31.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-31
+          NIKATRU_HANDOFF_LEG: '^locale-set-[A-Za-z0-9._-]+$'
+          NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
+          NIKATRU_TO: ${{ runner.temp }}/locale-sets
+          NIKATRU_HANDOFF_FLAT: 'false'
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-31.json
+        run: node tooling/ci/shell-handoff.mjs unseal-legs
+      - name: List this run's artifacts, to name a single flattened locale-set-* hand-off (generated)
+        id: nikatru-names-32
+        timeout-minutes: 6
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-32.json"
+      - name: Restore every locale-set-* hand-off of this run (generated)
+        id: nikatru-restore-32
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-handoff-locale-set-*
+          path: .nikatru-handoff/legs-32
+      - name: Unseal and place each locale-set-* hand-off (generated)
+        id: nikatru-unseal-32
+        if: ${{ (success()) && steps.nikatru-restore-32.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-32
+          NIKATRU_HANDOFF_LEG: '^locale-set-[A-Za-z0-9._-]+$'
+          NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
+          NIKATRU_TO: ${{ runner.temp }}/locale-sets
+          NIKATRU_HANDOFF_FLAT: 'false'
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-32.json
+        run: node tooling/ci/shell-handoff.mjs unseal-legs
+      - name: List this run's artifacts, to name a single flattened locale-set-* hand-off (generated)
+        id: nikatru-names-33
+        timeout-minutes: 6
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-33.json"
+      - name: Restore every locale-set-* hand-off of this run (generated)
+        id: nikatru-restore-33
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-handoff-locale-set-*
+          path: .nikatru-handoff/legs-33
+      - name: Unseal and place each locale-set-* hand-off (generated)
+        id: nikatru-unseal-33
+        if: ${{ (success()) && steps.nikatru-restore-33.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-33
+          NIKATRU_HANDOFF_LEG: '^locale-set-[A-Za-z0-9._-]+$'
+          NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
+          NIKATRU_TO: ${{ runner.temp }}/locale-sets
+          NIKATRU_HANDOFF_FLAT: 'false'
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-33.json
+        run: node tooling/ci/shell-handoff.mjs unseal-legs
+      - name: List this run's artifacts, to name a single flattened locale-set-* hand-off (generated)
+        id: nikatru-names-34
+        timeout-minutes: 6
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-34.json"
+      - name: Restore every locale-set-* hand-off of this run (generated)
+        id: nikatru-restore-34
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-handoff-locale-set-*
+          path: .nikatru-handoff/legs-34
+      - name: Unseal and place each locale-set-* hand-off (generated)
+        id: nikatru-unseal-34
+        if: ${{ (success()) && steps.nikatru-restore-34.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-34
+          NIKATRU_HANDOFF_LEG: '^locale-set-[A-Za-z0-9._-]+$'
+          NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
+          NIKATRU_TO: ${{ runner.temp }}/locale-sets
+          NIKATRU_HANDOFF_FLAT: 'false'
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-34.json
+        run: node tooling/ci/shell-handoff.mjs unseal-legs
+      - name: List this run's artifacts, to name a single flattened locale-set-* hand-off (generated)
+        id: nikatru-names-35
+        timeout-minutes: 6
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-35.json"
+      - name: Restore every locale-set-* hand-off of this run (generated)
+        id: nikatru-restore-35
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-handoff-locale-set-*
+          path: .nikatru-handoff/legs-35
+      - name: Unseal and place each locale-set-* hand-off (generated)
+        id: nikatru-unseal-35
+        if: ${{ (success()) && steps.nikatru-restore-35.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-35
+          NIKATRU_HANDOFF_LEG: '^locale-set-[A-Za-z0-9._-]+$'
+          NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
+          NIKATRU_TO: ${{ runner.temp }}/locale-sets
+          NIKATRU_HANDOFF_FLAT: 'false'
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-35.json
+        run: node tooling/ci/shell-handoff.mjs unseal-legs
+      - name: List this run's artifacts, to name a single flattened locale-set-* hand-off (generated)
+        id: nikatru-names-36
+        timeout-minutes: 6
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-36.json"
+      - name: Restore every locale-set-* hand-off of this run (generated)
+        id: nikatru-restore-36
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-handoff-locale-set-*
+          path: .nikatru-handoff/legs-36
+      - name: Unseal and place each locale-set-* hand-off (generated)
+        id: nikatru-unseal-36
+        if: ${{ (success()) && steps.nikatru-restore-36.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-36
+          NIKATRU_HANDOFF_LEG: '^locale-set-[A-Za-z0-9._-]+$'
+          NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
+          NIKATRU_TO: ${{ runner.temp }}/locale-sets
+          NIKATRU_HANDOFF_FLAT: 'false'
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-36.json
+        run: node tooling/ci/shell-handoff.mjs unseal-legs
+      - name: List this run's artifacts, to name a single flattened locale-set-* hand-off (generated)
+        id: nikatru-names-37
+        timeout-minutes: 6
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-37.json"
+      - name: Restore every locale-set-* hand-off of this run (generated)
+        id: nikatru-restore-37
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-handoff-locale-set-*
+          path: .nikatru-handoff/legs-37
+      - name: Unseal and place each locale-set-* hand-off (generated)
+        id: nikatru-unseal-37
+        if: ${{ (success()) && steps.nikatru-restore-37.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-37
+          NIKATRU_HANDOFF_LEG: '^locale-set-[A-Za-z0-9._-]+$'
+          NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
+          NIKATRU_TO: ${{ runner.temp }}/locale-sets
+          NIKATRU_HANDOFF_FLAT: 'false'
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-37.json
+        run: node tooling/ci/shell-handoff.mjs unseal-legs
+      - name: List this run's artifacts, to name a single flattened locale-set-* hand-off (generated)
+        id: nikatru-names-38
+        timeout-minutes: 6
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-38.json"
+      - name: Restore every locale-set-* hand-off of this run (generated)
+        id: nikatru-restore-38
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-handoff-locale-set-*
+          path: .nikatru-handoff/legs-38
+      - name: Unseal and place each locale-set-* hand-off (generated)
+        id: nikatru-unseal-38
+        if: ${{ (success()) && steps.nikatru-restore-38.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-38
+          NIKATRU_HANDOFF_LEG: '^locale-set-[A-Za-z0-9._-]+$'
+          NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
+          NIKATRU_TO: ${{ runner.temp }}/locale-sets
+          NIKATRU_HANDOFF_FLAT: 'false'
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-38.json
         run: node tooling/ci/shell-handoff.mjs unseal-legs
       - name: Place every locale leg's set in the tree
         id: restore

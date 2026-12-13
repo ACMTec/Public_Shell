@@ -57,6 +57,8 @@ shell/.github/nikatru/web-preview.json
 5dde7f8adeb5bd625bb6c6be6e6569006b2cdb6eff1343ced30354735dc3f359
 shell/.github/workflows/apple-expiry-write.yml
 489bef585d65444c4469405f820a5c09e8b86ad1778da893923df6fe5dc8a594
+shell/.github/workflows/appstore-listing-sync.yml
+0f93ca2df9a70670f069c4fe5caad7e0bff510d5d5cf93fa4a6c9273e4158af0
 shell/.github/workflows/artifact-drill.yml
 e516ea108b8bc722360988b47aabe59096fcc564c7154b5e98cf4364b571ae8a
 shell/.github/workflows/autopilot-watch.yml
@@ -164,7 +166,7 @@ shell/.github/workflows/status-page.yml
 shell/.github/workflows/store-billing.yml
 3757235da70ab657348bacb8b8c1458f3c5f87ef91e4b95929f5ec4aeba58587
 shell/.github/workflows/store-screenshots.yml
-eabfb32d652457b8fb21f392c8699437e0f7697a7e9dfb3f7a4cb28210dbfb6f
+dc108968829ff32a5e0fa15419895b88c321327ab8a5a5c8836aa4a28cad1892
 shell/.github/workflows/submit-appstore.yml
 464384c99877c514052fbb5b5078f4fccee94c10c4a18fe248061bcf6260bf16
 shell/.github/workflows/submit-play.yml
@@ -188,4 +190,4 @@ shell/.github/workflows/update-goldens.yml
 shell/.github/workflows/web-preview.yml
 a43c5ac45eb4fe08b2bdaaa7dfc14c12828e7cbdc37b473567d87bd2c61fcbda
 shell/README.md
-ad34a35812fa3a0ec53147d95f4a0cc776ec8963b78ce4dc183ac8137d54d158
+a5a5579436f11eb709fb8be456d02a717fb9db33183062b4048b1492c3a65072
