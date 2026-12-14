@@ -3539,7 +3539,7 @@ jobs:
     needs: [nikatru-pin, nikatru-approve, gate, capture, capture-desktop-native, capture-ios]
     if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && (always() && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && needs.gate.result == 'success' && needs.gate.outputs.locale_legs != '0')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
@@ -4042,6 +4042,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.propose-locales.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Propose the locale sets for human review (pull request)
+        timeout-minutes: 20
         env:
           NIKATRU_PROPOSE_PATHS: ${{ steps.restore.outputs.paths }}
           NIKATRU_PROPOSE_BRANCH: chore/locale-screenshots-${{ github.run_id }}
