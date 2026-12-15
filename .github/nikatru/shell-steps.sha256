@@ -64,7 +64,7 @@ e516ea108b8bc722360988b47aabe59096fcc564c7154b5e98cf4364b571ae8a
 shell/.github/workflows/autopilot-watch.yml
 a29362f5e953016fabdbbaa8b224e2f1dbd48ba7c99b3342cdf47d7ed294c98c
 shell/.github/workflows/build-platforms.yml
-2adef6e84dc4cfe02289d3a27a92f3199795ebc0c0d085b58a9a1a6689f4af11
+a8e811ff3ba6d94cf7c7ca49f95b139e8f1e2a9fcb47175d48f6f6b4b1216754
 shell/.github/workflows/catalog-sync.yml
 981f7954c386de58fdbb00ae451748115cdb8db32a321a679f437cafa8281c36
 shell/.github/workflows/ci.yml
@@ -106,7 +106,7 @@ shell/.github/workflows/lane-build.yml
 shell/.github/workflows/lane-guards.yml
 5663fa00204e9346b2b41506ca3a0f8123408cfbde4809407de7b92c991dfa46
 shell/.github/workflows/lane-sites.yml
-db2ab397e7f579051726e7412a04d12a6586e314d2d9f0590a02fa88a8c16005
+f2e82c1d4e0b65ceca6922f7709208082f2d9d598157eba13aff3390c9688010
 shell/.github/workflows/lane-workers.yml
 598c0d8589c530ad685e3918390bbe45a63f0d92998be6ff3f04f405ce8ce7c3
 shell/.github/workflows/load-rehearsal.yml

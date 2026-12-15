@@ -1059,7 +1059,7 @@ jobs:
           enableCrossOsArchive: true
 
   a11y-scan:
-    name: Accessibility scan (shard ${{ matrix.shard }} of 3)
+    name: Accessibility scan (shard ${{ matrix.shard }} of 4)
     needs: [detect]
     if: needs.detect.outputs.affected == 'true'
     runs-on: ubuntu-24.04
@@ -1069,7 +1069,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1222,7 +1222,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/a11y/scan.mjs --shard ${{ matrix.shard }}/3 --findings-out "$RUNNER_TEMP/a11y/findings.json"
+          node tooling/a11y/scan.mjs --shard ${{ matrix.shard }}/4 --findings-out "$RUNNER_TEMP/a11y/findings.json"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-sites.a11y-scan.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -1475,12 +1475,39 @@ jobs:
           mkdir -p "$NIKATRU_TO"
           cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
           rm -rf .nikatru-handoff/x
+      - name: Restore the a11y-findings-shard-4 hand-off from this run (generated)
+        id: nikatru-restore-5
+        timeout-minutes: 6
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nikatru-handoff-a11y-findings-shard-4
+          path: .nikatru-handoff/sealed
+      - name: Unseal the a11y-findings-shard-4 hand-off (generated)
+        id: nikatru-unseal-5
+        if: ${{ (success()) && steps.nikatru-restore-5.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-a11y-findings-shard-4-${{ github.run_id }}-run
+          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-a11y-findings-shard-4-${{ github.run_id }}-
+        run: node tooling/ci/shell-handoff.mjs unseal
+      - name: Place the a11y-findings-shard-4 hand-off where download-artifact put it (generated)
+        if: ${{ (success()) && steps.nikatru-unseal-5.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TO: ${{ runner.temp }}/a11y-shards/a11y-findings-shard-4
+        run: |
+          mkdir -p "$NIKATRU_TO"
+          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
+          rm -rf .nikatru-handoff/x
       - name: Every indexable page passes the accessibility scan, or its gap is registered
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/a11y/scan.mjs --merge --shards 3 --dir "${{ runner.temp }}/a11y-shards"
+          node tooling/a11y/scan.mjs --merge --shards 4 --dir "${{ runner.temp }}/a11y-shards"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-sites.a11y-verdict.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"

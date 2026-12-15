@@ -1134,7 +1134,6 @@ jobs:
           NIKATRU_PATHS: ${{ steps.agi_verify.outputs.kit_part_01_dir }}
           NIKATRU_ARTIFACT_NAME: upload-kit-${{ steps.agi_verify.outputs.kit_part_01 }}
           NIKATRU_IF_NO_FILES: error
-          NIKATRU_RETENTION_CLASS: release
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -1146,7 +1145,6 @@ jobs:
           NIKATRU_PATHS: ${{ steps.agi_verify.outputs.kit_part_02_dir }}
           NIKATRU_ARTIFACT_NAME: upload-kit-${{ steps.agi_verify.outputs.kit_part_02 }}
           NIKATRU_IF_NO_FILES: error
-          NIKATRU_RETENTION_CLASS: release
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -1158,7 +1156,39 @@ jobs:
           NIKATRU_PATHS: ${{ steps.agi_verify.outputs.kit_part_03_dir }}
           NIKATRU_ARTIFACT_NAME: upload-kit-${{ steps.agi_verify.outputs.kit_part_03 }}
           NIKATRU_IF_NO_FILES: error
-          NIKATRU_RETENTION_CLASS: release
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
+      - name: Store upload-kit-${{ steps.agi_verify.outputs.kit_part_04 }} in the bridge's private home (generated)
+        if: steps.agi_verify.outputs.kit_parts >= 4
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: ${{ steps.agi_verify.outputs.kit_part_04_dir }}
+          NIKATRU_ARTIFACT_NAME: upload-kit-${{ steps.agi_verify.outputs.kit_part_04 }}
+          NIKATRU_IF_NO_FILES: error
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
+      - name: Store upload-kit-${{ steps.agi_verify.outputs.kit_part_05 }} in the bridge's private home (generated)
+        if: steps.agi_verify.outputs.kit_parts >= 5
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: ${{ steps.agi_verify.outputs.kit_part_05_dir }}
+          NIKATRU_ARTIFACT_NAME: upload-kit-${{ steps.agi_verify.outputs.kit_part_05 }}
+          NIKATRU_IF_NO_FILES: error
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
+      - name: Store upload-kit-${{ steps.agi_verify.outputs.kit_part_06 }} in the bridge's private home (generated)
+        if: steps.agi_verify.outputs.kit_parts >= 6
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: ${{ steps.agi_verify.outputs.kit_part_06_dir }}
+          NIKATRU_ARTIFACT_NAME: upload-kit-${{ steps.agi_verify.outputs.kit_part_06 }}
+          NIKATRU_IF_NO_FILES: error
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -1175,7 +1205,7 @@ jobs:
           node tooling/smoke/release-launch/force-update-wall.mjs --app "$APP" --artifact "$AGI_APK" --out "$RUNNER_TEMP/release-launch"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.50 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.53 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The force-update wall's red control (floor NOT raised → no wall, exit 1)
         if: ${{ !cancelled() && steps.rl_agi.outcome == 'success' }}
         timeout-minutes: 5
@@ -1197,7 +1227,7 @@ jobs:
           echo "the control is red as it must be (exit 1, the wall absent)"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.51 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.54 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install the pinned bundletool
         if: ${{ !cancelled() && steps.play_ok.outcome == 'success' && steps.rl_boot.outcome == 'success' }}
         timeout-minutes: 3
@@ -1209,7 +1239,7 @@ jobs:
           node tooling/ci/install-pinned-tool.mjs bundletool --out "$RUNNER_TEMP/bundletool"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.52 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.55 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Say why the Play release launch is skipped (no upload key in this run)
         if: ${{ !cancelled() && steps.play_ok.outcome == 'success' && steps.rl_boot.outcome == 'success' && env.ANDROID_SIGNING_POSTURE != 'release-signed' }}
         env:
@@ -1220,7 +1250,7 @@ jobs:
           echo "::notice title=release launch android-play::SKIPPED, signing posture '${POSTURE:-unset}' is not release-signed, so no pinned key can sign the universal .apk"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.53 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.56 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Launch the Play release once (universal .apk from the signed .aab)
         if: ${{ !cancelled() && steps.play_ok.outcome == 'success' && steps.rl_boot.outcome == 'success' && env.ANDROID_SIGNING_POSTURE == 'release-signed' }}
         id: rl_play
@@ -1239,7 +1269,7 @@ jobs:
           node tooling/smoke/release-launch/launch.mjs --launch-channel android-play --app "$APP" --api "$API_LEVEL" --signer upload --bundletool "$RUNNER_TEMP/bundletool/bundletool.jar" --artifact "apps/$APP/build/app/outputs/bundle/release/app-release.aab" --out "$RUNNER_TEMP/release-launch"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.54 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.57 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The Play release's foreign-signed control (a key in no pin → the modified-copy screen)
         if: ${{ !cancelled() && steps.play_ok.outcome == 'success' && steps.rl_boot.outcome == 'success' }}
         timeout-minutes: 13
@@ -1253,7 +1283,7 @@ jobs:
           node tooling/smoke/release-launch/launch.mjs --launch-channel android-play --app "$APP" --api "$API_LEVEL" --signer throwaway --expect gate --bundletool "$RUNNER_TEMP/bundletool/bundletool.jar" --artifact "apps/$APP/build/app/outputs/bundle/release/app-release.aab" --out "$RUNNER_TEMP/release-launch/foreign-signed-control"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.55 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.58 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage store-${{ matrix.app }}-android-aab-${{ env.ANDROID_SIGNING_POSTURE }} for this run's later jobs (generated)
         id: nikatru-stage-3
         if: ${{ (!cancelled() && steps.rl_play.outcome == 'success') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag' }}
@@ -1296,7 +1326,7 @@ jobs:
           node tooling/smoke/release-launch/launch.mjs --launch-channel linux-snap --app "$APP" --artifact "apps/$APP/build/linux/snap/$APP.snap" --out "$RUNNER_TEMP/release-launch"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.58 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.61 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage store-${{ matrix.app }}-linux-snap for this run's later jobs (generated)
         id: nikatru-stage-4
         if: ${{ (!cancelled() && steps.rl_snap.outcome == 'success') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag' }}
@@ -1334,7 +1364,7 @@ jobs:
           "${BOOT_EMULATOR_ADB:-adb}" emu kill || echo "emulator already gone"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.60 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.63 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store ci-proof-release-launch-${{ matrix.app }}-linux-android in the bridge's private home (generated)
         if: ${{ !cancelled() }}
         shell: bash
@@ -1395,7 +1425,7 @@ jobs:
           echo "removed the decoded apps.gov.in keystore from \$RUNNER_TEMP"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.63 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.66 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()
