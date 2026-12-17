@@ -345,7 +345,7 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-play.gate.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: A production upload names its release tag; a sandbox upload names none (TAG-ONLY)
+      - name: A production upload names its release tag; a sandbox upload is refused (TAG-ONLY, one counter)
         env:
           CONFIRM: ${{ inputs.confirm }}
           SERVER: ${{ steps.server.outputs.server }}
@@ -355,7 +355,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           if [ "$CONFIRM" != "SUBMIT-TO-PLAY" ]; then echo "ok   not an upload (confirm is not SUBMIT-TO-PLAY): release_tag is not read"; exit 0; fi
-          if [ "$SERVER" = "sandbox" ] && [ -n "$RELEASE_TAG" ]; then echo "::error title=TAG-ONLY::server sandbox uploads this run's sandbox-pointed rebuild; a tag's .aab is production-pointed. Dispatch again with release_tag empty."; exit 1; fi
+          if [ "$SERVER" = "sandbox" ]; then echo "::error title=ONE COUNTER::server sandbox has no Play upload: Play takes build-platforms.yml bundles only (ruling stores:play-versioncode-one-counter-1217), and build-platforms.yml builds no sandbox-pointed bundle yet; this run's rebuild lies below the versionCode Play consumed (1567)."; exit 1; fi
           if [ "$SERVER" != "sandbox" ] && [ -z "$RELEASE_TAG" ]; then echo "::error title=TAG-ONLY::SUBMIT-TO-PLAY needs release_tag=<app>-v<version>: Play takes a tag's bytes only (docs/ci/submit-play.md §TAG-ONLY)."; exit 1; fi
           echo "ok   server ${SERVER}, release_tag '${RELEASE_TAG}'"
           NIKATRU_QUIET_EOF
@@ -1283,6 +1283,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           VERSION_CODE: ${{ steps.upload.outputs.version_code }}
+          VERSION_NAME: ${{ steps.upload.outputs.version_name }}
+          BUILT_BY: ${{ inputs.release_tag != '' && 'build-platforms.yml' || 'submit-play.yml' }}
         run: |
           set -euo pipefail
           LEDGER="$(node tooling/ci/read-ledger-version-code.mjs --deployment-of-run "$GITHUB_RUN_ID" "${APP}-android-play")"
@@ -1293,7 +1295,7 @@ jobs:
           fi
           mkdir -p "${RUNNER_TEMP}/play-mark"
           node tooling/release/propose-play-mark.mjs --app "$APP" --consumed "$VERSION_CODE" --run "$GITHUB_RUN_ID" \
-            --run-number "$GITHUB_RUN_NUMBER" --deployment "$DEPLOYMENT" --body-out "${RUNNER_TEMP}/play-mark/pr-body.md" \
+            --version-name "$VERSION_NAME" --built-by "$BUILT_BY" --deployment "$DEPLOYMENT" --body-out "${RUNNER_TEMP}/play-mark/pr-body.md" \
             > "${RUNNER_TEMP}/play-mark/paths.txt"
           if [ -s "${RUNNER_TEMP}/play-mark/paths.txt" ]; then
             {
