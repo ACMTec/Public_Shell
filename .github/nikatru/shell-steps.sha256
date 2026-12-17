@@ -170,7 +170,7 @@ shell/.github/workflows/store-screenshots.yml
 shell/.github/workflows/submit-appstore.yml
 464384c99877c514052fbb5b5078f4fccee94c10c4a18fe248061bcf6260bf16
 shell/.github/workflows/submit-play.yml
-fb501694b7b0f8b92232a581858ee1b5c30f4cbb9eeb42dfb0bdeb7fb2be0194
+455f0f4190a7b9bee0995578c39c1fc877af86e0db42e4f050670d6633b689f0
 shell/.github/workflows/submit-snap.yml
 e5fb0f6252ed7e793010298fae54dcd93613c639d2ed5e3df84479755efb087f
 shell/.github/workflows/submit-windows-store.yml

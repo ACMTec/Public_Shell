@@ -785,6 +785,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-play.dry-run.25 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: A build that cannot sign in reaches no public track (android-play)
+        env:
+          RELEASE_STATUS: ${{ inputs.release_status || 'completed' }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1062,6 +1064,7 @@ jobs:
       - name: A build that cannot sign in reaches no public track (android-play)
         env:
           PLAY_TRACK: ${{ inputs.track || 'internal' }}
+          RELEASE_STATUS: ${{ inputs.release_status || 'completed' }}
         run: node tooling/ci/assert-channel-register.mjs --for-submission=android-play --real-submission
       - name: A production release has a green native-auth proof (android) at its sha
         env:
