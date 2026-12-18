@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 93f0fd1e3761551e08742f3e3a456a62aae295a7473b6e06278809ff7e870ea2
+  NIKATRU_SHELL_FINGERPRINT: d5c92aef5c28e658abdee69e949d5c1ff05f50de55d80ad52d85c3545c40efcf
 
 name: Part of CI · Deploy web
 
@@ -1042,7 +1042,7 @@ jobs:
           code=0
           node tooling/ops/status.mjs --json "$RUNNER_TEMP/readings.json" > "$RUNNER_TEMP/status.log" 2>&1 || code=$?
           echo "status.mjs exit: $code"
-          curl -fsS --max-time 15 "$SITE_ORIGIN/status.json" -o "$RUNNER_TEMP/prev.json" || rm -f "$RUNNER_TEMP/prev.json"
+          curl -fsS --max-time 15 --retry 2 --retry-delay 5 "$SITE_ORIGIN/status.json" -o "$RUNNER_TEMP/prev.json" || rm -f "$RUNNER_TEMP/prev.json"
           rm -rf build/status
           mkdir -p build/status
           cp -R sites/status/. build/status/

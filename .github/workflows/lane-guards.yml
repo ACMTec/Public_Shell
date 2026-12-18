@@ -2651,6 +2651,15 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Every remote curl carries the one retry shape or a one-shot reason (a ratchet that only falls)
+        if: ${{ !cancelled() }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/assert-curl-retry.mjs
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every setup step of this job succeeded (generated)
         id: nikatru-setup-ok
         run: echo "every setup step before the first check succeeded"
@@ -2661,7 +2670,7 @@ jobs:
           node tooling/ops/money-dry-run.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.25 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The bundle's coming-soon gate is derived, and it moves in both directions
         if: ${{ !cancelled() }}
         run: |
@@ -2670,7 +2679,7 @@ jobs:
           node tooling/ci/assert-bundle-availability.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.25 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.26 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No store surface promises a bundle that cannot be bought
         if: ${{ !cancelled() }}
         run: |
@@ -2679,7 +2688,7 @@ jobs:
           node tooling/ci/assert-no-store-bundle-copy.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.26 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.27 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No bundle entitlement exists without a verified receipt
         if: ${{ !cancelled() }}
         run: |
@@ -2688,7 +2697,7 @@ jobs:
           node tooling/ci/assert-bundle-provenance.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.27 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.28 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every app with accounts ships a deletion control
         if: ${{ !cancelled() }}
         run: |
@@ -2697,7 +2706,7 @@ jobs:
           node tooling/ci/assert-deletion-control.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.28 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.29 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Account deletion reaches every user-owned table, never via a shared secret
         if: ${{ !cancelled() }}
         run: |
@@ -2706,7 +2715,7 @@ jobs:
           node tooling/ci/assert-erasure-reach.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.29 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.30 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The e2e teardown purges every table that carries user_id
         if: ${{ !cancelled() }}
         run: |
@@ -2715,7 +2724,7 @@ jobs:
           node tooling/ci/assert-e2e-user-tables.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.30 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.31 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every Worker that verifies a token refuses a signed-out session's token
         if: ${{ !cancelled() }}
         run: |
@@ -2724,7 +2733,7 @@ jobs:
           node tooling/ci/assert-session-revocation.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.31 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.32 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Fail-closed seams have a real on-switch
         if: ${{ !cancelled() }}
         run: |
@@ -2733,7 +2742,7 @@ jobs:
           node tooling/ci/assert-seams-wired.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.32 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.33 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Analytics consent can be WITHDRAWN, not only given
         if: ${{ !cancelled() }}
         run: |
@@ -2742,7 +2751,7 @@ jobs:
           node tooling/ci/assert-consent-withdrawal-surface.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.33 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.34 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every captcha-gated auth call carries a token
         if: ${{ !cancelled() }}
         run: |
@@ -2751,7 +2760,7 @@ jobs:
           node tooling/ci/assert-captcha-gated-call-sites.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.34 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.35 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No sign-up consent box is born ticked, and the terms tick blocks
         if: ${{ !cancelled() }}
         run: |
@@ -2760,7 +2769,7 @@ jobs:
           node tooling/ci/assert-signup-consent-shape.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.35 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.36 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every shared capability has one home and a real consumer
         if: ${{ !cancelled() }}
         run: |
@@ -2769,7 +2778,7 @@ jobs:
           node tooling/ci/assert-capability-register.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.36 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.37 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The Supabase auth email templates stay restorable
         if: ${{ !cancelled() }}
         run: |
@@ -2778,7 +2787,7 @@ jobs:
           node tooling/ci/assert-supabase-templates.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.37 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.38 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: One record of how mail is sent, and no document contradicts it
         if: ${{ !cancelled() }}
         run: |
@@ -2787,7 +2796,7 @@ jobs:
           node tooling/ci/assert-mail-transport-claims.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.38 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.39 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The purchase path is whole, bounded, declared and cancellable
         if: ${{ !cancelled() }}
         run: |
@@ -2796,7 +2805,7 @@ jobs:
           node tooling/ci/assert-purchase-path.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.39 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.40 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The paywall is not switched on while a precondition of the switch is open
         if: ${{ !cancelled() }}
         run: |
@@ -2805,7 +2814,7 @@ jobs:
           node tooling/ci/assert-paywall-flip-ready.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.40 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.41 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No store free trial reaches 28 days (D.C. trial consent)
         if: ${{ !cancelled() }}
         run: |
@@ -2814,7 +2823,7 @@ jobs:
           node tooling/ci/assert-store-trial-days.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.41 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.42 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The customer path is probed every minute off Cloudflare, and every incident names its fix
         if: ${{ !cancelled() }}
         run: |
@@ -2823,7 +2832,7 @@ jobs:
           node tooling/ci/assert-live-ops.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.42 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.43 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every written wrangler storage command says --remote or --local
         if: ${{ !cancelled() }}
         run: |
@@ -2832,7 +2841,7 @@ jobs:
           node tooling/ci/assert-wrangler-remote.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.43 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.44 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The money path is classified, and the production deploy waits on its sandbox proof
         if: ${{ !cancelled() }}
         timeout-minutes: 2
@@ -2842,7 +2851,7 @@ jobs:
           node --single-threaded tooling/ci/assert-money-path.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.44 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.45 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: A money walk's own sandbox version is plannable, and the committed walk vars agree with the router
         if: ${{ !cancelled() }}
         timeout-minutes: 2
@@ -2852,7 +2861,7 @@ jobs:
           node tooling/ci/sandbox-walk-version.mjs --check
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.45 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.46 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No live file names the retired store aggregator
         if: ${{ !cancelled() }}
         timeout-minutes: 2
@@ -2862,7 +2871,7 @@ jobs:
           node --single-threaded tooling/ci/assert-no-retired-vendor.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.46 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.47 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No price is typed into app code
         if: ${{ !cancelled() }}
         run: |
@@ -2871,7 +2880,7 @@ jobs:
           node tooling/ci/assert-no-price-literals.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.47 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.48 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The rail price ids render from the price register, and every store price keeps ADR 093's rule
         if: ${{ !cancelled() }}
         run: |
@@ -2880,7 +2889,7 @@ jobs:
           node tooling/catalog/render-rail-prices.mjs --check
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.48 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.49 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every offer is above cost on every rail, no free offer carries AI, and every channel has a code mechanism
         if: ${{ !cancelled() }}
         run: |
@@ -2889,7 +2898,7 @@ jobs:
           node tooling/ci/assert-offers.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.49 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.50 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The money webhook doors record before they grant, and record a verified refusal
         if: ${{ !cancelled() }}
         run: |
@@ -2898,7 +2907,7 @@ jobs:
           node tooling/ci/assert-webhook-door.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.50 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.51 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every money-anomaly flag has a reader, and the unread set only shrinks
         if: ${{ !cancelled() }}
         run: |
@@ -2907,7 +2916,7 @@ jobs:
           node tooling/ci/assert-money-flags-read.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.51 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.52 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every price is recorded, and no reduction is live without its 30-day prior price
         if: ${{ !cancelled() }}
         run: |
@@ -2916,7 +2925,7 @@ jobs:
           node tooling/ci/assert-prior-price.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.52 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.53 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The money funnel is wired, and the pseudonymity firewall holds
         if: ${{ !cancelled() }}
         run: |
@@ -2925,7 +2934,7 @@ jobs:
           node tooling/ci/assert-pseudonymity-firewall.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.53 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.54 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No route or schema shares one account's rows without the intermediary re-ruling (ADR 111)
         if: ${{ !cancelled() }}
         run: |
@@ -2934,7 +2943,7 @@ jobs:
           node tooling/ci/assert-intermediary-sharing.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.54 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.55 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: A legal document published twice says the same thing in both places
         if: ${{ !cancelled() }}
         run: |
@@ -2943,7 +2952,7 @@ jobs:
           node tooling/ci/assert-legal-text-parity.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.55 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.56 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The published pages and store listings say what the shipped tree does
         if: ${{ !cancelled() }}
         run: |
@@ -2952,7 +2961,7 @@ jobs:
           node tooling/ci/assert-published-copy-truth.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.56 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.57 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every translated legal string and served translated page has a current QA pass
         if: ${{ !cancelled() }}
         run: |
@@ -2961,7 +2970,7 @@ jobs:
           node tooling/ci/assert-translation-qa.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.57 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.58 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every translation is made by the pipeline and none is typed by hand
         if: ${{ !cancelled() }}
         run: |
@@ -2970,7 +2979,7 @@ jobs:
           node tooling/ci/assert-translations-generated.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.58 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.59 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()
