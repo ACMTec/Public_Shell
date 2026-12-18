@@ -32,7 +32,7 @@ jobs:
     name: detect
     if: github.event.client_payload.draft != true
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: read
     outputs:

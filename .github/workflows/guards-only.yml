@@ -130,7 +130,7 @@ jobs:
           fetch-depth: 0
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
-        timeout-minutes: 5
+        timeout-minutes: 8
       - name: Name the branch's commit, not main's (the shell only)
         timeout-minutes: 1
         shell: bash

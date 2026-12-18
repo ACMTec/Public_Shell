@@ -137,7 +137,7 @@ jobs:
     needs: [nikatru-pin]
     name: The test files the PR touches (no secrets)
     runs-on: ubuntu-24.04
-    timeout-minutes: 51
+    timeout-minutes: 54
     continue-on-error: true
     permissions:
       contents: read
@@ -152,7 +152,7 @@ jobs:
           fetch-depth: 0
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
-        timeout-minutes: 5
+        timeout-minutes: 8
       - name: Name the private commit (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -408,7 +408,7 @@ jobs:
           fetch-depth: 0
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
-        timeout-minutes: 5
+        timeout-minutes: 8
       - name: Restore the claude-review-tests hand-off from this run (generated)
         id: nikatru-restore-2
         if: ${{ needs.tests.result == 'success' || needs.tests.result == 'failure' }}
