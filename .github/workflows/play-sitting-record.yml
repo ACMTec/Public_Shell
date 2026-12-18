@@ -5,7 +5,7 @@ env:
 
 name: Play sitting record
 
-run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Play sitting record · ${{ inputs.since }}"
+run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Play sitting record · ${{ inputs.since }}${{ inputs.client_ack && format(' · {0}', inputs.client_ack) || '' }}${{ inputs.upload_run && format(' · upload run {0}', inputs.upload_run) || '' }}"
 
 on:
   workflow_dispatch:
@@ -16,6 +16,16 @@ on:
         type: string
       buyer_account:
         description: 'The sitting buyer, NAMED by its account tag (12 hex; node tooling/ops/play-sitting-export.mjs --tag-of <account id> prints it). Needed: an empty value is refused before any read. Never in the run title.'
+        required: false
+        default: ''
+        type: string
+      client_ack:
+        description: 'The withheld-ack sitting only: the operator attestation "withheld, sandbox internal build <versionCode>". Empty for any other sitting.'
+        required: false
+        default: ''
+        type: string
+      upload_run:
+        description: 'The withheld-ack sitting only: the submit-play.yml run id that uploaded that versionCode (its upload provenance, kept in the release store under that run, is put under "upload"). Empty for any other sitting.'
         required: false
         default: ''
         type: string
@@ -34,6 +44,7 @@ jobs:
     environment: sandbox
     permissions:
       contents: read
+      actions: read
       id-token: write
     steps:
       - name: Check out the private tree (generated)
@@ -116,11 +127,26 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Take the upload run's provenance record (withheld-ack sitting only)
+        env:
+          UPLOAD_RUN: ${{ inputs.upload_run }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_RELEASE_ACCESS_KEY_ID: ${{ secrets.R2_RELEASE_ACCESS_KEY_ID }}
+          R2_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.R2_RELEASE_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$UPLOAD_RUN" ]; then echo "ok   no upload_run: an ordinary sitting"; exit 0; fi
+          node tooling/store/play-server.mjs --upload-run --run-id "$UPLOAD_RUN"
+          app="$(node tooling/ops/play-sitting-export.mjs --device-app)"
+          node tooling/ci/r2-durable-copy.mjs --kind sandbox --fetch --app "$app" --run "$UPLOAD_RUN" --name play-upload-provenance.json --sha256 stored --dest "${RUNNER_TEMP}/play-upload"
       - name: Export the sitting from the sandbox D1, read-only
         env:
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
           SINCE: ${{ inputs.since }}
           BUYER_ACCOUNT: ${{ inputs.buyer_account }}
+          CLIENT_ACK: ${{ inputs.client_ack }}
+          UPLOAD_DIR: ${{ inputs.upload_run != '' && format('{0}/play-upload', runner.temp) || '' }}
         run: node tooling/ops/play-sitting-export.mjs --since "$SINCE" --out "$RUNNER_TEMP/play-sitting-export.json"
       - name: Judge the sitting and write the evidence record
         env:

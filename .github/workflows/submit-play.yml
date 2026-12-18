@@ -5,7 +5,7 @@ env:
 
 name: "Store submit: Google Play"
 
-run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Store submit: Google Play · ${{ inputs.app }} · ${{ inputs.confirm }}${{ inputs.track && format(' · track {0}', inputs.track) || '' }}${{ inputs.release_status && format(' · status {0}', inputs.release_status) || '' }}${{ inputs.rollout_fraction && inputs.release_status == 'inProgress' && format(' · rollout {0}', inputs.rollout_fraction) || '' }}${{ inputs.promote && inputs.promote != 'none' && format(' · promote {0}', inputs.promote) || '' }}${{ inputs.server && inputs.server != 'production' && format(' · server {0}', inputs.server) || '' }}${{ inputs.release_tag && format(' · tag {0}', inputs.release_tag) || '' }}${{ inputs.withhold_client_ack && inputs.withhold_client_ack != 'no' && format(' · withhold {0}', inputs.withhold_client_ack) || '' }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}"
+run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Store submit: Google Play · ${{ inputs.app }} · ${{ inputs.confirm }}${{ inputs.track && format(' · track {0}', inputs.track) || '' }}${{ inputs.release_status && format(' · status {0}', inputs.release_status) || '' }}${{ inputs.rollout_fraction && inputs.release_status == 'inProgress' && format(' · rollout {0}', inputs.rollout_fraction) || '' }}${{ inputs.promote && inputs.promote != 'none' && format(' · promote {0}', inputs.promote) || '' }}${{ inputs.server && inputs.server != 'production' && format(' · server {0}', inputs.server) || '' }}${{ inputs.release_tag && format(' · tag {0}', inputs.release_tag) || '' }}${{ inputs.withhold_client_ack && inputs.withhold_client_ack != 'no' && format(' · withhold {0}', inputs.withhold_client_ack) || '' }}${{ inputs.sandbox_build_run && format(' · build run {0}', inputs.sandbox_build_run) || '' }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}"
 
 on:
   workflow_dispatch:
@@ -60,6 +60,11 @@ on:
         options: ['no', 'yes']
       release_tag:
         description: 'The release tag whose bytes the store receives, e.g. <app>-v1.2.3. REQUIRED with SUBMIT-TO-PLAY on server production (Play is tag-only); refused with server sandbox; ignored by the dry run.'
+        required: false
+        default: ''
+        type: string
+      sandbox_build_run:
+        description: 'The build-platforms.yml run id (the number after /actions/runs/) whose sandbox bundle the store receives. REQUIRED with SUBMIT-TO-PLAY on server sandbox (internal track only); refused on server production; ignored by the dry run.'
         required: false
         default: ''
         type: string
@@ -187,6 +192,7 @@ jobs:
       app: ${{ steps.app.outputs.app }}
       server: ${{ steps.server.outputs.server }}
       withhold_client_ack: ${{ steps.withhold.outputs.withhold_client_ack }}
+      sandbox_build_run: ${{ steps.bytes_source.outputs.sandbox_build_run }}
     permissions:
       contents: read
       checks: read
@@ -345,18 +351,28 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-play.gate.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: A production upload names its release tag; a sandbox upload is refused (TAG-ONLY, one counter)
+      - name: A production upload names its release tag; a sandbox upload names its build-platforms sandbox run (TAG-ONLY, one counter)
+        id: bytes_source
         env:
           CONFIRM: ${{ inputs.confirm }}
           SERVER: ${{ steps.server.outputs.server }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          SANDBOX_BUILD_RUN: ${{ inputs.sandbox_build_run }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
-          if [ "$CONFIRM" != "SUBMIT-TO-PLAY" ]; then echo "ok   not an upload (confirm is not SUBMIT-TO-PLAY): release_tag is not read"; exit 0; fi
-          if [ "$SERVER" = "sandbox" ]; then echo "::error title=ONE COUNTER::server sandbox has no Play upload: Play takes build-platforms.yml bundles only (ruling stores:play-versioncode-one-counter-1217), and build-platforms.yml builds no sandbox-pointed bundle yet; this run's rebuild lies below the versionCode Play consumed (1567)."; exit 1; fi
-          if [ "$SERVER" != "sandbox" ] && [ -z "$RELEASE_TAG" ]; then echo "::error title=TAG-ONLY::SUBMIT-TO-PLAY needs release_tag=<app>-v<version>: Play takes a tag's bytes only (docs/ci/submit-play.md §TAG-ONLY)."; exit 1; fi
+          if [ "$CONFIRM" != "SUBMIT-TO-PLAY" ]; then echo "ok   not an upload (confirm is not SUBMIT-TO-PLAY): release_tag and sandbox_build_run are not read"; exit 0; fi
+          if [ "$SERVER" = "sandbox" ]; then
+            if [ -n "$RELEASE_TAG" ]; then echo "::error title=ONE COUNTER::server sandbox takes no release_tag: a tag's .aab is a production build. Leave it empty and name sandbox_build_run."; exit 1; fi
+            if [ -z "$SANDBOX_BUILD_RUN" ]; then echo "::error title=ONE COUNTER::server sandbox needs sandbox_build_run=<build-platforms.yml run id>: Play takes build-platforms.yml bundles only (ruling stores:play-versioncode-one-counter-1217); dispatch build-platforms.yml on main with server sandbox first."; exit 1; fi
+            node tooling/store/play-server.mjs --sandbox-build-run --run-id "$SANDBOX_BUILD_RUN"
+            echo "sandbox_build_run=${SANDBOX_BUILD_RUN}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -n "$SANDBOX_BUILD_RUN" ]; then echo "::error title=ONE COUNTER::server ${SERVER} takes no sandbox_build_run: a sandbox bundle never ships on the production server."; exit 1; fi
+          if [ -z "$RELEASE_TAG" ]; then echo "::error title=TAG-ONLY::SUBMIT-TO-PLAY needs release_tag=<app>-v<version>: Play takes a tag's bytes only (docs/ci/submit-play.md §TAG-ONLY)."; exit 1; fi
           echo "ok   server ${SERVER}, release_tag '${RELEASE_TAG}'"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
@@ -1121,6 +1137,22 @@ jobs:
             exit 1
           fi
           printf '%s  %s\n' "$EXPECTED_SHA256" "$AAB" | sha256sum --check --strict -
+      - name: Take build-platforms.yml's sandbox bundle from the release store (server sandbox)
+        if: needs.gate.outputs.server == 'sandbox'
+        env:
+          AAB: apps/${{ needs.gate.outputs.app }}/build/app/outputs/bundle/release/app-release.aab
+          SANDBOX_BUILD_RUN: ${{ needs.gate.outputs.sandbox_build_run }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_RELEASE_ACCESS_KEY_ID: ${{ secrets.R2_RELEASE_ACCESS_KEY_ID }}
+          R2_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.R2_RELEASE_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          dir="${RUNNER_TEMP}/play-sandbox"
+          node tooling/ci/r2-durable-copy.mjs --kind sandbox --fetch --app "$APP" --run "$SANDBOX_BUILD_RUN" --name play-sandbox-build.json --sha256 stored --dest "$dir"
+          sum="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).sha256' "${dir}/play-sandbox-build.json")"
+          node tooling/ci/r2-durable-copy.mjs --kind sandbox --fetch --app "$APP" --run "$SANDBOX_BUILD_RUN" --name app-release.aab --sha256 "$sum" --dest "$dir"
+          cp "${dir}/app-release.aab" "$AAB"
+          sha256sum "$AAB"
       - name: The .aab must be signed by the upload key, not the debug key
         run: >
           node tooling/ci/assert-artifact-signed.mjs
@@ -1135,6 +1167,7 @@ jobs:
           "apps/${APP}/build/app/outputs/bundle/release/app-release.aab"
       - name: Restore the symbols-${{ needs.gate.outputs.app }}-android-play-dry-run hand-off from this run (generated)
         id: nikatru-restore-4
+        if: needs.gate.outputs.server != 'sandbox'
         timeout-minutes: 6
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -1142,7 +1175,7 @@ jobs:
           path: .nikatru-handoff/sealed
       - name: Unseal the symbols-${{ needs.gate.outputs.app }}-android-play-dry-run hand-off (generated)
         id: nikatru-unseal-4
-        if: ${{ (success()) && steps.nikatru-restore-4.outcome == 'success' }}
+        if: ${{ (needs.gate.outputs.server != 'sandbox') && steps.nikatru-restore-4.outcome == 'success' }}
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -1151,7 +1184,7 @@ jobs:
           NIKATRU_HANDOFF_PREFIX: nikatru-handoff-symbols-${{ needs.gate.outputs.app }}-android-play-dry-run-${{ github.run_id }}-
         run: node tooling/ci/shell-handoff.mjs unseal
       - name: Place the symbols-${{ needs.gate.outputs.app }}-android-play-dry-run hand-off where download-artifact put it (generated)
-        if: ${{ (success()) && steps.nikatru-unseal-4.outcome == 'success' }}
+        if: ${{ (needs.gate.outputs.server != 'sandbox') && steps.nikatru-unseal-4.outcome == 'success' }}
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -1167,8 +1200,14 @@ jobs:
           R2_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.R2_RELEASE_SECRET_ACCESS_KEY }}
           RUN_NUMBER: ${{ github.run_number }}
           VERSION_CODE: ${{ needs.dry-run.outputs.version_code }}
+          SANDBOX_BUILD_RUN: ${{ needs.gate.outputs.sandbox_build_run }}
         run: |
           set -euo pipefail
+          if [ "$SERVER" = "sandbox" ]; then
+            node tooling/ci/r2-durable-copy.mjs --kind sandbox --fetch --app "$APP" --run "$SANDBOX_BUILD_RUN" --name symbols-record.json --sha256 stored --dest "${RUNNER_TEMP}/play-sandbox"
+            cp "${RUNNER_TEMP}/play-sandbox/symbols-record.json" "${RUNNER_TEMP}/symbols-record.json"
+            exit 0
+          fi
           release_line="$(node tooling/ci/assert-app-versioning.mjs --emit "apps/${APP}" | sed -n 's/^release_line=//p')"
           node tooling/ci/r2-durable-copy.mjs --kind symbols --app "$APP" --channel android-play \
             --version "${release_line}.${RUN_NUMBER}" --build "$VERSION_CODE" \
@@ -1199,6 +1238,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           RECORDED_UPLOAD: ${{ steps.ledger.outputs.recorded }}
+          SANDBOX_BUILD: ${{ needs.gate.outputs.server == 'sandbox' && format('{0}/play-sandbox/play-sandbox-build.json', runner.temp) || '' }}
+          WITHHOLD_CLIENT_ACK: ${{ needs.gate.outputs.withhold_client_ack || 'no' }}
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -1207,6 +1248,7 @@ jobs:
         run: >
           node tooling/release/submit-play.mjs --submit --app "$APP" --server "$SERVER"
           --confirm "$CONFIRM" --require-release-tag --release-tag "$RELEASE_TAG" --recorded-upload "$RECORDED_UPLOAD"
+          --sandbox-build "$SANDBOX_BUILD" --withhold-client-ack "$WITHHOLD_CLIENT_ACK"
           --status "$RELEASE_STATUS"
           --rollout-fraction "$ROLLOUT_FRACTION" --rollout-confirm "$ROLLOUT_CONFIRM"
       - name: The Play track must carry the bundle this job just uploaded
@@ -1276,6 +1318,13 @@ jobs:
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
+      - name: Keep a sandbox upload's provenance under this run (R2 sandbox prefix)
+        if: always() && steps.provenance.outcome == 'success' && needs.gate.outputs.server == 'sandbox'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_RELEASE_ACCESS_KEY_ID: ${{ secrets.R2_RELEASE_ACCESS_KEY_ID }}
+          R2_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.R2_RELEASE_SECRET_ACCESS_KEY }}
+        run: node tooling/ci/r2-durable-copy.mjs --kind sandbox --app "$APP" --run "$GITHUB_RUN_ID" --file "${RUNNER_TEMP}/play-upload-provenance.json" --out "${RUNNER_TEMP}/play-upload-provenance-record.json"
       - name: Write the consumed mark this upload proved
         id: mark
         if: always() && steps.upload.outcome == 'success' && steps.record.outcome == 'success'
@@ -1284,7 +1333,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           VERSION_CODE: ${{ steps.upload.outputs.version_code }}
           VERSION_NAME: ${{ steps.upload.outputs.version_name }}
-          BUILT_BY: ${{ inputs.release_tag != '' && 'build-platforms.yml' || 'submit-play.yml' }}
+          BUILT_BY: ${{ (inputs.release_tag != '' || needs.gate.outputs.server == 'sandbox') && 'build-platforms.yml' || 'submit-play.yml' }}
         run: |
           set -euo pipefail
           LEDGER="$(node tooling/ci/read-ledger-version-code.mjs --deployment-of-run "$GITHUB_RUN_ID" "${APP}-android-play")"

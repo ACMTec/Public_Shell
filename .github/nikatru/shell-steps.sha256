@@ -1,6 +1,6 @@
 # one entry per generated shell/ file: its path, then the sha256 of its bytes (tooling/ci/gen-public-shell.mjs shellDigest)
 shell/.github/nikatru/build-platforms.json
-8f96e7378d0a75d12ab30b73800bb0245f1ee4ea888fb2f933c0a48335972338
+241f8ae62fdecc16cc458779459efb757391685edf1dedfbb8333c1be28926fd
 shell/.github/nikatru/catalog-sync.json
 77a32974e18e9bd85a6d2184f8ed866a3d43c5c6585c778df869e1a320338974
 shell/.github/nikatru/ci-deploys.json
@@ -64,7 +64,7 @@ e516ea108b8bc722360988b47aabe59096fcc564c7154b5e98cf4364b571ae8a
 shell/.github/workflows/autopilot-watch.yml
 a29362f5e953016fabdbbaa8b224e2f1dbd48ba7c99b3342cdf47d7ed294c98c
 shell/.github/workflows/build-platforms.yml
-a8e811ff3ba6d94cf7c7ca49f95b139e8f1e2a9fcb47175d48f6f6b4b1216754
+f2c516955bc2e9b372b4e6ec487aca8040baf5e554447b498a8ac5774ca1fdea
 shell/.github/workflows/catalog-sync.yml
 981f7954c386de58fdbb00ae451748115cdb8db32a321a679f437cafa8281c36
 shell/.github/workflows/ci.yml
@@ -140,7 +140,7 @@ cd15d959117d47521d9a799d60a99c2f002e402a4b3f5d8428598fc2390a1151
 shell/.github/workflows/owner-page-watch.yml
 6354e3b4a487857b9b20fa0e5fbf41a86630ffea254ea609990a8d65af91a1a9
 shell/.github/workflows/play-sitting-record.yml
-1566bacb969b5ee44a19c1a2bfe464bb4a6b1edcc737b0a489cd14fc3468541a
+4cb6d3924c9a5cb8402921334f573e2d4b4a9564961faf13b1aebfea7250c2da
 shell/.github/workflows/pr-recheck.yml
 dad88aeb640880d94bba0ccc2634936888fea628dc6378fc7138a2bfe29b838a
 shell/.github/workflows/regen-gradle-verify.yml
@@ -170,7 +170,7 @@ shell/.github/workflows/store-screenshots.yml
 shell/.github/workflows/submit-appstore.yml
 464384c99877c514052fbb5b5078f4fccee94c10c4a18fe248061bcf6260bf16
 shell/.github/workflows/submit-play.yml
-b1daafb26ed98bc5eea0f19e05dbc0833edc42cab6d67f6885892f5ebb243b16
+a2feec71795266847729130396cd13bea7ad239054773f2047e99f2c17ac0fc2
 shell/.github/workflows/submit-snap.yml
 e5fb0f6252ed7e793010298fae54dcd93613c639d2ed5e3df84479755efb087f
 shell/.github/workflows/submit-windows-store.yml

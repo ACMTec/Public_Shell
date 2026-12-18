@@ -37,6 +37,13 @@
       ]
     },
     {
+      "job": "play_sandbox",
+      "context": "build-platforms/play_sandbox",
+      "members": [
+        "build-platforms.play_sandbox."
+      ]
+    },
+    {
       "job": "windows",
       "context": "build-platforms/windows",
       "members": [
