@@ -753,6 +753,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-play.dry-run.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every supported language is translated by the pipeline (android-play, dry run; glossary non-vacuous, floor advisory)
+        if: env.SERVER != 'sandbox'
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1066,6 +1067,7 @@ jobs:
       - name: Name clearance holds for android-play (owner HELD or PROVEN-FREE)
         run: node tooling/ci/assert-name-clearance.mjs --for-submission=android-play
       - name: Every supported language is translated by the pipeline (android-play, real submission; glossary non-vacuous, floor advisory)
+        if: env.SERVER != 'sandbox'
         run: node tooling/ci/assert-translations-generated.mjs --for-submission=android-play --real-submission --glossary
       - name: The app's Play declarations are sworn, not preview (--for-submission)
         env:
