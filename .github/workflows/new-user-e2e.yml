@@ -299,6 +299,7 @@ jobs:
       nikatru_sha: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
     permissions:
       contents: read
+      actions: read
       id-token: write
     secrets:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

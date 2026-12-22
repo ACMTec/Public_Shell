@@ -23,7 +23,7 @@ jobs:
   triage:
     name: Claude triage of a red run
     runs-on: ubuntu-24.04
-    timeout-minutes: 72
+    timeout-minutes: 74
     permissions:
       contents: read
       id-token: write
@@ -142,6 +142,19 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name claude-triage.triage.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: First call on each red from the red playbooks (shadow, no tokens)
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          NIKATRU_TRIAGE_MODE: firstcall
+          NIKATRU_TRIAGE_INPUT_DIR: ${{ runner.temp }}/triage-in
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/claude-triage-run.mjs
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name claude-triage.triage.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Choose the account the lead named for this run
         id: account
         timeout-minutes: 2
@@ -154,7 +167,7 @@ jobs:
           node tooling/ci/claude-triage-run.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name claude-triage.triage.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name claude-triage.triage.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Triage the red run with Claude (read-only tools, list private)
         timeout-minutes: 40
         env:
@@ -173,7 +186,7 @@ jobs:
           node tooling/ci/claude-triage-run.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name claude-triage.triage.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name claude-triage.triage.7 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store claude-triage-list in the bridge's private home (generated)
         if: ${{ !cancelled() }}
         timeout-minutes: 5

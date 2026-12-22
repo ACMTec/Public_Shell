@@ -600,6 +600,7 @@ jobs:
         env:
           MODEL_RUNS: '100000'
           RAIL: ${{ matrix.rail }}
+          MODEL_FAILURE_DIR: ${{ runner.temp }}/money-model-finding
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -612,6 +613,30 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-billing.money-model-nightly.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Seal money-model-finding-${{ matrix.rail }} to this run's one-time key (generated)
+        id: nikatru-seal-upload-1
+        if: failure()
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: ${{ runner.temp }}/money-model-finding/
+          NIKATRU_IF_NO_FILES: warn
+          NIKATRU_SEALED_OUT: ${{ runner.temp }}/nikatru-sealed-upload-1/sealed.bin
+          NIKATRU_HANDOFF_RECIPIENT: ${{ needs.nikatru-detail-keys.outputs.recipient }}
+          NIKATRU_HANDOFF_KEY: nikatru-sealed-upload-store-billing-money-model-finding-${{ matrix.rail }}/${{ github.run_id }}
+        run: mkdir -p "$RUNNER_TEMP/nikatru-sealed-upload-1" && node tooling/ci/shell-handoff.mjs seal-upload
+      - name: Hand money-model-finding-${{ matrix.rail }} sealed to the store job (generated)
+        if: ${{ (failure()) && steps.nikatru-seal-upload-1.outputs.sealed == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-sealed-upload-store-billing-money-model-finding-${{ matrix.rail }}
+          path: ${{ runner.temp }}/nikatru-sealed-upload-1/sealed.bin
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
       - name: Seal this job's red detail to this run's one-time key (generated)
         id: nikatru-seal-detail
         if: always()
@@ -1873,7 +1898,7 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           NIKATRU_UPLOAD_MANIFEST: ${{ runner.temp }}/nikatru-opened-uploads/manifest.json
-          NIKATRU_UPLOAD_DECLARED: '[{"name":"storekit-xcresult-*","retention":null},{"name":"storekit-macos-xcresult-*","retention":null}]'
+          NIKATRU_UPLOAD_DECLARED: '[{"name":"money-model-finding-*","retention":null},{"name":"storekit-xcresult-*","retention":null},{"name":"storekit-macos-xcresult-*","retention":null}]'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload

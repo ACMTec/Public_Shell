@@ -5,7 +5,7 @@ env:
 
 name: Regenerate Gradle verification
 
-run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Regenerate Gradle verification · ${{ inputs.app }}${{ inputs.private_ref && format(' — branch proof {0}', inputs.private_ref) || '' }}"
+run-name: "${{ !(github.event.client_payload.pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || !(github.event.client_payload.sha) && '[hand] ' || startsWith(github.event.client_payload.ref, 'refs/tags/') && '[tag] ' || '[main] ') || !(github.event.client_payload.ref) && '[pr] ' || startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(github.event.client_payload.ref, 'refs/heads/club/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/train/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/integ/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/club-') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/') && '[land] ' || startsWith(github.event.client_payload.ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(github.event.client_payload.ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Regenerate Gradle verification [${{ (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') }}] · ${{ github.event.client_payload.sha }}"
 
 on:
   workflow_dispatch:
@@ -571,6 +571,7 @@ jobs:
           fi
           sha="$(git rev-parse HEAD)"
           echo "sha8=${sha:0:8}" >> "$GITHUB_OUTPUT"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -784,6 +785,7 @@ jobs:
           NIKATRU_HANDOFF_KEY: regen-gradle-verify/${{ github.run_id }}/${{ github.run_attempt }}
           NIKATRU_IF_NO_FILES: error
           SHA8: ${{ steps.plan.outputs.sha8 }}
+          HEAD_SHA: ${{ steps.plan.outputs.sha }}
           JOB_STATUS: ${{ job.status }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -797,6 +799,10 @@ jobs:
           if [ "$JOB_STATUS" = success ] && [ -s "$f" ]; then gzip -9 -n -c "$f" > "$out/verification-metadata.xml.gz"; fi
           if [ -s "$RUNNER_TEMP/report-detail.md" ]; then tail -c 262144 "$RUNNER_TEMP/report-detail.md" > "$out/report-detail.md"; fi
           printf 'sha8=%s\nregenerate=%s\n' "${SHA8:-unknown}" "$JOB_STATUS" > "$out/status.txt"
+          # head= and changed= are what `upload` proposes against (its data-mode proposal): the sha built, and whether
+          # the regenerated file differs from that sha's (tracked and modified, or new).
+          if [ -n "$(git status --porcelain -- "$f")" ]; then changed=1; else changed=0; fi
+          printf 'head=%s\nchanged=%s\n' "${HEAD_SHA:-unknown}" "$changed" >> "$out/status.txt"
           withheld=0
           if [ -f "$out/verification-metadata.xml.gz" ] && [ "$(wc -c < "$out/verification-metadata.xml.gz")" -gt 262144 ]; then
             echo "::error title=The metadata is too large to hand over::$(wc -c < "$out/verification-metadata.xml.gz") gzipped bytes, above 262144."
@@ -833,13 +839,28 @@ jobs:
           sparse-checkout: |
             tooling/ops
             tooling/ci
+            contracts
+            services/_shared
+            services/gh-bridge
+            services/platform/src/lib/mor
             tooling/app-yaml
             tooling/catalog
+            tooling/e2e
             tooling/entity
+            tooling/generated
+            tooling/help
+            tooling/i18n/lane-briefs
+            tooling/kit
             tooling/legal
-            tooling/ports
             tooling/lib
-            services/gh-bridge
+            tooling/names
+            tooling/ports
+            tooling/release
+            tooling/release-notes
+            tooling/scripts
+            tooling/sites
+            tooling/status
+            tooling/store
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -995,6 +1016,48 @@ jobs:
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
+      - name: Read the head the regeneration built, and whether the file changed
+        id: base
+        if: ${{ needs.regenerate.result == 'success' }}
+        timeout-minutes: 1
+        env:
+          APP: ${{ needs.gate.outputs.app }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/regen-gradle-verify-propose-base.sh"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.upload.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Propose the metadata into the dispatched branch (pull request)
+        if: ${{ steps.base.outputs.changed == '1' }}
+        timeout-minutes: 5
+        env:
+          NIKATRU_PROPOSE_BASE_SHA: ${{ steps.base.outputs.head }}
+          NIKATRU_PROPOSE_FROM: regen-gradle-verify-proposal
+          NIKATRU_PROPOSE_PATHS: apps/${{ needs.gate.outputs.app }}/android/gradle/verification-metadata.xml
+          NIKATRU_PROPOSE_BRANCH: gradle-verify/${{ github.run_id }}
+          NIKATRU_PROPOSE_BASE: ${{ env.NIKATRU_REF_NAME }}
+          NIKATRU_PROPOSE_TITLE: 'gradle: verification metadata regenerated on Linux by shell run ${{ github.run_id }}'
+          NIKATRU_PROPOSE_MESSAGE: |
+            gradle: verification metadata regenerated on Linux by shell run ${{ github.run_id }}
+
+            regen-gradle-verify.yml: five cold Gradle builds, the two strict re-runs green against this file.
+          NIKATRU_PROPOSE_BODY: |
+            Rows: none - machine-regenerated Gradle verification metadata; the dependency pull request carries the change.
+
+            Regenerated by `regen-gradle-verify.yml` run `${{ github.run_id }}` after this branch changed Android dependency inputs; the strict debug and release builds and assert-signing-inputs-pinned passed against it. **Read the new and changed checksums in Files changed**, then merge this into the branch.
+          NIKATRU_PROPOSE_ARTIFACT: proposal-regen-gradle-verify.upload
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+          NIKATRU_BRIDGE_PROPOSE_URL: https://gh-bridge.nikatru.workers.dev/propose
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/bridge-propose.mjs
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.upload.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true

@@ -59,13 +59,14 @@ verdict back to that repository. It is generated: a pull request here is not how
   `BRIDGE_ARTIFACT_SECRET` (signs a private artifact upload; held only by the private-artifact
   steps), plus what each workflow reads.
 
-## Workflows (71)
+## Workflows (74)
 
 - `apple-expiry-write.yml`
 - `apple-sitting-record.yml`
 - `appstore-listing-sync.yml`
 - `artifact-drill.yml`
 - `autopilot-watch.yml`
+- `boxa-watch.yml`
 - `browserstack-web-nightly.yml`
 - `build-platforms.yml` — reports `all-platforms`
 - `catalog-sync.yml` — reports `catalog-sync`
@@ -74,6 +75,7 @@ verdict back to that repository. It is generated: a pull request here is not how
 - `claude-triage.yml` — reports `claude-triage`
 - `codeql-unit.yml`
 - `codeql.yml` — reports `codeql`
+- `corpus-guards.yml`
 - `deploy-sandbox-unit.yml`
 - `deploy-sandbox.yml`
 - `deploy-web.yml`
@@ -94,6 +96,7 @@ verdict back to that repository. It is generated: a pull request here is not how
 - `machinery-canary.yml`
 - `main-healthy.yml`
 - `migrate-platform-db.yml`
+- `money-methods-e2e.yml`
 - `money-sandbox-e2e.yml`
 - `money-sandbox-legs.yml`
 - `mutation-proofs.yml`

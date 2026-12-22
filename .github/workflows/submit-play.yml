@@ -1537,6 +1537,12 @@ jobs:
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: node tooling/ops/verify-free-api-scope.mjs
+      - name: The store lock is open before a rollout reaches more users (android-play)
+        if: inputs.promote != 'halt'
+        env:
+          PLAY_TRACK: production
+          RELEASE_STATUS: ${{ inputs.promote == '1.0' && 'completed' || 'inProgress' }}
+        run: node tooling/ci/assert-channel-register.mjs --for-submission=android-play --real-submission
       - name: Move the production staged rollout
         id: promote
         env:

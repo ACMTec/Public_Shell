@@ -16,13 +16,6 @@
   },
   "lanes": [
     {
-      "job": "live-slot",
-      "context": "e2e/live-slot",
-      "members": [
-        "e2e.live-slot."
-      ]
-    },
-    {
       "job": "alert",
       "context": "e2e/alert",
       "members": [

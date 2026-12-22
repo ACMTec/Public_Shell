@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 9ccdbfcf69f56e01d19e8b9cf63e0fbf18953e68efd01da8acaa99033939abec
+  NIKATRU_SHELL_FINGERPRINT: 619a2beaa7fa3495b95fff2d7f7181d5ee97f6214be14a912c89704f506b5ccc
 
 name: Part of CI · Deploy workers
 
@@ -268,6 +268,13 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Every R2 bucket the Worker binds exists (refuse the apply without one)
+        if: steps.plan.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WORKER_DIR: ${{ matrix.worker.dir }}
+        run: node tooling/ops/r2-buckets-exist.mjs --worker-dir "$WORKER_DIR"
       - run: node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts
         if: steps.plan.outputs.deploy == 'true'
         working-directory: ${{ matrix.worker.dir }}

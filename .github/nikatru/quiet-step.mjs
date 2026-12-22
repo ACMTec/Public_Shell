@@ -58,7 +58,7 @@
 //     accident) is printed on the public log as `EVIDENCE: …`, GREEN or red, just above the step's one line. Only CLOSED-LIST
 //     words (EVIDENCE_WORDS) and numbers reach it: any other token (a message, URL, id, path, value or secret) prints as
 //     `unlisted`, the way a money door word prints only when it is on its closed list. Each line is cut to EVIDENCE_MAX_CHARS, at most
-//     EVIDENCE_MAX_LINES of them (the rest counted on one line). It is the ONE proof line a tool a row cites prints
+//     EVIDENCE_MAX_LINES of them, the last always among them (the rest counted on one line above it). It is the ONE proof line a tool a row cites prints
 //     (live-rail-config, check-jwks-error-rate, check-edge-shield, money-reconcile): counts, days, bounds and verdicts, never a
 //     value. Cases: tooling/ci/test/quiet-step-evidence.test.mjs.
 //
@@ -135,14 +135,15 @@ export function evidenceText(line) {
     .join(' ');
 }
 /** PURE. The public lines for a step's proof lines (each the text after EVIDENCE_PREFIX): closed words and numbers only
- *  (evidenceText), each <= EVIDENCE_MAX_CHARS, at most EVIDENCE_MAX_LINES, and one more line counting what was cut. */
+ *  (evidenceText), each <= EVIDENCE_MAX_CHARS, at most EVIDENCE_MAX_LINES, and one more line counting what was cut. The
+ *  cut is above the LAST line, which is always kept: a tool's exit verdict closes its proof (money-reconcile). */
 export function evidenceLines(lines) {
-  const out = lines.slice(0, EVIDENCE_MAX_LINES).map((l) => {
+  const show = (l) => {
     const t = `${EVIDENCE_SHOWN} ${evidenceText(l)}`;
     return t.length > EVIDENCE_MAX_CHARS ? `${t.slice(0, EVIDENCE_MAX_CHARS - 1)}…` : t;
-  });
-  if (lines.length > EVIDENCE_MAX_LINES) out.push(`${EVIDENCE_SHOWN} ${lines.length - EVIDENCE_MAX_LINES} more line(s) cut`);
-  return out;
+  };
+  if (lines.length <= EVIDENCE_MAX_LINES) return lines.map(show);
+  return [...lines.slice(0, EVIDENCE_MAX_LINES - 1).map(show), `${EVIDENCE_SHOWN} ${lines.length - EVIDENCE_MAX_LINES} more line(s) cut`, show(lines.at(-1))];
 }
 /** ⏱ 2026-11-07 · the forced-red drill (header): the step name a `workflow_dispatch` run's `red_drill` input names. */
 export const RED_DRILL_ENV = 'NIKATRU_RED_DRILL';
@@ -155,7 +156,7 @@ export const RED_DRILL_EVENTS = Object.freeze(['workflow_dispatch', 'repository_
 /** O-CI-COLLECT-OUTPUTS-OVER-JOB-CAP-1121-LIVE: a run with at least 12 RED JOBS needs a drill of several steps. RED_DRILL_ENV names
  *  several steps, separated by commas (spaces around each name are ignored): each named step is drilled, every other
  *  step is untouched, and a name still matches EXACTLY (a prefix, a glob or a near-spelling never does). The probe's
- *  names are declared in tooling/ci/live-events-plan.json and checked against the workflow there. */
+ *  names are declared in tooling/ops/live-event-closes.json (row `drill`) and checked against the workflow there. */
 export const RED_DRILL_SEPARATOR = ',';
 /** PURE. The step names a drill value names: trimmed, empty pieces dropped. */
 export const redDrillNames = (value) => (typeof value === 'string' ? value.split(RED_DRILL_SEPARATOR).map((n) => n.trim()).filter((n) => n !== '') : []);

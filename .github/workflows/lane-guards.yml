@@ -160,6 +160,17 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.detect.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Every setup step of this job succeeded (generated)
+        id: nikatru-setup-ok
+        run: echo "every setup step before the first check succeeded"
+      - name: The landing branch only merges, in small batches (report-only)
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/scripts/integration-shape.mjs --from-run --advisory
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.detect.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()
@@ -190,10 +201,10 @@ jobs:
     permissions:
       contents: read
     strategy:
-      max-parallel: 22
+      max-parallel: 28
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -314,7 +325,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           mkdir -p "${{ runner.temp }}/guard-tests"
-          node tooling/ci/guard-test-shards.mjs --plan --shards 22 --shard ${{ matrix.shard }} --out "${{ runner.temp }}/guard-tests/files.txt" > /dev/null
+          node tooling/ci/guard-test-shards.mjs --plan --shards 28 --shard ${{ matrix.shard }} --out "${{ runner.temp }}/guard-tests/files.txt" > /dev/null
           # why: ⏱ 2026-11-17 · O-IDEA-GUARD-FLAKE-LEDGER — a red shard re-runs ONLY its failed suite files, once, here;
           # each pass-on-retry is an ::warning and a flakes.json entry in this shard's artifact; a file that fails twice
           # (or a red with no failed case, or over 5 failed files) keeps the shard red (guard-test-retry.mjs exit 1/2).
@@ -1080,12 +1091,174 @@ jobs:
           mkdir -p "$NIKATRU_TO"
           cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
           rm -rf .nikatru-handoff/x
+      - name: Restore the guard-tests-junit-shard-23 hand-off from this run (generated)
+        id: nikatru-restore-24
+        timeout-minutes: 6
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nikatru-handoff-guard-tests-junit-shard-23
+          path: .nikatru-handoff/sealed
+      - name: Unseal the guard-tests-junit-shard-23 hand-off (generated)
+        id: nikatru-unseal-24
+        if: ${{ (success()) && steps.nikatru-restore-24.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-guard-tests-junit-shard-23-${{ github.run_id }}-run
+          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-guard-tests-junit-shard-23-${{ github.run_id }}-
+        run: node tooling/ci/shell-handoff.mjs unseal
+      - name: Place the guard-tests-junit-shard-23 hand-off where download-artifact put it (generated)
+        if: ${{ (success()) && steps.nikatru-unseal-24.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TO: ${{ runner.temp }}/guard-tests-shards/guard-tests-junit-shard-23
+        run: |
+          mkdir -p "$NIKATRU_TO"
+          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
+          rm -rf .nikatru-handoff/x
+      - name: Restore the guard-tests-junit-shard-24 hand-off from this run (generated)
+        id: nikatru-restore-25
+        timeout-minutes: 6
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nikatru-handoff-guard-tests-junit-shard-24
+          path: .nikatru-handoff/sealed
+      - name: Unseal the guard-tests-junit-shard-24 hand-off (generated)
+        id: nikatru-unseal-25
+        if: ${{ (success()) && steps.nikatru-restore-25.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-guard-tests-junit-shard-24-${{ github.run_id }}-run
+          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-guard-tests-junit-shard-24-${{ github.run_id }}-
+        run: node tooling/ci/shell-handoff.mjs unseal
+      - name: Place the guard-tests-junit-shard-24 hand-off where download-artifact put it (generated)
+        if: ${{ (success()) && steps.nikatru-unseal-25.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TO: ${{ runner.temp }}/guard-tests-shards/guard-tests-junit-shard-24
+        run: |
+          mkdir -p "$NIKATRU_TO"
+          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
+          rm -rf .nikatru-handoff/x
+      - name: Restore the guard-tests-junit-shard-25 hand-off from this run (generated)
+        id: nikatru-restore-26
+        timeout-minutes: 6
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nikatru-handoff-guard-tests-junit-shard-25
+          path: .nikatru-handoff/sealed
+      - name: Unseal the guard-tests-junit-shard-25 hand-off (generated)
+        id: nikatru-unseal-26
+        if: ${{ (success()) && steps.nikatru-restore-26.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-guard-tests-junit-shard-25-${{ github.run_id }}-run
+          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-guard-tests-junit-shard-25-${{ github.run_id }}-
+        run: node tooling/ci/shell-handoff.mjs unseal
+      - name: Place the guard-tests-junit-shard-25 hand-off where download-artifact put it (generated)
+        if: ${{ (success()) && steps.nikatru-unseal-26.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TO: ${{ runner.temp }}/guard-tests-shards/guard-tests-junit-shard-25
+        run: |
+          mkdir -p "$NIKATRU_TO"
+          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
+          rm -rf .nikatru-handoff/x
+      - name: Restore the guard-tests-junit-shard-26 hand-off from this run (generated)
+        id: nikatru-restore-27
+        timeout-minutes: 6
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nikatru-handoff-guard-tests-junit-shard-26
+          path: .nikatru-handoff/sealed
+      - name: Unseal the guard-tests-junit-shard-26 hand-off (generated)
+        id: nikatru-unseal-27
+        if: ${{ (success()) && steps.nikatru-restore-27.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-guard-tests-junit-shard-26-${{ github.run_id }}-run
+          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-guard-tests-junit-shard-26-${{ github.run_id }}-
+        run: node tooling/ci/shell-handoff.mjs unseal
+      - name: Place the guard-tests-junit-shard-26 hand-off where download-artifact put it (generated)
+        if: ${{ (success()) && steps.nikatru-unseal-27.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TO: ${{ runner.temp }}/guard-tests-shards/guard-tests-junit-shard-26
+        run: |
+          mkdir -p "$NIKATRU_TO"
+          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
+          rm -rf .nikatru-handoff/x
+      - name: Restore the guard-tests-junit-shard-27 hand-off from this run (generated)
+        id: nikatru-restore-28
+        timeout-minutes: 6
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nikatru-handoff-guard-tests-junit-shard-27
+          path: .nikatru-handoff/sealed
+      - name: Unseal the guard-tests-junit-shard-27 hand-off (generated)
+        id: nikatru-unseal-28
+        if: ${{ (success()) && steps.nikatru-restore-28.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-guard-tests-junit-shard-27-${{ github.run_id }}-run
+          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-guard-tests-junit-shard-27-${{ github.run_id }}-
+        run: node tooling/ci/shell-handoff.mjs unseal
+      - name: Place the guard-tests-junit-shard-27 hand-off where download-artifact put it (generated)
+        if: ${{ (success()) && steps.nikatru-unseal-28.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TO: ${{ runner.temp }}/guard-tests-shards/guard-tests-junit-shard-27
+        run: |
+          mkdir -p "$NIKATRU_TO"
+          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
+          rm -rf .nikatru-handoff/x
+      - name: Restore the guard-tests-junit-shard-28 hand-off from this run (generated)
+        id: nikatru-restore-29
+        timeout-minutes: 6
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nikatru-handoff-guard-tests-junit-shard-28
+          path: .nikatru-handoff/sealed
+      - name: Unseal the guard-tests-junit-shard-28 hand-off (generated)
+        id: nikatru-unseal-29
+        if: ${{ (success()) && steps.nikatru-restore-29.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-guard-tests-junit-shard-28-${{ github.run_id }}-run
+          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-guard-tests-junit-shard-28-${{ github.run_id }}-
+        run: node tooling/ci/shell-handoff.mjs unseal
+      - name: Place the guard-tests-junit-shard-28 hand-off where download-artifact put it (generated)
+        if: ${{ (success()) && steps.nikatru-unseal-29.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TO: ${{ runner.temp }}/guard-tests-shards/guard-tests-junit-shard-28
+        run: |
+          mkdir -p "$NIKATRU_TO"
+          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
+          rm -rf .nikatru-handoff/x
       - name: The shards ran the whole suite exactly once (guard-test-shards --merge)
         id: merge
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/guard-test-shards.mjs --merge --shards 22 --dir "${{ runner.temp }}/guard-tests-shards" --out "${{ runner.temp }}/guard-tests.junit.xml"
+          node tooling/ci/guard-test-shards.mjs --merge --shards 28 --dir "${{ runner.temp }}/guard-tests-shards" --out "${{ runner.temp }}/guard-tests.junit.xml"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-tests-floor.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -1107,7 +1280,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/guard-test-shards.mjs --ceiling --shards 22 --timeout-minutes 30 --weights-from "${{ runner.temp }}/guard-tests.junit.xml" --advisory-on-pull-request
+          node tooling/ci/guard-test-shards.mjs --ceiling --shards 28 --timeout-minutes 30 --weights-from "${{ runner.temp }}/guard-tests.junit.xml" --advisory-on-pull-request
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-tests-floor.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -1426,7 +1599,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/guard-test-shards.mjs --ceiling --shards 22 --timeout-minutes 30
+          node tooling/ci/guard-test-shards.mjs --ceiling --shards 28 --timeout-minutes 30
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -3192,6 +3365,25 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.47 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: A money-path fix of a cited review finding carries a test (finding-failing-test, register mode)
+        if: ${{ !cancelled() && (github.event.client_payload.event || github.event_name) == 'pull_request' }}
+        timeout-minutes: 2
+        env:
+          FINDING_TEST_BASE: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_sha || '') }}
+          FINDING_TEST_PR_HEAD: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.sha || '') }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set -uo pipefail
+          FINDING_TEST_BASE="$(node tooling/ci/pr-range-base.mjs --base "${FINDING_TEST_BASE}" --pr-head "${FINDING_TEST_PR_HEAD}")" || { echo "::error title=finding-failing-test COVERAGE LOST::pr-range-base could not read this pull request's range"; exit 2; }
+          code=0
+          node tooling/review/finding-failing-test.mjs --base "${FINDING_TEST_BASE}" --head "${FINDING_TEST_PR_HEAD}" | tee "${RUNNER_TEMP}/finding-failing-test.txt" || code=$?
+          sed -n 's/^finding-failing-test (\(observe\|enforce\)): FINDING /::warning title=money-path finding without a failing test::/p' "${RUNNER_TEMP}/finding-failing-test.txt"
+          if [ "${code}" = 2 ]; then echo "::error title=finding-failing-test COVERAGE LOST::git or the register could not be read; this is not a pass"; fi
+          exit "${code}"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.48 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: A money walk's own sandbox version is plannable, and the committed walk vars agree with the router
         if: ${{ !cancelled() }}
         timeout-minutes: 2
@@ -3201,7 +3393,7 @@ jobs:
           node tooling/ci/sandbox-walk-version.mjs --check
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.48 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.49 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No live file names the retired store aggregator
         if: ${{ !cancelled() }}
         timeout-minutes: 2
@@ -3211,7 +3403,7 @@ jobs:
           node --single-threaded tooling/ci/assert-no-retired-vendor.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.49 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.50 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No price is typed into app code
         if: ${{ !cancelled() }}
         run: |
@@ -3220,7 +3412,7 @@ jobs:
           node tooling/ci/assert-no-price-literals.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.50 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.51 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The rail price ids render from the price register, and every store price keeps ADR 093's rule
         if: ${{ !cancelled() }}
         run: |
@@ -3229,7 +3421,7 @@ jobs:
           node tooling/catalog/render-rail-prices.mjs --check
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.51 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.52 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every offer is above cost on every rail, no free offer carries AI, and every channel has a code mechanism
         if: ${{ !cancelled() }}
         run: |
@@ -3238,7 +3430,7 @@ jobs:
           node tooling/ci/assert-offers.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.52 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.53 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The money webhook doors record before they grant, and record a verified refusal
         if: ${{ !cancelled() }}
         run: |
@@ -3247,7 +3439,7 @@ jobs:
           node tooling/ci/assert-webhook-door.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.53 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.54 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every money-anomaly flag has a reader, and the unread set only shrinks
         if: ${{ !cancelled() }}
         run: |
@@ -3256,7 +3448,7 @@ jobs:
           node tooling/ci/assert-money-flags-read.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.54 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.55 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every price is recorded, and no reduction is live without its 30-day prior price
         if: ${{ !cancelled() }}
         run: |
@@ -3265,7 +3457,7 @@ jobs:
           node tooling/ci/assert-prior-price.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.55 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.56 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The money funnel is wired, and the pseudonymity firewall holds
         if: ${{ !cancelled() }}
         run: |
@@ -3274,7 +3466,7 @@ jobs:
           node tooling/ci/assert-pseudonymity-firewall.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.56 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.57 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No route or schema shares one account's rows without the intermediary re-ruling (ADR 111)
         if: ${{ !cancelled() }}
         run: |
@@ -3283,7 +3475,7 @@ jobs:
           node tooling/ci/assert-intermediary-sharing.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.57 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.58 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: A legal document published twice says the same thing in both places
         if: ${{ !cancelled() }}
         run: |
@@ -3292,7 +3484,7 @@ jobs:
           node tooling/ci/assert-legal-text-parity.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.58 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.59 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The published pages and store listings say what the shipped tree does
         if: ${{ !cancelled() }}
         run: |
@@ -3301,7 +3493,7 @@ jobs:
           node tooling/ci/assert-published-copy-truth.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.59 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.60 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every translated legal string and served translated page has a current QA pass
         if: ${{ !cancelled() }}
         run: |
@@ -3310,7 +3502,7 @@ jobs:
           node tooling/ci/assert-translation-qa.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.60 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.61 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every translation is made by the pipeline and none is typed by hand
         if: ${{ !cancelled() }}
         run: |
@@ -3319,7 +3511,7 @@ jobs:
           node tooling/ci/assert-translations-generated.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.61 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-legal.62 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()

@@ -23,7 +23,7 @@ on:
           - run
           - skip
       sign_in:
-        description: 'token (default): the harness session. form: the phones, Windows and Linux run the positive leg (--expect-sign-in) — the only proof a nativeAuth flip may cite.'
+        description: 'token (default): the harness session. form: the phones, macOS, Windows and Linux run the positive leg (--expect-sign-in) — the only proof a nativeAuth flip may cite.'
         type: choice
         required: false
         default: token
@@ -1551,6 +1551,7 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.macos.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The proof — sign in, the gated calls, sign out, the callback
         id: proof
+        if: inputs.sign_in != 'form'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -1575,6 +1576,29 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.macos.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: The positive proof — the app's own browser door signs in, the hand-off answered
+        id: proof_form
+        if: inputs.sign_in == 'form'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          E2E_EMAIL: ${{ steps.user.outputs.email }}
+          E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          E2E_TOKEN_URL: ${{ steps.user.outputs.token_url }}
+          E2E_USER_ID: ${{ steps.user.outputs.user_id }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set -euo pipefail
+          set +e
+          node tooling/e2e/native_auth_proof.mjs --app "$APP" --target macos --device macos --log "$E2E_PROOF_LOG" --sign-in form --expect-sign-in --pending-flows "$PENDING_FLOWS" 2>&1 | tee "${RUNNER_TEMP}/nk-native-auth-proof.macos-form.out"
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -ne 0 ]; then node tooling/ci/red-finding.mjs --step native-auth-proof.macos-form --exit "$rc" --output "${RUNNER_TEMP}/nk-native-auth-proof.macos-form.out"; exit "$rc"; fi
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.macos.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Publish the red step's FINDING line (red run only)
         if: failure()
         env:
@@ -1585,7 +1609,7 @@ jobs:
           node tooling/ci/red-finding.mjs --publish
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.macos.10 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.macos.11 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Purge the throwaway user
         if: always() && steps.user.outcome != 'skipped'
         env:
@@ -1596,7 +1620,7 @@ jobs:
           E2E_USER_ID: ${{ steps.user.outputs.user_id }}
           E2E_APP_ID: ${{ matrix.app }}
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
-          E2E_PROOF_RAN: ${{ steps.proof.outcome != 'skipped' }}
+          E2E_PROOF_RAN: ${{ steps.proof.outcome != 'skipped' || steps.proof_form.outcome != 'skipped' }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -1604,7 +1628,7 @@ jobs:
           node tooling/e2e/purge.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.macos.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.macos.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true

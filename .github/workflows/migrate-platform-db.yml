@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 6e7cd8a34437f4b8bd8fb637df4b882afa484da94f1147bf20cfc2d49ad9975e
+  NIKATRU_SHELL_FINGERPRINT: 3dfa6598047cd88837fca06c171e2810447d5e6eef5f808a46adae48e32baf27
 
 name: Part of CI · Migrate PLATFORM_DB
 
@@ -152,6 +152,12 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Every R2 bucket the Worker binds exists (refuse the apply without one)
+        if: steps.migrate.outputs.apply == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node tooling/ops/r2-buckets-exist.mjs --worker-dir services/platform
       - run: node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts
         if: steps.migrate.outputs.apply == 'true'
         working-directory: services/platform

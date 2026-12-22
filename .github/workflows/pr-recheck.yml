@@ -253,7 +253,8 @@ jobs:
           # The lead's re-run attempt-cap item (lane r3-code-1221): the ONE re-run ceiling every re-runner reads, from the run's own run_attempt:
           # at or past it nothing re-runs the run (tooling/boxes/boxa/rerun-gate.mjs SHARED_ATTEMPT_CAP; this script runs inline in
           # the shell with no checkout, so the value is written here and pr-recheck.test.mjs holds it equal to that constant).
-          RERUN_ATTEMPT_CAP=4
+          # The cap is 3 everywhere (lead ruling 2026-12-22, row O-PR-RECHECK-RERUN-NO-ATTEMPT-CAP-1221): attempt 3 is the last.
+          RERUN_ATTEMPT_CAP=3
 
           is_new_attempt() {
             [[ "$1" =~ ^[1-9][0-9]{0,4}$ ]] && [[ "$2" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$1" -gt "$2" ]

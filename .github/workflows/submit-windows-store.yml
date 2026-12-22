@@ -1535,6 +1535,10 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: The store lock is open before a rollout reaches more customers (windows-store)
+        if: inputs.promote != 'halt'
+        shell: bash
+        run: node tooling/ci/assert-channel-register.mjs --for-submission=windows-store --real-submission
       - name: Install the Microsoft Store Developer CLI (pinned by version AND by digest)
         shell: pwsh
         env:

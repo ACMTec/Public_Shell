@@ -22,7 +22,7 @@ on:
         options: [android, macos, windows, linux]
 
 concurrency:
-  group: native-crash-drill-${{ inputs.app }}
+  group: native-crash-drill-${{ inputs.app }}-${{ inputs.platform || 'android' }}
   cancel-in-progress: false
 
 permissions:
