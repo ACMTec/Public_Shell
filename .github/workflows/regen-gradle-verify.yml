@@ -600,7 +600,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -646,7 +646,7 @@ jobs:
           export GRADLE_USER_HOME="$RUNNER_TEMP/gradle-home-prepare"
           bash "$RUNNER_TEMP/gradle-cold.sh"
           echo 'org.gradle.dependency.verification=lenient' > "$GRADLE_USER_HOME/gradle.properties"
-          flutter build appbundle --debug
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter build appbundle --debug
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -659,7 +659,7 @@ jobs:
           set -euo pipefail
           export GRADLE_USER_HOME="$RUNNER_TEMP/gradle-home-generate-debug"
           bash "$RUNNER_TEMP/gradle-cold.sh"
-          ./gradlew --no-daemon --dependency-verification lenient --write-verification-metadata sha256 bundleDebug assembleDebug
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- ./gradlew --no-daemon --dependency-verification lenient --write-verification-metadata sha256 bundleDebug assembleDebug
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -699,7 +699,7 @@ jobs:
           set -euo pipefail
           export GRADLE_USER_HOME="$RUNNER_TEMP/gradle-home-generate-release"
           bash "$RUNNER_TEMP/gradle-cold.sh"
-          ./gradlew --no-daemon --dependency-verification lenient --write-verification-metadata sha256 bundleRelease assembleRelease
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- ./gradlew --no-daemon --dependency-verification lenient --write-verification-metadata sha256 bundleRelease assembleRelease
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -740,7 +740,7 @@ jobs:
           set -euo pipefail
           export GRADLE_USER_HOME="$RUNNER_TEMP/gradle-home-strict-debug"
           bash "$RUNNER_TEMP/gradle-cold.sh"
-          ./gradlew --no-daemon --dependency-verification strict bundleDebug assembleDebug
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- ./gradlew --no-daemon --dependency-verification strict bundleDebug assembleDebug
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -753,7 +753,7 @@ jobs:
           set -euo pipefail
           export GRADLE_USER_HOME="$RUNNER_TEMP/gradle-home-strict-release"
           bash "$RUNNER_TEMP/gradle-cold.sh"
-          ./gradlew --no-daemon --dependency-verification strict bundleRelease assembleRelease
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- ./gradlew --no-daemon --dependency-verification strict bundleRelease assembleRelease
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -979,40 +979,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          in="$RUNNER_TEMP/regen-gradle-verify-in"
-          out="$RUNNER_TEMP/regen-gradle-verify-store"
-          rm -rf "$out" && mkdir -p "$out"
-          listing=$(cd "$in" && find . -mindepth 1 | LC_ALL=C sort)
-          for p in $listing; do
-            case "$p" in
-              ./status.txt|./report-detail.md|./verification-metadata.xml.gz) ;;
-              *) echo "::error title=Unexpected hand-off layout::$listing"; exit 1 ;;
-            esac
-            if [ ! -f "$in/$p" ] || [ -L "$in/$p" ]; then echo "::error title=Not a regular file::$p"; exit 1; fi
-            if [ "$(wc -c < "$in/$p")" -gt 262144 ]; then echo "::error title=Over its cap::$p is above 262144 bytes"; exit 1; fi
-          done
-          [ -f "$in/status.txt" ] || { echo "::error title=No status::the hand-over carries no status.txt"; exit 1; }
-          # why `sed -n 1p`, not `head -n 1`: under pipefail an early-exit consumer can SIGPIPE the producer (assert-pipe-consumers).
-          sha8=$(sed -n 's/^sha8=\([0-9a-f]\{8\}\)$/\1/p' "$in/status.txt" | sed -n 1p)
-          # an empty segment would match no bridge name pattern (`*` is one or more characters), losing the red detail.
-          sha8=${sha8:-unknown}
-          echo "sha8=$sha8" >> "$GITHUB_OUTPUT"
-          cp "$in/status.txt" "$out/status.txt"
-          if [ -f "$in/report-detail.md" ]; then cp "$in/report-detail.md" "$out/regenerate-red-detail.md"; fi
-          if [ -f "$in/verification-metadata.xml.gz" ] && [ "$REGENERATE_RESULT" != success ]; then
-            echo "::error title=Metadata from a red job::regenerate ended '$REGENERATE_RESULT' and handed over a file; it is not stored."
-            exit 1
-          fi
-          if [ -f "$in/verification-metadata.xml.gz" ]; then
-            # why no pipe (assert-pipe-consumers: `| head -c` under pipefail): the .gz is capped at 262144 bytes above, so
-            # even gzip's ~1032:1 limit unpacks to ~270 MB at most, and the 8 MiB cap below still refuses it.
-            gzip -dc "$in/verification-metadata.xml.gz" > "$out/verification-metadata.xml" || true
-            if [ "$(wc -c < "$out/verification-metadata.xml")" -gt 8388608 ]; then echo "::error title=Over its cap::the metadata unpacks above 8 MiB"; exit 1; fi
-            if ! grep -q '<verification-metadata' "$out/verification-metadata.xml"; then echo "::error title=Not verification metadata::the unpacked file holds no <verification-metadata>"; exit 1; fi
-            echo "verification-metadata.xml: $(grep -c '<component ' "$out/verification-metadata.xml" || true) components, sha256 $(sha256sum < "$out/verification-metadata.xml" | cut -c1-64)"
-          fi
-          ls -la "$out"
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/regen-gradle-verify-upload.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.upload.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"

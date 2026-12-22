@@ -164,6 +164,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     outputs:
+      held: ${{ steps.verdict.outputs.held }}
       sha: ${{ steps.verdict.outputs.sha }}
       app: ${{ steps.app.outputs.app }}
     permissions:
@@ -275,11 +276,12 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-gate-passed.mjs ${{ env.NIKATRU_SHA }} --schedule-lookback 20 --event "$EVENT_NAME" --output sha --timeout-seconds 2700 --gate-mode "$GATE_MODE"
+          node tooling/ci/assert-gate-passed.mjs "${NIKATRU_SHA}" --schedule-lookback 20 --event "$EVENT_NAME" --output sha --timeout-seconds 2700 --gate-mode "$GATE_MODE" --held-output held
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.gate.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app input names one app of the workspace
+        if: steps.verdict.outputs.held != 'true'
         id: app
         env:
           APP_INPUT: ${{ inputs.app }}
@@ -311,6 +313,7 @@ jobs:
     runs-on: windows-11-arm
     timeout-minutes: 30
     needs: [nikatru-pin, gate]
+    if: needs.gate.outputs.held != 'true'
     permissions:
       contents: read
       deployments: read
@@ -494,7 +497,7 @@ jobs:
           node tooling/ops/access-violation-retry.mjs -- git config --global --get core.longpaths
       - name: Resolve the workspace
         shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.build-arm64.5 --default-shell {0}
-        run: flutter pub get --enforce-lockfile
+        run: node tooling/ci/retry-transient.mjs -- flutter pub get --enforce-lockfile
       - name: Derive the release line from pubspec
         id: ver
         shell: bash
@@ -647,6 +650,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 30
     needs: [nikatru-pin, gate, build-arm64]
+    if: needs.gate.outputs.held != 'true'
     permissions:
       contents: read
       deployments: write
@@ -761,7 +765,7 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve the workspace
         shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.3 --default-shell {0}
-        run: flutter pub get --enforce-lockfile
+        run: node tooling/ci/retry-transient.mjs -- flutter pub get --enforce-lockfile
       - name: Derive the release line from pubspec
         id: ver
         shell: bash
@@ -978,6 +982,8 @@ jobs:
         shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.18 --default-shell {0}
         run: node tooling/ci/assert-name-clearance.mjs --for-submission=windows-store
       - name: Every supported language is translated by the pipeline (windows-store, dry run; glossary non-vacuous, floor advisory)
+        id: translations-windows-store
+        continue-on-error: ${{ inputs.confirm != 'SUBMIT-TO-MICROSOFT-STORE' }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.19 --default-shell {0}
         run: node tooling/ci/assert-translations-generated.mjs --for-submission=windows-store --real-submission --glossary
       - name: The app's Partner Center declarations are recorded (--for-submission)
@@ -1034,6 +1040,11 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.25 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Every deferred dry-run gate held (translations-windows-store)
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.26 --default-shell {0}
+        run: node tooling/ci/dry-run-deferred-gates.mjs translations-windows-store
       - name: Hand the submit job this package's name and sha256
         id: bytes
         shell: bash
@@ -1049,7 +1060,7 @@ jobs:
           echo "${sum}  ${MSIX}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.26 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.27 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stage ${{ steps.bytes.outputs.artifact }} for this run's later jobs (generated)
         id: nikatru-stage-6
         shell: bash
@@ -1088,7 +1099,7 @@ jobs:
           node tooling/ci/record-deployment.mjs "${APP}-windows-store" --mode dry-run
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.29 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.30 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true

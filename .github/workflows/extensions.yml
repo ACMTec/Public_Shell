@@ -6,7 +6,7 @@ env:
 
 name: Extensions
 
-run-name: "${{ !(github.event.client_payload.pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || !(github.event.client_payload.sha) && '[hand] ' || startsWith(github.event.client_payload.ref, 'refs/tags/') && '[tag] ' || '[main] ') || !(github.event.client_payload.ref) && '[pr] ' || startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(github.event.client_payload.ref, 'refs/heads/club/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/train/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/integ/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/club-') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(github.event.client_payload.ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Extensions · ${{ github.event.client_payload.sha }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}"
+run-name: "${{ !(github.event.client_payload.pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || !(github.event.client_payload.sha) && '[hand] ' || startsWith(github.event.client_payload.ref, 'refs/tags/') && '[tag] ' || '[main] ') || !(github.event.client_payload.ref) && '[pr] ' || startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(github.event.client_payload.ref, 'refs/heads/club/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/train/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/integ/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/club-') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/') && '[land] ' || startsWith(github.event.client_payload.ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(github.event.client_payload.ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Extensions · ${{ github.event.client_payload.sha }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}"
 
 on:
   repository_dispatch:
@@ -40,7 +40,7 @@ on:
         default: ''
       tag:
         description: >-
-          The tag a release rehearsal stands in for, e.g. fullshot-v1.10.1. A
+          The tag a release rehearsal stands in for, e.g. fullpagescreenshot-v1.10.1. A
           dispatch from a branch has no tag in GITHUB_REF_NAME, so the tool id and
           version are read from here. Deliberately not defaulted: a stale default
           would rehearse a version the CHANGELOG has moved past and fail in
@@ -74,7 +74,7 @@ defaults:
 jobs:
   nikatru-pin:
     name: Pin the private commit this run builds (generated)
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -196,7 +196,7 @@ jobs:
 
   ci:
     needs: [nikatru-pin]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v'))) && ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'ci' && inputs.worker_slot == '' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'ci' && inputs.worker_slot == '' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))
     uses: ./.github/workflows/extensions-ci.yml
     permissions:
       contents: read
@@ -209,7 +209,7 @@ jobs:
   e2e-discover:
     needs: [nikatru-pin]
     name: Discover e2e suites
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v'))) && ((!startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'e2e'))))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((!startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'e2e'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -334,7 +334,7 @@ jobs:
   e2e-suite:
     name: e2e · ${{ matrix.suite.dir }}
     needs: [nikatru-pin, e2e-discover]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v'))) && ((!startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'e2e'))) && (needs.e2e-discover.result == 'success' && needs.e2e-discover.outputs.count != '0'))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((!startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'e2e'))) && (needs.e2e-discover.result == 'success' && needs.e2e-discover.outputs.count != '0'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -444,6 +444,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Install e2e dependencies
         working-directory: extensions/${{ matrix.suite.dir }}/test/e2e
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -474,6 +476,8 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Firefox on the image
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -496,6 +500,8 @@ jobs:
       - name: Xvfb, for suites that need a real display
         timeout-minutes: 9
         working-directory: .
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -507,711 +513,11 @@ jobs:
         working-directory: extensions/${{ matrix.suite.dir }}/test/e2e
         env:
           SUITE_DIR: ${{ matrix.suite.dir }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node -e '
-            const fs = require("fs"), cp = require("child_process");
-            /* QUARANTINE — the only file names typed anywhere in this step, and
-               each one carries the MEASUREMENT that put it here and the date it
-               was taken. It is not a skip list to reach for when something is
-               inconvenient: an entry is a suite measured RED, with its exit
-               code, and a red suite is neither wired (a permanently red weekly
-               job teaches everyone to stop reading the tick) nor silenced —
-               every entry prints a ::warning:: on EVERY run, and an entry
-               naming a file this directory no longer has FAILS the job, so the
-               note cannot outlive its subject. Emptying this list is the goal.
-               Adding to it without an exit code beside the name is not what it
-               is for, and neither is editing a suite until it goes quiet.
-
-               🟢 RETIRED FROM THIS LIST, 2026-08-26 — giveup-verify.mjs, now
-               WIRED. THE ENTRY IS RETIRED IN WRITING RATHER THAN DELETED IN
-               SILENCE, and it is reproduced below VERBATIM as it stood in the
-               array on 6ee4c73 — the original dated sentence, byte for byte,
-               and not a summary of it. A paraphrase of a measurement is not
-               the measurement: it drops the evidence the finding rested on
-               and it leaves a later reader nothing to check the correction
-               AGAINST. Append beneath, never rewrite above — which is what the
-               redaction-claim.mjs and adversarial-claim.mjs entries in the
-               array below already do, in place, twice.
-
-               ── VERBATIM, AS COMMITTED AT 6ee4c73 ──
-              { dir: "Extension/Full_Screen_Shot", file: "giveup-verify.mjs",
-                why: "2026-08-25, exit 1, 107 pass 5 fail. NOT a stale suite and NOT quiet: on iframe-door it reports 1 readable-but-unentered frame while matchedComplete stays true and the payload prints (whole count), with an address, a phone and a card still legible in the delivered PNG; on defercap the payload says (PARTIAL count) while the screen says a whole-count sentence. That is the spec 2.1.1 rule - anywhere the pipeline gives up on something, that fact is recorded, carried and reaches the surface - failing in the direction of a person believing more was covered than was. Left unwired because it is red today, NOT because the finding is doubted. Somebody who owns the source has to answer it; this note is here so the answer is not postponed by silence." },
-               ── END VERBATIM ──
-
-               APPENDED 2026-08-26 - the sentence above stood when it was
-               written and is left standing; this block says only what changed
-               and when. RE-MEASURED THREE TIMES on current main (6ee4c73),
-               alone, nothing else driving a browser: EXIT 0, 112 pass / 0 fail
-               / 3 note on every run, 113s on the third (the timed one). Both
-               shapes that reddened it - iframe-door and defercap - pass by
-               name now. So the suite is WIRED rather than quarantined, and it
-               is absent from the array below for that reason and no other.
-               The record is what is restored here; the un-quarantining stands.
-
-               THE ASYMMETRY THAT MAKES THIS COMMENT NECESSARY: the stale-entry
-               check below fails the job when a note outlives its FILE, and
-               nothing at all catches a note that outlives its MEASUREMENT. A
-               green re-measurement therefore has to be recorded in writing, or
-               wiring a suite is indistinguishable from quietly dropping a
-               skip. That gap is NAMED here and is deliberately NOT closed
-               here - closing it needs a new guard clause and a decision about
-               what makes a measurement stale.
-
-               🟢 RETIRED FROM THIS LIST, 2026-08-27 - privacy-verify.mjs,
-               now WIRED, and retired the same way: the dated entry is
-               reproduced below VERBATIM as it stood in the array at 906d8c0,
-               with the correction APPENDED beneath rather than written over
-               it.
-
-               ── VERBATIM, AS COMMITTED AT 906d8c0 ──
-              { dir: "Extension/Full_Screen_Shot", file: "privacy-verify.mjs",
-                why: "2026-08-25, exit 1, 297 pass 1 fail - canvas-pii check B2, stray=27 of 27. The 27 pixels are not a block the ledger missed: the canvas-pii fixture paints its canvas text with a fillStyle ONE STEP off the block literal (rgb 16,16,16 against a block of rgb 17,17,17), and the antialiasing ramp from that ink to white passes exactly through the block colour - which B2 counts by exact equality, on purpose, because PNG is lossless. test/e2e/README.md already states the rule the fixture breaks (no text colour may sit within tolerance of the block colour). The repair belongs to the FIXTURE, not to the suite and not to the product, and the suite wires the day it lands. Untested on Linux, where the ramp will produce a different count." },
-               ── END VERBATIM ──
-
-               APPENDED 2026-08-27 - the sentence above stood when it was
-               written and is left standing; this block says only what
-               changed. THE FIXTURE REPAIR IT SAYS IT IS WAITING ON LANDED
-               THE NEXT DAY: commit 5ee0d03 changed fixtures/canvas-pii.html
-               from fillStyle #101010 to #181818 - the FIXTURE repair that
-               entry names, not a suite change and not a product change.
-               RE-MEASURED 2026-08-27 on 906d8c0: EXIT 0, 298 pass /
-               0 fail / 28 note. B2 on canvas-pii passes by name. Re-measured
-               again after the PORT change on the default port: EXIT 0, the
-               same 298 / 0 / 28, 207s.
-               ⚠ TWO OF FOUR ATTEMPTS TODAY NEVER REACHED A CHECK. Both died
-               in claim-lib.mjs setSettings - never stuck after ~19s, 1 write,
-               1-2 reads - on a host driving several browsers at once. Read
-               that message carefully before blaming this suite for it: it
-               prints wanted {redactPII:true}, storage held {redactPII:true},
-               which is the SAME value. EVERY claim-lib suite calls that
-               function, wired or quarantined, so this is not a property of
-               this suite - but it is the shape that would make this leg flaky
-               on a slow runner, and it is claim-lib.mjs:220 that owns it, not
-               this file.
-               ⚠ THAT GREEN IS A WINDOWS GREEN, playwright chromium-1228.
-               This job runs on ubuntu-24.04 and the last sentence of the
-               entry above warns that the Linux ramp produces a different
-               count, so B2 on canvas-pii is UNMEASURED on the platform that
-               will grade it. The wiring rests on the Windows measurement and
-               on the statement in that entry that the defect was the
-               fixture; the first ubuntu run is what settles it. A wired
-               suite that reddens there reddens the job, which is the
-               intended direction and is not what the audit below covers.
-               Wiring it also moves fixtures-verify/race-pii.html,
-               wrap-cancel.html and wrap-covered.html from ungraded to
-               graded, so their three UNGRADED_BASELINE rows go in this same
-               commit - see the note left where they were.
-
-               THE 3 THAT REMAIN ARE NOTE, NOT FAIL, and NOTE is not graded.
-               Two verdict-shaped STRINGS survive FS_ENVELOPE_VERDICT, which
-               closes the acts block by allowlist and booleans by shape but
-               grades no string in a scope section 5 leaves open. The two are
-               NOT the same case: redaction.kinds.assessment="clean" sits
-               INSIDE the redaction block, in kinds, which is not an
-               ALLOWLISTED SCOPE (the suite labels it exactly so - a summary
-               string in kinds, which is not an allowlisted scope), and only
-               notes[0] is outside the redaction block. The third note is a
-               canvas-pii reference line. None of the three is a red.
-
-               🟢 RETIRED FROM THIS LIST, 2026-09-19 — ALL THREE REMAINING
-               ENTRIES, and the list is EMPTY for Extension/Full_Screen_Shot,
-               which is the goal state its own header names. Retired the same
-               way the two above were: each entry is reproduced VERBATIM as it
-               stood in the array at 1c22eb95, and what changed is APPENDED
-               beneath it (O-FULLSHOT-CLAIM-SUITES-STALE).
-
-               ── VERBATIM, AS COMMITTED AT 1c22eb95 ──
-              { dir: "Extension/Full_Screen_Shot", file: "review-keyboard.mjs",
-                why: "2026-08-25, exit 1. Grades the CURRENT record shape and is the only tier that presses real keys, so this is a live disagreement rather than a retired suite. On review-tall.html the capture comes back 1280x3708 with acts matched=null painted=0 ledger=partial and ZERO marks, on a fixture that carries an example.com address and a Luhn-valid card; P0 wants at least 2 marks past the 3136px tiling floor, so P1, P2 and the whole focus-trap block cascade off it and the run ends in a TimeoutError on the review zoom control. Cause NOT established from this side - either the pass really paints nothing on a capture that tall, or the record is read before it finishes. Compare privacy-verify on sr-only, which reports ledger=present matched=3 on a short page." },
-               ── END VERBATIM ──
-
-               APPENDED 2026-09-19 - the sentence above stood when it was
-               written and is left standing. RE-MEASURED on 1c22eb95 plus
-               this change, alone: EXIT 0, 35 pass / 0 fail. P0 now sees its
-               marks on review-tall (acts 3 matched, 3 painted, 3 confirmed
-               opaque) and the focus-trap block runs to the end. The cause the
-               entry could not establish WAS established, in claim-lib.mjs
-               setSettings: the suite raced the install-time defaults write,
-               which switches redaction OFF, so the capture ran unredacted
-               (matched=null, painted=0, ledger=partial, ZERO marks - the
-               entry above, number for number). That was repaired at its
-               source before today; nothing in this suite changed. WIRED, and
-               fixtures/review-tall.html and review-tall-clean.html leave
-               UNGRADED_BASELINE in this commit.
-
-               ── VERBATIM, AS COMMITTED AT 1c22eb95 ──
-              { dir: "Extension/Full_Screen_Shot", file: "redaction-claim.mjs",
-                why: "2026-08-25, exit 1, 151 pass 199 fail 30 open. RE-MEASURED 2026-08-26 on the same tree, alone, nothing else driving a browser: exit 1, 151 pass 199 fail 30 open - not one number moved. Retired, not broken: every failure reads redaction.state, redaction.pixels or the scan and bake ledgers, and REDACTION-CLAIM-SPEC.md 2.2 (Removed - do not leave the old field beside the new one) deletes all four. The product line it grades renders correctly in the same run. It cannot be repaired into green, only replaced: the sections every check cites (2.6, 3.7, 5.4, 6.1, 7.1, E8, E13) are sections of the PRE-REDUCTION REDACTION-CLAIM-SPEC.md, which was rewritten in place, and not one of them is in the file today - so there is nothing left to grade AGAINST. Replacing it is already done - reduction-corpus.mjs grades this identical fixture directory (test/e2e/fixtures, all 17 shapes) against the current spec, is wired, and is green. APPENDED 2026-08-26 - the sentence above stood when it was written and is left standing, but its LAST CLAUSE IS WRONG BY MEASUREMENT and the correction goes here. all 17 shapes is not what reduction-corpus.mjs grades. Parsed from the registration table of every .mjs in the directory rather than grepped for filenames: this suite registers 17 fixtures/ shapes, reduction-corpus.mjs registers 13 of them, and the 4 it does not reach are before-content, clipped-ancestor, input-values and svg-text. before-content is covered by batch-artifact.mjs, which is wired. THE OTHER THREE - clipped-ancestor, input-values, svg-text - appear in NO other suite in this directory, wired or quarantined, so retiring this file would orphan them outright. Retiring it therefore does not cost nothing: it costs those three shapes, and the cost is recorded here so nobody derives it a fourth time. A second number in the same family: claim-reduction.mjs overlaps by 5 of the 17, not 8 - its corpus is 8 shapes, but 3 of those are fixtures-adv. ON THE SPEC SECTIONS the sentence above is right about the list it names and understates the rest: of the 35 distinct section numbers this suite cites, 27 have no heading in REDACTION-CLAIM-SPEC.md today, and E1 through E16 are all gone because the current spec carries no E-numbered list at all. The 8 numbers that do still resolve (2.1, 2.2, 2.3, 3, 3.2, 3.3, 3.4, 3.5) are numbers REUSED FOR DIFFERENT CONTENT rather than sections that stayed put - 3.3 is The marks today, and it is the clause that retired the rule adversarial-claim U9 grades." },
-               ── END VERBATIM ──
-
-               APPENDED 2026-09-19 - the sentence above stood when it was
-               written and is left standing. IT WAS NOT REPAIRED INTO GREEN,
-               EXACTLY AS IT SAYS: it was REPLACED. redaction-claim.mjs is a
-               new file under the old name, written from the CURRENT
-               REDACTION-CLAIM-SPEC.md through a shared current-spec kit,
-               test/e2e/acts-lib.mjs, and it grades the three shapes the entry
-               says retiring it would orphan - clipped-ancestor, input-values,
-               svg-text - plus control-pii as the positive control that proves
-               its picture checks can see coverage at all. MEASURED: EXIT 0,
-               109 pass / 0 fail / 2 open. The two OPENs are the spec being
-               silent, printed with evidence and never graded: on
-               clipped-ancestor the product paints a block and keeps a mark
-               where the hidden text was laid out (on visible prose), and on
-               input-values it reads option text that spec section 1 says is
-               never read. Both are findings for the spec and capture.js, not
-               for this list. WIRED, and those three shapes leave
-               UNGRADED_BASELINE in this commit.
-               2026-09-19, later: BOTH OPENs are now GRADED. input-values by
-               the spec section 1 correction (Public #821); clipped-ancestor
-               by capture.js painting only the visible part of a match and
-               counting a wholly clipped one as not covered (spec section 1.1,
-               O-FULLSHOT-CLIPPED-ANCESTOR-OVERMASK). redaction-claim.mjs now
-               has no OPEN.
-
-               ── VERBATIM, AS COMMITTED AT 1c22eb95 ──
-              { dir: "Extension/Full_Screen_Shot", file: "adversarial-claim.mjs",
-                why: "2026-08-25, exit 1. RE-MEASURED 2026-08-26, the number the entry never carried: exit 1, 102 pass 65 fail 3 open, 0 ESCAPES, 11 fixtures. The same retired record shape and the same spec 2.2 row as redaction-claim.mjs - 44 of the 65 failures are four universals repeated over the 11 fixtures (U2 state inside the closed set, U5 and U6 the scan and bake ledger sums, U7 the state sentence on a permanent surface), all reading fields 2.2 deleted. U9 (no rectangle geometry travels on the record) fails BECAUSE the spec amended that absolute: 3.3 now persists redaction.marks for verified-opaque blocks on purpose, so the check is grading a rule that was deliberately retired. Its own log shows the product answering correctly (Redaction on. 3 matched, 3 painted, 3 confirmed opaque in this image.) while the suite reads undefined off fields that no longer exist. CORRECTION to the note this replaces, which said it was superseded in coverage: only its ASSERTIONS are. it runs test/e2e/fixtures-adv, a DIFFERENT corpus - thirteen shapes in the directory, eleven of them in this suite - and reduction-corpus.mjs reaches five of the thirteen (details-closed, object-door, split-token, wrapped-token, mixed-owntext), claim-reduction.mjs three of those same five. canvas-combo, cv-tabs, frame-pii, honest-article, honest-pii, late-frame, late-swap and shadow-closed-frame are graded by NO wired suite today, and frame-pii is not in this suite either, so it has never had one. That is a live coverage hole and retiring this entry would close it by assertion rather than by test. AND TWO OF THE 65 ARE NOT RECORD-SHAPE AT ALL - they are read off the delivered PNG and they survive the retirement, so somebody who owns content/capture.js has to answer them: on cv-tabs the image comes back with the VISIBLE panel marker at 0 rows and 33 rows of block colour, on details-closed 23 rows of block colour with the PII marker at 0. Both are an opaque block painted at coordinates taken from a subtree the renderer never drew (a collapsed details, an inactive content-visibility tab panel), landing on rendered text that held no PII, while marks x43 y334 w189 h23 and kinds email 1 point a reader at a rect that never held the email. Under the reduced design that is not a false coverage claim - the acts 1/1/1 are all true - so it is not what reddens this suite and it must not be graded by re-arming it; it is a capture-fidelity defect and it needs an owner of that file. APPENDED 2026-08-26 - the sentences above stood when they were written and are left standing; this block says what changed and when. NUMBERS: re-measured twice back to back on 6ee4c73, port 8913 confirmed free before each, exit 1, 106 pass 61 fail 3 open, 0 ESCAPES, 11 fixtures, both times. The 102/65/3 above was taken before PR #23; four checks that failed then pass now. THE CAPTURE-FIDELITY LIMB IS ANSWERED AND THAT PARAGRAPH IS NOW HISTORY: clause 3b in content/capture.js (commit 5121633, merged as 6ee4c73) gives measure() a liveness test, and the same two fixtures now come back details-closed block rows 0 with marks empty and kinds empty, cv-tabs block rows 10 with the VISIBLE panel phone marker at 10 - the residue of 10 is subpixel antialiasing on the fixture tab-button labels, which is fixtures-adv breaking the tolerance rule test/e2e/README.md states, not the product. So this entry no longer asks anyone to answer that; it has been answered. WHAT DID NOT MOVE is the record-shape limb. 61 failures still read fields 2.2 deleted, and U9 still fails on exactly ONE fixture of the eleven - honest-pii, the only shape in this corpus with a verified-opaque block - because 3.3 REQUIRES precisely the geometry U9 forbids: its ledger is marks x24 y165 w189 h23, x132 y253 w145 h23, x175 y392 w171 h23 beside acts matched 3 painted 3 verifiedOpaque 3. On the other ten fixtures nothing is verified opaque, no marks are persisted, and U9 passes - which is the cleanest available proof that U9 grades a retired absolute rather than a defect. THE COVERAGE HOLE IS UNCHANGED BY THE WIRING ABOVE: giveup-verify.mjs went from quarantined to wired on 2026-08-26 and reads fixtures-giveup and fixtures, not one fixtures-adv shape, so the eight named above are still eight. ALSO REPAIRED 2026-08-26, and it is not an assertion change: this suite hard-coded PORT 8913 with no override and shares that port with claim-reduction.mjs, so an orphan of its own earlier run left it unrunnable until somebody found and killed a process. It now reads PORT from the environment, the way giveup-verify.mjs and v3acts-probe.mjs already did. claim-lib.mjs does NOT hard-code it - serve(dir, port) takes the port as an argument - so nothing outside this unit had to change, and the counts above were re-measured after the change and did not move." }
-               ── END VERBATIM ──
-
-               APPENDED 2026-09-19 - the sentence above stood when it was
-               written and is left standing. REPLACED, like the entry above,
-               through the same kit: adversarial-claim.mjs now grades the
-               seven fixtures-adv shapes it names as graded by no wired suite -
-               canvas-combo, cv-tabs, honest-article, honest-pii, late-frame,
-               late-swap, shadow-closed-frame - and through late-frame and
-               shadow-closed-frame it is the first suite to ASSERT the content
-               of their child document frame-pii.html (its email and card
-               markers), not merely load it. TWO FIXTURE REPAIRS came first,
-               because a grading row over a fixture defect encodes the defect:
-               cv-tabs (its tab-button labels were default black, within
-               tolerance of the block colour; now #2a2a2a, and the suite
-               re-measures the no-extension control on every run) and the
-               late-swap / late-frame harness fixtures-adv/_late.js (it fired
-               on a wall clock and did not reproduce; it now fires on the
-               capture hiding a fixed element the harness owns, which happens
-               only after the scan). MEASURED: EXIT 0, 184 pass / 0 fail /
-               0 open. Its default PORT moved from 8913, which it shared with
-               claim-reduction.mjs, to 8919. WIRED, and the seven shapes leave
-               UNGRADED_BASELINE in this commit. */
-            const QUARANTINE = [
-            ];
-            /* APPENDED 2026-08-26 — THE ASYMMETRY NAMED IN THE COMMENT ABOVE IS
-               CLOSED, BELOW, and that paragraph is left standing word for word
-               as the record of the day it was open and of what it cost. The
-               guard is the quarantine audit at the end of this step. The
-               argument for what STALE was taken to mean, the three designs that
-               were rejected and why, and the list of what the choice CANNOT
-               catch, are written there beside the code rather than here. */
-            const here = process.env.SUITE_DIR || "";
-            const files = fs.readdirSync(".").filter(f => f.endsWith(".mjs")).sort();
-            const src = new Map(files.map(f => [f, fs.readFileSync(f, "utf8")]));
-            const libs = files.filter(g => files.some(f => f !== g && src.get(f).includes("./" + g)));
-            const all = files.filter(f => !libs.includes(f));
-            console.log(`${files.length} .mjs file(s) in ${here}/test/e2e: ${all.length} suite(s) [${all.join(" ")}], ${libs.length} librar(y/ies) [${libs.join(" ") || "none"}]`);
-            /* package.json is an INDEPENDENT statement of what is runnable here.
-               If the library rule ate something it names, say so and stop. */
-            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            const named = [...new Set(Object.values(pkg.scripts || {})
-              .flatMap(c => [...String(c).matchAll(/node\s+([A-Za-z0-9._-]+\.mjs)/g)].map(m => m[1])))];
-            const lost = named.filter(n => !all.includes(n));
-            if (lost.length) {
-              console.log(`::error::package.json runs ${lost.join(", ")}, which this step did not classify as a suite. Either the file is gone or the library rule swallowed it; either way it must not go unrun.`);
-              process.exit(1);
-            }
-            /* Every quarantine filter from here down is keyed on SUITE_DIR, so
-               an empty SUITE_DIR does not mean there is nothing quarantined, it
-               means this step cannot tell WHAT is quarantined and would sail
-               past the whole list reporting ok. Coverage lost is not a pass. */
-            if (!here) {
-              console.log(`::error::SUITE_DIR is empty, so no quarantine entry can be matched to this directory. Every quarantine check below would have scanned nothing and reported success.`);
-              process.exit(1);
-            }
-            const mine = QUARANTINE.filter(q => q.dir === here);
-            const stale = mine.filter(q => !all.includes(q.file));
-            if (stale.length) {
-              console.log(`::error::the quarantine names ${stale.map(q => q.file).join(", ")}, which is not a suite in ${here}/test/e2e any more. Delete the entry along with the file, or fix the name — a quarantine note that outlives its subject is how a skip becomes permanent.`);
-              process.exit(1);
-            }
-            /* An entry is a MEASUREMENT, and the comment on the array has said
-               in prose since the list existed that adding to it without an exit
-               code beside the name is not what it is for. From here down that
-               sentence is executable. The LAST date and the LAST exit code in an
-               entry are the claim being made TODAY, because this list is
-               append-only by law: a re-measurement is appended beneath the
-               sentence it corrects and never written over it, so the newest
-               number in the string is the live one and the older ones are the
-               record of how it got there. */
-            const claimOf = q => {
-              const dates = [...q.why.matchAll(/\b20\d\d-\d\d-\d\d\b/g)].map(m => m[0]);
-              const exits = [...q.why.matchAll(/\bexit\s+(\d+)\b/g)].map(m => Number(m[1]));
-              return { date: dates[dates.length - 1], exit: exits[exits.length - 1] };
-            };
-            const unmeasured = mine.filter(q => claimOf(q).date === undefined || claimOf(q).exit === undefined);
-            if (unmeasured.length) {
-              console.log(`::error::the quarantine entr(y/ies) for ${unmeasured.map(q => q.file).join(", ")} carry no measurement. A date and an exit code have to be IN the note: without them there is nothing for the audit below to check the note against, and the entry is an opinion with a filename on it rather than a finding.`);
-              process.exit(1);
-            }
-            const notRed = mine.filter(q => claimOf(q).exit === 0);
-            if (notRed.length) {
-              console.log(`::error::the quarantine entr(y/ies) for ${notRed.map(q => q.file).join(", ")} record exit 0. This list holds suites measured RED; an entry recording a GREEN measurement is a skip with a date on it. Wire the suite and retire the entry in writing.`);
-              process.exit(1);
-            }
-            /* Every entry still prints on every run. The wording moved from NOT
-               RUN to NOT GRADED on 2026-08-26, because the audit at the end of
-               this step now RE-RUNS these suites. It never GRADES them — a
-               quarantined suite that is still red is a warning and nothing
-               more — so the tick this job puts on the checks list means exactly
-               what it meant before. */
-            for (const q of mine) {
-              const c = claimOf(q);
-              console.log(`::warning::NOT GRADED — ${q.file} (recorded ${c.date}, exit ${c.exit}; re-run below, verdict only): ${q.why}`);
-            }
-            const suites = all.filter(f => !mine.some(q => q.file === f));
-            /* Zero suites is not a pass. A step that runs nothing exits 0, and
-               on the checks list that is indistinguishable from every suite
-               passing — the same argument as the discover job above. */
-            if (!suites.length) {
-              console.log(`::error::every .mjs in ${here}/test/e2e is a library or quarantined — this step was about to run nothing and report success.`);
-              process.exit(1);
-            }
-            /* ── FIXTURE-COVERAGE GUARD — ADDED 2026-08-26 ──────────────────────
-               A DIFFERENT QUESTION FROM THE AUDIT BELOW, and the reason both
-               exist. The audit asks whether a quarantined SUITE is still red.
-               This asks whether a FIXTURE still reaches a suite that is
-               GRADED — and that question has been answered by hand, from
-               scratch, FOUR times in two days: once in commit 5121633s
-               message, once in redaction-claim.mjs, once in this file, once in
-               test/e2e/README.md. The four answers do not agree, and the one
-               repeated most confidently was wrong.
-
-               WHAT THE HAND DERIVATIONS GOT WRONG, and what this guard has to
-               model to avoid repeating it: fixtures-adv/frame-pii.html was
-               recorded three times as a page shape that has NEVER had a
-               grader. It is not a page shape. Nothing navigates to it. It is
-               the CHILD DOCUMENT that late-frame.html, object-door.html and
-               shadow-closed-frame.html load, and object-door.html carries no
-               PII OF ITS OWN — every PII token in its capture comes from
-               frame-pii.html. The host page has plenty of text of its own (a
-               nav, an h1, THREE h2s and THREE filler paragraphs, counted in
-               the file and not from memory) and none of it is PII, which is
-               the whole reason the fixture is shaped that way.
-               object-door.html is registered by TWO wired suites, so
-               frame-pii is LOADED AND CAPTURED inside runs those two suites
-               grade — the only way it is ever used, and the reason it is not
-               on the baseline below. THAT IS NOT A CLAIM THAT ITS CONTENT IS
-               ASSERTED. Nothing asserts it; see limitation (1). A
-               filename-level parse cannot see any of this, and all four hand
-               derivations were filename-level parses. So this guard resolves
-               parents: a shape LOADED by a shape that reaches a wired suite is
-               counted as reaching one too, transitively.
-
-               THE OTHER DIRECTION IS WHY IT REDDENS THE JOB RATHER THAN ONLY
-               WARNING. A fixture added with no grader costs nothing today and
-               is invisible tomorrow; the eight-that-are-seven went three
-               derivations without anybody noticing. The baseline below is the
-               set that reaches no wired suite TODAY, and it is a CEILING, not
-               a target: the guard reddens when the set GROWS, and prints a
-               notice when it shrinks so the list is trimmed in the same commit
-               rather than drifting into a lie the way the quarantine did. IT
-               DOES NOT EXIT WHERE IT FINDS THAT — the finding is held and
-               cashed at the END of this step, after the suites have run. The
-               argument for holding it is written where the holding happens.
-
-               IT DOES NOT CLOSE ANY HOLE. Nothing here grades anything. It
-               only makes the hole countable and makes growing it loud. A shape
-               on the baseline is a shape NOBODY IS GRADING, and the list is
-               meant to be emptied by writing tests, never by editing the list.
-
-               WHAT IT CANNOT SEE, written down so nobody derives it a fifth
-               time.
-
-               (1) A suite that REGISTERS a shape and grades nothing on it —
-               registration is the strongest signal available to a static parse
-               and it is not the same as coverage. THE TRANSITIVE LIMB INHERITS
-               THAT LIMIT AND SHARPENS IT, so read this before quoting the word
-               GRADED out of the listing below. frame-pii.html counts as GRADED
-               because object-door.html loads it and two wired suites run
-               object-door.html. NOTHING ASSERTS A WORD ABOUT THE PII THAT
-               FRAME-PII CONTRIBUTES. The object-door row in
-               reduction-corpus.mjs (line 210 of that file) carries no det, its
-               gone and kept maps are both empty so the pixel grader returns
-               before it ever looks at the image, and its visible: 6 is
-               consumed only by note(...) — and NOTE IS NOT GRADED, which is
-               this step in its own words about the quarantine audit below.
-               GRADED here means REACHES A GRADED SUITE. It has never meant
-               ITS CONTENT IS ASSERTED.
-               APPENDED 2026-09-19: frame-pii content IS now asserted, by
-               adversarial-claim.mjs through late-frame and
-               shadow-closed-frame (its email and card markers must still be
-               in the delivered image, and nothing may be counted covered).
-               The limitation stands as a statement about THIS guard, which
-               still cannot tell the two apart.
-
-               (2) A shape loaded by a URL this parse cannot resolve. A quoted
-               value IS resolved against the directory of the fixture that
-               loads it, ../ and all, so a cross-directory parent is seen. A
-               URL built from a variable is not, and the child is then reported
-               UNGRADED — a FALSE RED rather than a blind spot, because a
-               child that drops out of the covered set GROWS the ungraded set.
-               No fixture in this directory builds one today; that was
-               measured, not assumed.
-
-               (3) Whether a wired suite is asking a useful question at all;
-               the quarantine list is full of suites that grade a design
-               deleted under them.
-
-               (4) Coverage this workflow is not looking at on this run.
-               UNGRADED_BASELINE is keyed on dir and filtered by SUITE_DIR
-               below, exactly as QUARANTINE is, so each matrix leg judges its
-               own tool directory and no other. THE COST OF THAT, SAID PLAINLY:
-               a tool directory with NO baseline entry thereby asserts that
-               nothing in it is ungraded, so the first run over a new tool that
-               has an ungraded fixture reddens and names it. That is the guard
-               working rather than misfiring, and it is loud rather than
-               silent — but it is a red somebody has to answer with a baseline
-               entry. AN EARLIER DRAFT OF THIS VERY LIST SAID THE OPPOSITE OF
-               THE TRUTH: it claimed everything here was scoped to SUITE_DIR
-               while the baseline was a flat GLOBAL array. It was not scoped,
-               and the consequence was not blindness but a hard red carrying a
-               nonsense message. Measured with SUITE_DIR pointed at a trivial
-               second tool directory: exit 1, ::error:: the ungraded baseline
-               names fixtures/clipped-ancestor.html … which is not a fixture in
-               Extension/Second_Tool/test/e2e any more — fifteen
-               Full_Screen_Shot fixture names read out at a directory that
-               never held one of them.
-
-               (5) A load hidden inside an HTML comment WOULD have counted, in
-               an earlier draft, because the .mjs sources went through
-               decomment() and the fixture HTML did not — the same disease
-               decomment exists to cure, one file type over. Fixture HTML is
-               now stripped of comments before parents are matched. Measured:
-               no fixture in this directory carries a commented-out src= or
-               data= today, so the strip moves no number below, and it is there
-               so that it cannot start to.
-
-               (6) WHEN any of this is caught, which is NOT the commit that
-               breaks it. This workflow is daily slot / dispatch / tag push,
-               and its own header says it never blocks a PR by default. So
-               fails the job means the job it runs in: a newly ungraded fixture
-               is caught on the next daily run, or the moment somebody
-               dispatches this workflow — and not before. */
-            /* EVERY ENTRY CARRIES ITS dir, exactly as a QUARANTINE entry does,
-               and the list is filtered by SUITE_DIR below. It was a flat GLOBAL
-               array of ids until this was written, which is a scope break the
-               comment above used to describe backwards; the measurement is in
-               limitation (4). */
-            const UNGRADED_BASELINE = [
-              /* EMPTY FOR Extension/Full_Screen_Shot SINCE 2026-09-19, and
-                 emptied by WIRING, never by editing the list: the twelve rows
-                 that stood here - fixtures/clipped-ancestor, input-values,
-                 svg-text (redaction-claim.mjs), fixtures/review-tall and
-                 review-tall-clean (review-keyboard.mjs), and fixtures-adv/
-                 canvas-combo, cv-tabs, honest-article, honest-pii, late-frame,
-                 late-swap, shadow-closed-frame (adversarial-claim.mjs) - came
-                 off when those three suites came off QUARANTINE in the same
-                 commit; see the notes above that array. The earlier rows and
-                 their reasons are in git history at 1c22eb95. The list is a
-                 CEILING: a new ungraded fixture now reddens the leg with a
-                 baseline of zero, and the answer is a grader, not a row. */
-            ];
-            const baseline = UNGRADED_BASELINE.filter(b => b.dir === here).map(b => b.id);
-            /* Comments are stripped before anything is matched, because this
-               directory writes its findings in enormous prose headers naming
-               every fixture they discuss — a grep counts those and a parse must
-               not. Line comments go only when the two slashes are not preceded
-               by a colon, so a URL scheme survives. */
-            const decomment = s => {
-              let o = "", i = 0;
-              while (i < s.length) {
-                if (s[i] === "/" && s[i + 1] === "*") { const e = s.indexOf("*/", i + 2); i = e < 0 ? s.length : e + 2; o += " "; continue; }
-                if (s[i] === "/" && s[i + 1] === "/" && s[i - 1] !== ":") { const e = s.indexOf("\n", i); i = e < 0 ? s.length : e; o += " "; continue; }
-                o += s[i++];
-              }
-              return o;
-            };
-            /* The apostrophe is BUILT rather than typed: this whole step is a
-               node -e inside a single-quoted shell string. */
-            const QUOTES = [String.fromCharCode(34), String.fromCharCode(39), String.fromCharCode(96)];
-            const SHAPE = /\.(html|txt)$/;
-            const fixDirs = fs.readdirSync(".", { withFileTypes: true })
-              .filter(d => d.isDirectory() && /^fixtures(-|$)/.test(d.name)).map(d => d.name).sort();
-            const shapes = [];
-            for (const fd of fixDirs)
-              for (const f of fs.readdirSync(fd).filter(n => SHAPE.test(n)).sort())
-                shapes.push({ dir: fd, file: f, id: fd + "/" + f, base: f.replace(SHAPE, "") });
-            /* Whitespace is removed so the idioms match however a suite wraps
-               its table. Fixture names contain none. */
-            const flat = new Map(all.map(f => [f, decomment(src.get(f)).replace(/\s+/g, "")]));
-            /* The four registration idioms this directory actually uses: a
-               quoted filename (BASE + a quoted x.html), a fixture( call keyed
-               by name, a { name: ... , url: ... } row, and a [ name, URL, ... ]
-               tuple. The last three exist because redaction-claim.mjs builds
-               its URL from the name, so a filename-only parse reports NONE for
-               seventeen shapes it actually runs. */
-            const registers = (body, sh) => QUOTES.some(q =>
-                 body.includes(q + sh.file) || body.includes("/" + sh.file)
-              || body.includes("fixture(" + q + sh.base + q)
-              || body.includes("name:" + q + sh.base + q)
-              || body.includes("[" + q + sh.base + q + ","));
-            /* A PARENT is a fixture that LOADS this one — src= or data= only.
-               href= is excluded deliberately: a link is not in the picture. An
-               earlier draft matched any mention of the filename and marked
-               review-tall.html graded because canvas-pii.html discusses it in a
-               comment, which is the same disease as the grep — so HTML comments
-               go FIRST here, the way decomment() already treats the .mjs
-               sources. Leaving fixture HTML uncommented while stripping .mjs
-               was an asymmetry that would have marked a child graded off a
-               commented-out tag; no fixture here carries one today.
-               THE VALUE IS RESOLVED, not compared as a bare filename: it is
-               joined onto the directory of the fixture that loads it and ../
-               is walked, so a cross-directory parent is seen. The earlier draft
-               matched only a bare or ./ filename and only within ONE directory,
-               so src=../fixtures/x.html would have left x.html reported
-               UNGRADED — a FALSE REGRESSED rather than a missed cover. */
-            const LOADS = new RegExp("(?:src|data)=([" + QUOTES.join("") + "])([^" + QUOTES.join("") + "]+)", "g");
-            const uncomment = t => t.replace(/<!--[\s\S]*?-->/g, " ");
-            const resolveRef = (fromDir, ref) => {
-              const bare = ref.split("#")[0].split("?")[0];
-              if (!bare || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(bare) || bare.startsWith("/")) return null;
-              const out = [];
-              for (const seg of (fromDir + "/" + bare).split("/")) {
-                if (!seg || seg === ".") continue;
-                if (seg === "..") { if (!out.length) return null; out.pop(); continue; }
-                out.push(seg);
-              }
-              return out.join("/");
-            };
-            const text = new Map(shapes.map(sh => [sh.id, uncomment(fs.readFileSync(sh.dir + "/" + sh.file, "utf8")).replace(/\s+/g, "")]));
-            const loadsOf = new Map(shapes.map(sh => [sh.id, new Set(
-              [...text.get(sh.id).matchAll(LOADS)].map(m => resolveRef(sh.dir, m[2])).filter(Boolean))]));
-            for (const sh of shapes) {
-              sh.by = all.filter(f => registers(flat.get(f), sh));
-              sh.wired = sh.by.filter(f => suites.includes(f));
-              sh.parents = shapes.filter(p => p !== sh && loadsOf.get(p.id).has(sh.id));
-            }
-            const covered = new Set(shapes.filter(s => s.wired.length).map(s => s.id));
-            for (let pass = 0; pass < shapes.length; pass++) {
-              let grew = false;
-              for (const sh of shapes)
-                if (!covered.has(sh.id) && sh.parents.some(p => covered.has(p.id))) { covered.add(sh.id); grew = true; }
-              if (!grew) break;
-            }
-            /* A guard clause that scans nothing reports COVERAGE LOST, never ok
-               — the rule the SUITE_DIR check above already follows. */
-            if (!fixDirs.length || !shapes.length) {
-              console.log(`::error::fixture-coverage guard COVERAGE LOST — ${fixDirs.length} fixture director(y/ies) and ${shapes.length} shape(s) found in ${here}/test/e2e. It graded nothing and must not certify anything.`);
-              process.exit(1);
-            }
-            const ungraded = shapes.filter(s => !covered.has(s.id)).map(s => s.id);
-            const known = new Set(baseline);
-            const grown = ungraded.filter(id => !known.has(id));
-            const shrunk = baseline.filter(id => !ungraded.includes(id));
-            const phantom = baseline.filter(id => !shapes.some(s => s.id === id));
-            console.log(`::group::fixture coverage — ${shapes.length} shape(s) across ${fixDirs.join(" ")}`);
-            for (const sh of shapes)
-              console.log(`fixture-coverage ${covered.has(sh.id) ? "GRADED  " : "UNGRADED"}  ${sh.id}  wired=[${sh.wired.join(" ") || "-"}]  registered=[${sh.by.join(" ") || "-"}]  loaded-by=[${sh.parents.map(p => p.file).join(" ") || "-"}]`);
-            console.log("::endgroup::");
-            console.log(`fixture-coverage ${shapes.length} shape(s), ${suites.length} wired suite(s), ${mine.length} quarantined — ${ungraded.length} reach no wired suite (baseline ${baseline.length} for ${here}, of ${UNGRADED_BASELINE.length} recorded across all directories)`);
-            /* ── WHY THESE TWO REDS ARE HELD HERE AND CASHED AT THE END ──────
-               EVERY OTHER pre-loop process.exit(1) in this step is a THIS STEP
-               CANNOT TELL WHAT IT IS DOING condition: SUITE_DIR empty, a
-               package.json script naming a file the classifier lost, nothing
-               left to run, no fixture directory found at all. A guard in that
-               state must not certify anything, so it stops.
-               COVERAGE BOOKKEEPING IS NOT THAT CONDITION. The step can run all
-               six wired suites and all four quarantine audits perfectly with
-               one new ungraded fixture sitting in the tree, and an exit here
-               would spend the entire test run of the product to report a stale
-               list. It was measured doing exactly that: one new ungraded
-               fixture dropped in, ZERO e2e-suite lines in the log, exit 1.
-               So both findings are PRINTED here, where the coverage group is
-               and where they are cheap to read, and CASHED at the end of the
-               step beside the suite failures. The job still goes red on either
-               one; nothing is downgraded to a warning. COVERAGE LOST above
-               stays fatal and stays where it is, because that one really is
-               the cannot-tell condition. */
-            const coverageRed = [];
-            if (phantom.length) {
-              coverageRed.push(`the ungraded baseline for ${here} names ${phantom.join(", ")}, which is not a fixture there any more`);
-              console.log(`::error::the ungraded baseline names ${phantom.join(", ")}, which is not a fixture in ${here}/test/e2e any more. Delete the entry with the fixture — a coverage note that outlives its subject is how a hole stops being visible. The suites still run; this reddens the job at the end of this step.`);
-            }
-            if (shrunk.length) {
-              console.log(`::notice::fixture-coverage IMPROVED — ${shrunk.join(", ")} now reach a wired suite. Remove them from UNGRADED_BASELINE in the same commit that wired them, so the list keeps meaning what it says.`);
-            }
-            if (grown.length) {
-              coverageRed.push(`fixture-coverage REGRESSED — ${grown.join(", ")} reach no wired suite and are not on the baseline for ${here}`);
-              console.log(`::error::fixture-coverage REGRESSED — ${grown.join(", ")} reach no wired suite and are not on the baseline for ${here}. Either wire a suite over the shape or, if it is genuinely ungraded, add it to UNGRADED_BASELINE with its dir and the reason beside it. Adding it silently is how the last seven got there. The suites still run; this reddens the job at the end of this step.`);
-            }
-            /* THE AUDIT AT THE END SPENDS ONLY WHAT THE WIRED SUITES DID NOT.
-               Half of the 75-minute job backstop is reserved for npm ci and the
-               Chromium download — that is the basis the timeout comment on this
-               job states, and it is used here in that form and not in a looser
-               one — which leaves this step about 37 minutes of its own. 35 is
-               taken, so the clock kept here always expires BEFORE the job
-               backstop and the log ends in a named budget line instead of an
-               unreadable job timeout. The wired loop below is never cut short by
-               it: the deadline is read only after that loop has finished, so the
-               headroom the wired suites might need on a slow runner is not
-               touched, the 2.8x figure the comment above quotes is unchanged,
-               and a run that leaves nothing over audits nothing and says so. */
-            const STEP_BUDGET_MS = 35 * 60 * 1000;
-            const AUDIT_FLOOR_MS = 2 * 60 * 1000;
-            const DEADLINE = Date.now() + STEP_BUDGET_MS;
-            /* A SUITE THAT NEEDS A REAL DISPLAY SAYS SO IN ITS OWN SOURCE, ADDED
-               2026-09-25: `e2e-display: headful` runs it under xvfb-run -a with
-               HEADFUL=1 (the switch bidi-lib.mjs and the Playwright suites read).
-               Every other suite is spawned exactly as before, headless, with no
-               DISPLAY. The reason is a measurement, not a preference: a headless
-               Firefox clipboard holds text only (see the Xvfb step above). */
-            const DISPLAY_MARK = /\be2e-display:\s*headful\b/;
-            const spawnSuite = (f, timeout) => DISPLAY_MARK.test(src.get(f))
-              ? cp.spawnSync("xvfb-run", ["-a", process.execPath, f], { stdio: "inherit", timeout, env: { ...process.env, HEADFUL: "1" } })
-              : cp.spawnSync(process.execPath, [f], { stdio: "inherit", timeout });
-            const failed = [];
-            for (const s of suites) {
-              const t = Date.now();
-              console.log(`::group::node ${s}`);
-              /* A per-suite cap, so a hung suite is a NAMED failure instead of
-                 a job timeout that says only that the step ran out of wall
-                 clock. Twenty minutes against a slowest suite measured at 451s
-                 on the author machine: room for a much slower runner before the
-                 cap, rather than the suite, is the thing that bites. */
-              const r = spawnSuite(s, 20 * 60 * 1000);
-              console.log("::endgroup::");
-              const code = r.error ? 1 : (r.status === null ? 1 : r.status);
-              const extra = r.error ? ` (${r.error.message})` : (r.signal ? ` (signal ${r.signal})` : "");
-              /* `e2e-suite` prefixes the line because the suites print their
-                 own PASS/FAIL at column 0 as well (run.mjs does), and a log a
-                 person greps has to distinguish one assertion from a verdict
-                 on a whole suite. */
-              console.log(`e2e-suite ${code === 0 ? "PASS" : "FAIL"}  ${s}  exit=${code}${extra}  ${Math.round((Date.now() - t) / 1000)}s`);
-              if (code !== 0) failed.push(`${s} exit ${code}${extra}`);
-            }
-            if (failed.length) {
-              console.log(`::error::${failed.length} of ${suites.length} e2e suite(s) failed: ${failed.join("; ")}`);
-            }
-            /* ── QUARANTINE AUDIT — ADDED 2026-08-26 ───────────────────────────
-               THE GAP THIS CLOSES is the one the comment on the array names in
-               its own words: the stale-entry check above fails the job when a
-               note outlives its FILE, and until today nothing at all caught a
-               note that outlived its MEASUREMENT. Two of those had just been
-               found BY HAND, which is the only way they could be found.
-               giveup-verify.mjs sat on the list as failing and re-measured
-               GREEN — 112 pass, 0 fail, 3 note — and had been green for some
-               time with nobody the wiser. adversarial-claim.mjs recorded 102
-               pass 65 fail 3 open and measured 106 / 61 / 3 the next day. A
-               stale quarantine is worse than no quarantine, because it reads as
-               a considered decision and it is read by people who were not there.
-
-               WHAT STALE IS TAKEN TO MEAN HERE, and the whole check follows from
-               this one sentence: an entry ASSERTS THAT A SUITE IS RED, and it is
-               stale when that assertion is no longer true. So the audit re-runs
-               each quarantined suite and grades the NOTE — red against green,
-               and nothing finer than that.
-
-               WHY NOT AN AGE CEILING, which is the obvious design and which this
-               corpus already runs deliberately in assert-platform-proof-fresh.
-               It is refuted by the very evidence that motivated this check: BOTH
-               drifts above happened in ONE DAY, measured 2026-08-25 and
-               different on 2026-08-26. No ceiling that is not absurd catches a
-               one-day drift, so an age rule would have printed green through
-               both of the two cases it exists for. It reddens on the calendar,
-               and the calendar is not the thing that moved.
-
-               WHY NOT RE-AFFIRMATION BY HAND — a human touching the date when
-               the numbers move. That is precisely the discipline already in
-               force here, and it is the discipline that failed twice in one day.
-               A rule that is cheaper to satisfy by editing a date than by taking
-               a measurement is not a rule.
-
-               WHY THE NUMBERS ARE NOT COMPARED, ONLY THE VERDICT. Re-running and
-               diffing the COUNTS is the strongest-sounding option and it is
-               unavailable here, on a basis this file already carries the proof
-               of: the recorded counts were taken on the author machine, alone,
-               with nothing else driving a browser, and the paragraph above this
-               step records reduction-corpus.mjs at 1196 pass 0 fail run alone
-               against 612 pass 25 fail run third in this same step, on the same
-               tree, the same afternoon. A CI count set beside an author-machine
-               count differs for reasons that have nothing to do with staleness,
-               so a count comparison would redden on the RUNNER while calling it
-               a stale note — a figure quoted without its basis, which is the
-               exact mistake the timeout comment on this job spends a paragraph
-               on. Counts stay a human duty and this check does not pretend
-               otherwise.
-
-               WHY RUNNING A KNOWN-RED SUITE IN CI IS SAFE HERE: it is
-               non-blocking in the only direction that matters. A quarantined
-               suite that is still red produces a ::warning:: and CANNOT fail the
-               job, so nothing currently red is made to pass and no permanently
-               red weekly job is created — which is the reason the array gives
-               for not wiring these, and that reason still holds unchanged. The
-               job goes red on exactly one event: a suite exits 0 while the entry
-               beside it says it is red. That is not bad news about a suite, it
-               is good news about a suite and bad news about the note, and it is
-               the event nobody was watching for.
-
-               A RUN THAT DID NOT COMPLETE PROVES NOTHING AND MAY NOT CORROBORATE.
-               A suite killed by the budget exits non-zero, which is what a
-               still-red suite also looks like; counting that as agreement would
-               let a suite that has quietly gone green keep its entry forever, on
-               evidence that is really only evidence about the clock. Killed runs
-               are UNVERIFIED and are reported by name.
-
-               WHAT THIS CANNOT CATCH, written down so nobody has to derive it a
-               second time. (1) Count drift while the verdict holds — the second
-               case above, 102/65/3 to 106/61/3, would still sit here unnoticed,
-               for the basis reason given above. (2) A note whose PROSE reasoning
-               has been overtaken while its red is still real: adversarial-claim
-               U9 grades a retired absolute, and the suite is red either way, so
-               this audit would report STANDS on it. (3) An entry naming a `dir`
-               that no longer has a test/e2e suite at all — no matrix leg is
-               created for it, so no leg matches it, and it is invisible to the
-               per-directory checks here exactly as it is invisible to the
-               stale-entry check above. (4) Anything whatsoever on a run where
-               the wired suites use the whole budget, which is why that case says
-               COVERAGE LOST and never ok. */
-            const audited = { stands: [], contradicted: [], unverified: [] };
-            if (!mine.length) {
-              console.log(`::notice::quarantine audit: ${here}/test/e2e has NO quarantine entries, so this audit checked NOTHING. That is the goal state for the list and it is printed rather than passed over in silence, because a check that reached nothing must not be able to certify anything.`);
-            }
-            for (const q of mine) {
-              const c = claimOf(q);
-              const left = DEADLINE - Date.now();
-              if (left < AUDIT_FLOOR_MS) {
-                audited.unverified.push(`${q.file} (budget spent before it started, ${Math.round(left / 1000)}s left)`);
-                console.log(`e2e-quarantine UNVERIFIED  ${q.file}  not started`);
-                continue;
-              }
-              const qt = Date.now();
-              console.log(`::group::quarantine audit — node ${q.file} (recorded ${c.date}, exit ${c.exit})`);
-              const qr = spawnSuite(q.file, Math.min(left, 20 * 60 * 1000));
-              console.log("::endgroup::");
-              const qs = Math.round((Date.now() - qt) / 1000);
-              if (qr.error || qr.status === null) {
-                audited.unverified.push(`${q.file} (run did not complete: ${qr.error ? qr.error.message : "signal " + qr.signal})`);
-                console.log(`e2e-quarantine UNVERIFIED  ${q.file}  ${qs}s`);
-              } else if (qr.status === 0) {
-                audited.contradicted.push(`${q.file} (recorded exit ${c.exit} on ${c.date}, exited 0 here)`);
-                console.log(`e2e-quarantine CONTRADICTED  ${q.file}  recorded=${c.exit} observed=0  ${qs}s`);
-              } else {
-                audited.stands.push(q.file);
-                console.log(`e2e-quarantine STANDS  ${q.file}  recorded=${c.exit} observed=${qr.status}  ${qs}s`);
-              }
-            }
-            if (audited.unverified.length) {
-              console.log(`::warning::quarantine audit COVERAGE LOST — ${audited.unverified.length} of ${mine.length} entr(y/ies) in ${here} were NOT verified on this run: ${audited.unverified.join("; ")}. Those notes are unchecked, and unchecked is not confirmed.`);
-            }
-            if (audited.contradicted.length) {
-              console.log(`::error::the quarantine is out of date: ${audited.contradicted.join("; ")}. An entry here is a MEASUREMENT saying the suite is red, and this one just passed. Re-measure it, then either wire the suite and retire the entry IN WRITING beneath the original sentence, or append the number that keeps it here. Editing the sentence above it is not one of the options.`);
-            }
-            if (coverageRed.length) {
-              console.log(`::error::fixture coverage is red, and it is cashed HERE rather than where it was found so that finding it cost nothing but the tick: ${coverageRed.join("; ")}.`);
-            }
-            if (failed.length || audited.contradicted.length || coverageRed.length) process.exit(1);
-            console.log(`${suites.length} e2e suite(s) ran, all green${mine.length ? ` — and ${mine.length} quarantined suite(s) were re-run but NOT graded: ${audited.stands.length} still red as recorded, ${audited.unverified.length} unverified` : ` — the quarantine list for ${here} is empty, which is the goal`}`);
-          '
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/extensions-e2e-suite-run.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions.e2e-suite.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -1239,7 +545,7 @@ jobs:
   e2e-branded:
     name: e2e-branded · ${{ matrix.channel }} · ${{ matrix.suite.dir }}
     needs: [nikatru-pin, e2e-discover]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v'))) && ((!startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'e2e'))) && (needs.e2e-discover.result == 'success' && needs.e2e-discover.outputs.count != '0'))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((!startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'e2e'))) && (needs.e2e-discover.result == 'success' && needs.e2e-discover.outputs.count != '0'))
     runs-on: windows-2025
     timeout-minutes: 30
     permissions:
@@ -1354,6 +660,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Install e2e dependencies
         working-directory: extensions/${{ matrix.suite.dir }}/test/e2e
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1367,6 +675,7 @@ jobs:
         env:
           FS_E2E_CHANNEL: ${{ matrix.channel }}
           HEADFUL: '1'
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1389,6 +698,7 @@ jobs:
           FS_E2E_CHANNEL: ${{ matrix.channel }}
           FS_E2E_ONLY: appshell
           HEADFUL: '1'
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1410,6 +720,7 @@ jobs:
           FS_E2E_CHANNEL: ${{ matrix.channel }}
           HEADFUL: '1'
           SUITE_DIR: ${{ matrix.suite.dir }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1440,7 +751,7 @@ jobs:
 
   release:
     needs: [nikatru-pin]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v'))) && (startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'release'))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'release'))
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 45
@@ -1573,6 +884,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
@@ -1603,39 +916,13 @@ jobs:
             echo "::error::$missing gate script(s) above are ABSENT, so this tag cannot be released: the artifact would go out ungraded by checks this repository claims to run. Write them, or delete the tag."
             exit 1
           fi
-      - name: Parse tag  (fullshot-v1.10.1 → id + version)
+      - name: Parse tag  (fullpagescreenshot-v1.10.1 → id + version)
         id: tag
         shell: bash
         env:
           DISPATCH_TAG: ${{ inputs.tag }}
           DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          set -euo pipefail
-          if [ "$NIKATRU_EVENT_NAME" = "workflow_dispatch" ]; then
-            TAG="$DISPATCH_TAG"
-            case "$NIKATRU_REF" in
-              refs/tags/*)
-                if [ -z "$TAG" ]; then
-                  TAG="$NIKATRU_REF_NAME"
-                elif [ "$TAG" != "$NIKATRU_REF_NAME" ]; then
-                  echo "::error::this dispatch runs on the tag ${NIKATRU_REF_NAME} and the tag input says '${TAG}'. The bytes built here are ${NIKATRU_REF_NAME}'s, so a second name for them is refused rather than chosen between. Leave the tag input empty on a tag dispatch."
-                  exit 1
-                fi ;;
-            esac
-            if ! grep -qE '^[a-z0-9][a-z0-9-]*-v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$' <<<"$TAG"; then
-              echo "::error::the tag input was '$TAG', which is not a release tag. Expected <tool-id>-v<major>.<minor>.<patch> with an optional fourth store-only component, e.g. fullshot-v1.10.1. This value is interpolated into later steps, so it is rejected here rather than passed on."
-              exit 1
-            fi
-            if [ "${DRY_RUN:-}" = true ]; then
-              echo "rehearsing $TAG (workflow_dispatch; nothing will be published)"
-            else
-              echo "building $TAG for the one store the confirm input names (workflow_dispatch on the tag)"
-            fi
-          else
-            TAG="${NIKATRU_REF_NAME}"
-          fi
-          echo "id=${TAG%%-v*}"     >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#*-v}" >> "$GITHUB_OUTPUT"
+        run: bash "$GITHUB_WORKSPACE/tooling/ci/steps/extensions-release-tag.sh"
       - name: This lane owns the tag
         working-directory: .
         env:
@@ -1656,194 +943,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TOOL_ID: ${{ steps.tag.outputs.id }}
           DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          set -euo pipefail
-
-          # ── THE RULE, ONCE ──────────────────────────────────────────────────
-          # Reads "<conclusion> <job name>" lines on stdin. Returns 0 only if the
-          # per-tool legs for $1 were PRESENT and every one of them succeeded,
-          # with at least one windows-2022 pack leg among them.
-          grade() {
-            local id="$1" c n fam g=0 s=0 p=0 w=0 bad=0
-            while read -r c n; do
-              fam=''
-              # ⏱ 2026-09-24: the legs run in extensions-ci.yml, called by ci.yml's
-              # `extensions` job and by this file's `ci` job, so their check-run names
-              # carry the CALL job's name as a prefix. Exactly one KNOWN prefix is
-              # stripped; any other prefix matches no family below, so a wrong table
-              # fails closed (no leg found is RED), never green.
-              case "$n" in
-                "extensions / "*) n=${n#"extensions / "} ;;
-                "ci / "*)         n=${n#"ci / "} ;;
-              esac
-              case "$n" in
-                "gates · $id"|"gates · $id "*)     fam=gates ;;
-                "sims · $id"|"sims · $id "*)       fam=sims ;;
-                "package · $id"|"package · $id "*) fam=package ;;
-              esac
-              [ -n "$fam" ] || continue
-              if [ "$c" != success ]; then
-                printf '    RED  %-8s %s  (%s)\n' "$fam" "$n" "$c"
-                bad=$((bad + 1))
-                continue
-              fi
-              case "$fam" in
-                gates)   g=$((g + 1)) ;;
-                sims)    s=$((s + 1)) ;;
-                package) p=$((p + 1))
-                         case "$n" in *' · windows-2022') w=$((w + 1)) ;; esac ;;
-              esac
-            done
-            printf '    gates=%d sims=%d package=%d (windows-2022 %d) not-success=%d\n' "$g" "$s" "$p" "$w" "$bad"
-            [ "$bad" -eq 0 ] && [ "$g" -ge 1 ] && [ "$s" -ge 1 ] && [ "$p" -ge 1 ] && [ "$w" -ge 1 ]
-          }
-
-          # An empty id turns every prefix above into `gates · `, which matches
-          # EVERY tool's legs — so it is refused rather than widened.
-          ID="${TOOL_ID:-}"
-          if [ -z "$ID" ]; then
-            echo "::error::the tool id is empty, so the job-name prefixes below would match any tool's legs and any ci run would clear this tag. Parse tag produced no id."
-            exit 1
-          fi
-
-          # ── THE RULE IS EXERCISED BEFORE IT IS TRUSTED ──────────────────────
-          # `|| got=RED` reads the PIPELINE's status, whose last stage is grade —
-          # which is the status wanted here, and is said out loud because a status
-          # after a pipe usually is not the one the author meant.
-          cases=0 ; bad=0
-          expect() {
-            local want="$1" label="$2" ; shift 2
-            local got=GREEN
-            printf '%s\n' "$@" | grade "$ID" >/dev/null 2>&1 || got=RED
-            cases=$((cases + 1))
-            if [ "$got" = "$want" ]; then
-              printf '  ok    %-62s -> %s\n' "$label" "$got"
-            else
-              printf '  FAIL  %-62s -> %s, expected %s\n' "$label" "$got" "$want"
-              bad=$((bad + 1))
-            fi
-          }
-          G="success gates · $ID"
-          S="success sims · $ID · node 24"
-          PU="success package · $ID · chromium · ubuntu-24.04"
-          PW="success package · $ID · firefox · windows-2022"
-          OTHER="success ci-required"
-          echo "built-in cases for the rule above:"
-          expect GREEN '1. every per-tool leg ran and passed, windows included' "$G" "$S" "$PU" "$PW" "$OTHER"
-          expect RED   '2. THE DEFECT: zero matrix, the per-tool legs are absent' "$OTHER"
-          expect RED   '3. THE DEFECT, other spelling: the legs are listed skipped' "${G/success/skipped}" "${S/success/skipped}" "${PU/success/skipped}" "${PW/success/skipped}" "$OTHER"
-          expect RED   '4. the legs ran, but no windows-2022 pack leg among them' "$G" "$S" "$PU" "$OTHER"
-          expect RED   '5. a leg failed' "$G" "${S/success/failure}" "$PU" "$PW" "$OTHER"
-          expect RED   '6. a sibling tool id ran green and this one did not' "success gates · $ID-pro" "success sims · $ID-pro · node 24" "success package · $ID-pro · firefox · windows-2022" "$OTHER"
-          expect RED   '7. the jobs list held nothing this rule recognises' ''
-          expect GREEN '8. the legs under the ci.yml call prefix' "success extensions / gates · $ID" "success extensions / sims · $ID · node 24" "success extensions / package · $ID · firefox · windows-2022" "$OTHER"
-          expect RED   '9. an unknown call prefix grades nothing' "success foo / gates · $ID" "success foo / sims · $ID · node 24" "success foo / package · $ID · firefox · windows-2022" "$OTHER"
-          if [ "$bad" -ne 0 ]; then
-            echo "::error::$bad of $cases built-in case(s) above disagree with the rule this step is about to apply. The rule was weakened or the cases were; either way this run's verdict would mean nothing."
-            exit 1
-          fi
-          echo "$cases of $cases built-in case(s) agree with the rule."
-          echo
-
-          # ── AND NOW, THIS COMMIT ────────────────────────────────────────────
-          # ⏱ 2026-09-24: the per-tool legs are jobs of extensions-ci.yml, which runs
-          # only as a call — from ci.yml's `extensions` job on every pull request and
-          # every push to main, and from this file's `ci` job on a dispatch with
-          # lane=ci. A called workflow's jobs appear inside the CALLER's run, so both
-          # callers are asked. (This reverses 2026-09-22, when the legs were jobs of
-          # this file and ci.yml defined none of them.)
-          # tooling/ci/test/release-grades-legs.test.mjs holds each query target, one
-          # call level deep, to the job names grade() reads. The SHAs asked about are
-          # this commit and the head of every merged PR GitHub associates with it.
-          # why: in the public shell (NIKATRU_PRIVATE_REPO set by the generated header) a run's head_sha is the
-          # SHELL's commit and github.token cannot read the code repository's PRs, so there the one run asked
-          # for is ci.yml's, by the title the bridge dispatches it under -- "CI · <full sha>", gate-verdict.mjs
-          # gateRunTitle, led since 2026-11-05 by the kind code "[main] " or "[tag] " (O-RUN-NAMES-SAY-THE-KIND) -- and the merged PR's head is not read (no bridge door serves it: fewer candidates,
-          # never a weaker grade).
-          runs=''
-          if [ -n "${NIKATRU_PRIVATE_REPO:-}" ]; then
-            # A filtered list of workflow runs returns at most 1000 results, newest first, so the window is
-            # bounded on BOTH sides of the commit's date, and a window that reaches the cap is refused by name:
-            # past it, the run titled for this SHA could exist and still not be listed.
-            committed=$(git log -1 --format=%cI "$NIKATRU_SHA")
-            since=$(date -u -d "$committed - 1 day" +%F)
-            until=$(date -u -d "$committed + 3 days" +%F)
-            echo "  (the shell: runs found by title \"CI · $NIKATRU_SHA\" created $since..$until; a merged PR's head is not read here)"
-            q="actions/workflows/ci.yml/runs?event=repository_dispatch&created=$since..$until&per_page=100"
-            if ! total=$(gh api "repos/$GITHUB_REPOSITORY/${q%&per_page=*}&per_page=1" --jq '.total_count'); then
-              echo "::error::could not ask GitHub how many ci.yml runs were dispatched in $since..$until. This step is the only thing between a tag and a gate result nobody produced, so it fails closed rather than assuming."
-              exit 1
-            fi
-            case "$total" in
-              ''|*[!0-9]*)
-                echo "::error::GitHub answered \"$total\" for how many ci.yml runs were dispatched in $since..$until, which is not a count. This step fails closed rather than assuming."
-                exit 1 ;;
-            esac
-            if [ "$total" -ge 1000 ]; then
-              echo "::error::$total ci.yml runs were dispatched in $since..$until, and GitHub lists at most 1000 for a filtered query, so the run titled \"CI · $NIKATRU_SHA\" may be past the cap and its absence would prove nothing. Narrow the window in this step; this is not a missing gate run."
-              exit 1
-            fi
-            if ! r=$(gh api --paginate "repos/$GITHUB_REPOSITORY/$q" \
-                  --jq ".workflow_runs[] | select((.display_title == \"CI · $NIKATRU_SHA\" or .display_title == \"[main] CI · $NIKATRU_SHA\" or .display_title == \"[tag] CI · $NIKATRU_SHA\") and .conclusion == \"success\") | .id"); then
-              echo "::error::could not ask GitHub which ci.yml runs are titled for $NIKATRU_SHA. This step is the only thing between a tag and a gate result nobody produced, so it fails closed rather than assuming."
-              exit 1
-            fi
-            echo "  ci.yml titled for $NIKATRU_SHA: successful run(s) [$(printf '%s' "$r" | tr '\n' ' ')]"
-            runs="$r"
-          else
-            if ! prs=$(gh api "repos/${NIKATRU_PRIVATE_REPO:-$GITHUB_REPOSITORY}/commits/$NIKATRU_SHA/pulls" \
-                  --jq '.[] | select(.merged_at != null and .base.ref == "main") | .head.sha'); then
-              echo "::error::could not ask GitHub which merged PR carried $NIKATRU_SHA. This step is the only thing between a tag and a gate result nobody produced, so it fails closed rather than assuming."
-              exit 1
-            fi
-            shas=$(printf '%s\n%s\n' "$NIKATRU_SHA" "$prs" | awk 'NF && !seen[$0]++')
-            for sha in $shas; do
-              for q in "actions/workflows/ci.yml/runs?head_sha=$sha&per_page=100" \
-                       "actions/workflows/extensions.yml/runs?head_sha=$sha&per_page=100"; do
-                if ! r=$(gh api --paginate "repos/$GITHUB_REPOSITORY/$q" \
-                      --jq '.workflow_runs[] | select(.conclusion == "success") | .id'); then
-                  echo "::error::could not ask GitHub which ${q%%/runs*} runs exist for $sha. This step is the only thing between a tag and a gate result nobody produced, so it fails closed rather than assuming."
-                  exit 1
-                fi
-                echo "  ${q%%/runs*} at $sha: successful run(s) [$(printf '%s' "$r" | tr '\n' ' ')]"
-                runs="$runs $r"
-              done
-            done
-          fi
-          if [ -z "${runs// /}" ]; then
-            echo "::error::neither ci.yml nor extensions.yml has a successful run at $NIKATRU_SHA or at the head of the PR that merged it, so no per-tool leg was graded on these bytes. Merge the change through a PR, let ci.yml finish green on it, then tag."
-            exit 1
-          fi
-
-          good=''
-          for run in $runs; do
-            # why: pages of 50, never 100 — GitHub answers HTTP 502 to a 100-job page of a heavy run (tooling/ops/run-jobs.mjs JOB_PAGE_SIZE).
-            if ! jobs=$(gh api --paginate \
-                  "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=50" \
-                  --jq '.jobs[] | ((.conclusion // "null") + " " + .name)'); then
-              echo "::error::could not read the jobs of run $run. Its conclusion alone does not say whether the per-tool legs ran, so this fails closed rather than falling back to it."
-              exit 1
-            fi
-            if [ -z "$jobs" ]; then
-              echo "::error::run $run reported NO jobs. An empty list grades as zero not-successes, which is the one answer this step must never read as a pass."
-              exit 1
-            fi
-            echo "  run $run:"
-            if grade "$ID" <<< "$jobs"; then good=$run ; break ; fi
-          done
-
-          if [ -n "$good" ]; then
-            echo "run $good graded $NIKATRU_SHA: the gates, sims and package legs for '$ID' all RAN and passed, windows-2022 pack leg included."
-            exit 0
-          fi
-
-          why="no successful ci.yml or extensions.yml run at $NIKATRU_SHA or at its merged PR's head actually ran the per-tool legs for '$ID'. A run whose discover selected zero tools concludes success with gates/sims/package SKIPPED — ci-required licenses that, and it clears nothing about these bytes. Merge a change discover selects '$ID' for, let ci.yml finish green on it, then tag."
-          if [ "$NIKATRU_EVENT_NAME" = workflow_dispatch ] && [ "$NIKATRU_REF_NAME" = main ] && [ "${DRY_RUN:-}" = true ]; then
-            echo "::notice::$why  This is a dry_run rehearsal dispatched from main, where a zero-matrix head is ordinary, so the rehearsal continues. On the push that publishes, all three of those conditions are false and this is a refusal."
-            exit 0
-          fi
-          echo "::error::$why"
-          exit 1
+        run: bash "$GITHUB_WORKSPACE/tooling/ci/steps/extensions-release-ci-graded.sh"
       - name: Gates (manifest == CHANGELOG == tag, policy, core sync, lint, store metadata, catalogue)
         id: gates
         shell: bash
@@ -2154,7 +1254,7 @@ jobs:
   attest:
     name: Attest and verify every release file
     needs: [nikatru-pin, release]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v'))) && (inputs.dry_run != true)
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (inputs.dry_run != true)
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 15
@@ -2255,7 +1355,7 @@ jobs:
   store-publish:
     name: Store publish — the owner's word, on the tag's released bytes
     needs: [nikatru-pin, release]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v'))) && ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'release' && inputs.dry_run != true)
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'release' && inputs.dry_run != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     concurrency:
@@ -2377,11 +1477,13 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
-      - name: The tag this run publishes (fullshot-v1.10.1 → id + version)
+      - name: The tag this run publishes (fullpagescreenshot-v1.10.1 → id + version)
         id: tag
         shell: bash
         env:
@@ -2441,6 +1543,13 @@ jobs:
         run: >
           node tooling/ops/post-deploy-smoke.mjs --release-repo "$REPO"
           --release-tag "$TAG" --release-manifest release-assets/SHA256SUMS
+      - name: Each store zip is within its store's size limit
+        env:
+          TOOL: ${{ steps.tag.outputs.id }}
+        run: |
+          node tooling/ci/assert-artifact-size.mjs --app "$TOOL" --channel chrome-webstore "release-assets/${TOOL}-chromium.zip"
+          node tooling/ci/assert-artifact-size.mjs --app "$TOOL" --channel edge-addons "release-assets/${TOOL}-chromium.zip"
+          node tooling/ci/assert-artifact-size.mjs --app "$TOOL" --channel amo "release-assets/${TOOL}-firefox.zip"
       - name: Unpack the released Firefox package for the AMO signer
         shell: bash
         env:
@@ -2461,6 +1570,14 @@ jobs:
         env:
           TOOL: ${{ steps.tag.outputs.id }}
         run: node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission=amo --tool "$TOOL"
+      - name: Chrome Web Store — the listing graphics are present and the screenshot set shows this commit
+        env:
+          TOOL: ${{ steps.tag.outputs.id }}
+        run: node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission=chrome-webstore --tool "$TOOL"
+      - name: Edge Add-ons — the listing graphics are present and the screenshot set shows this commit
+        env:
+          TOOL: ${{ steps.tag.outputs.id }}
+        run: node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission=edge-addons --tool "$TOOL"
       - name: Firefox (AMO) — credentials present, or the owner step
         id: amo_arming
         if: inputs.confirm == 'SUBMIT-TO-FIREFOX-AMO'
@@ -2553,10 +1670,6 @@ jobs:
         env:
           TOOL: ${{ steps.tag.outputs.id }}
         run: node tooling/ci/assert-extension-name-clearance.mjs --tool "$TOOL" --for-submission=chrome-webstore
-      - name: Chrome Web Store — the listing graphics are present and the screenshot set shows this commit
-        env:
-          TOOL: ${{ steps.tag.outputs.id }}
-        run: node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission=chrome-webstore --tool "$TOOL"
       - name: Chrome Web Store — credentials present, or the owner step
         if: inputs.confirm == 'SUBMIT-TO-CHROME-WEB-STORE'
         env:
@@ -2611,17 +1724,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TOOL: ${{ steps.tag.outputs.id }}
           LISTING_URL: ${{ steps.cws.outputs.listing_url }}
+          RUN_NUMBER: ${{ github.run_number }}
           VERSION: ${{ steps.tag.outputs.version }}
-        run: node tooling/ci/record-deployment.mjs "$TOOL-chrome-webstore" --state in_review --listing-url "$LISTING_URL" --release-version "$VERSION"
+        run: node tooling/ci/record-deployment.mjs "$TOOL-chrome-webstore" --state in_review --listing-url "$LISTING_URL" --mode production --artifact "release-assets/${TOOL}-chromium.zip" --build-number "$RUN_NUMBER" --release-version "$VERSION"
       - name: Edge Add-ons — the listing title is cleared (PROVEN-FREE or HELD)
         if: inputs.confirm == 'SUBMIT-TO-EDGE-ADDONS'
         env:
           TOOL: ${{ steps.tag.outputs.id }}
         run: node tooling/ci/assert-extension-name-clearance.mjs --tool "$TOOL" --for-submission=edge-addons
-      - name: Edge Add-ons — the listing graphics are present and the screenshot set shows this commit
-        env:
-          TOOL: ${{ steps.tag.outputs.id }}
-        run: node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission=edge-addons --tool "$TOOL"
       - name: Edge Add-ons — credentials present, or the owner step
         if: inputs.confirm == 'SUBMIT-TO-EDGE-ADDONS'
         env:
@@ -2676,8 +1786,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TOOL: ${{ steps.tag.outputs.id }}
           LISTING_URL: ${{ steps.edge.outputs.listing_url }}
+          RUN_NUMBER: ${{ github.run_number }}
           VERSION: ${{ steps.tag.outputs.version }}
-        run: node tooling/ci/record-deployment.mjs "$TOOL-edge-addons" --state in_review --listing-url "$LISTING_URL" --release-version "$VERSION"
+        run: node tooling/ci/record-deployment.mjs "$TOOL-edge-addons" --state in_review --listing-url "$LISTING_URL" --mode production --artifact "release-assets/${TOOL}-chromium.zip" --build-number "$RUN_NUMBER" --release-version "$VERSION"
       - name: Store publication — what this run did and did not publish
         if: always()
         shell: bash
@@ -2710,7 +1821,7 @@ jobs:
   cws-token-keepalive:
     needs: [nikatru-pin]
     name: The Chrome Web Store service-account credential still mints
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v'))) && (((github.event.client_payload.event || github.event_name) == 'schedule' || (inputs.worker_slot != '' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (((github.event.client_payload.event || github.event_name) == 'schedule' || (inputs.worker_slot != '' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: store-keepalive
@@ -2809,7 +1920,7 @@ jobs:
   store-key-keepalive:
     needs: [nikatru-pin]
     name: The AMO and Edge API keys still authenticate
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v'))) && (((github.event.client_payload.event || github.event_name) == 'schedule' || (inputs.worker_slot != '' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (((github.event.client_payload.event || github.event_name) == 'schedule' || (inputs.worker_slot != '' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: store-keepalive
@@ -2908,7 +2019,7 @@ jobs:
   scheduled-proof-fresh:
     needs: [nikatru-pin]
     name: Proof freshness on the schedule (is the daily cron alive?)
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v'))) && (((github.event.client_payload.event || github.event_name) == 'schedule' || (inputs.worker_slot != '' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (((github.event.client_payload.event || github.event_name) == 'schedule' || (inputs.worker_slot != '' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -3046,7 +2157,7 @@ jobs:
   extensions-lane-accounting:
     name: The lane that should have run, ran
     needs: [nikatru-pin, ci, e2e-suite, e2e-branded, release, attest, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v'))) && (always())
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (always())
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -3058,7 +2169,6 @@ jobs:
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 2
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -3134,148 +2244,10 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          if [ -n "${RELEASE_GATES_TAIL:-}" ]; then
-            echo "release Gates step was red; its last lines:"
-            printf '%s' "$RELEASE_GATES_TAIL" | base64 -d || echo "(the handed tail did not decode)"
-            echo
-          fi
-          # 🔴 WHY THIS JOB EXISTS. Three trigger families share one file, so
-          # every job below carries a lane guard, and a lane guard that is wrong
-          # makes its job SKIP. GitHub reports a skipped job as Success, and a
-          # required check that `needs:` it is satisfied. So the three lanes were
-          # one respelled expression away from a repository whose whole extension
-          # pipeline reported green while running nothing — which is exactly the
-          # "a scanner that silently stopped scanning" shape this corpus names
-          # first, arriving through the mechanism that was supposed to prevent it.
-          #
-          # So the guards are not trusted: the lane is derived here, separately,
-          # from the event, and the results are required to match it.
-          echo "event=$EVENT ref=$REF action=${ACTION:-none} label=${LABEL:-none} lane_input=${LANE:-none}"
-          echo "ci=$CI e2e=$E2E e2e-branded=$BRANDED release=$RELEASE attest=$ATTEST store-publish=$STORE keepalive=$KEEPALIVE store-key-keepalive=$STORE_KEEPALIVE scheduled-proof-fresh=$PROOF_FRESH"
-
-          # ⏱ 2026-09-24: the CI lane left this file for extensions-ci.yml, which ci.yml
-          # calls on every pull request and push to main. Here it runs only on a dispatch
-          # with lane=ci, through the `ci` call job, so a pull_request and a
-          # branch push are no longer events of this workflow: both map to `unknown`,
-          # which is RED, rather than to a lane this file no longer runs.
-          case "$REF" in
-            refs/tags/*) want=release ;;
-            *)
-              case "$EVENT" in
-                schedule)          want=e2e ;;
-                workflow_dispatch) want="${LANE:-ci}" ;;
-                # ⏱ 2026-10-31 (O-RUN-E2E-LABEL-DEAD): no pull_request trigger is left, so a
-                # pull_request is `unknown` (RED) like any other event this file does not run on.
-                *)                 want=unknown ;;
-              esac ;;
-          esac
-          echo "the event selects lane: $want"
-
-          fail=0
-
-          expect() {           # expect <lane-name> <result> <should-have-run?>
-            local n=$1 r=$2 should=$3
-            if [ "$should" = yes ]; then
-              case "$r" in
-                success) ;;
-                skipped) echo "::error::the $want lane was selected by this event and '$n' came out SKIPPED. A skipped job reports Success and satisfies everything that needs it, so this run would have been green over a lane that did not execute. Its lane guard does not match the event."; fail=1 ;;
-                *)       echo "::error::'$n' came out '$r'."; fail=1 ;;
-              esac
-            else
-              case "$r" in
-                skipped) ;;
-                *) echo "::error::'$n' came out '$r' on an event that selects the '$want' lane. A lane running outside its own trigger is a guard that is too wide — at best it burns a runner, at worst a release lane runs on a pull request."; fail=1 ;;
-              esac
-            fi
-          }
-
-          [ "$want" = none ] || {
-            expect ci          "$CI"      "$([ "$want" = ci ] && echo yes || echo no)"
-            expect e2e-suite   "$E2E"     "$([ "$want" = e2e ] && echo yes || echo no)"
-            expect e2e-branded "$BRANDED" "$([ "$want" = e2e ] && echo yes || echo no)"
-            expect release     "$RELEASE" "$([ "$want" = release ] && echo yes || echo no)"
-          }
-
-          # The attest job is NOT a lane: it runs after every successful release job but a dry-run rehearsal's
-          # (O-RELEASES-HAVE-NO-PROVENANCE (absent from open.json until the next Private pass records it)). That release must see it succeed; every other event must leave it SKIPPED.
-          if [ "$RELEASE" = success ] && [ "${DRY_RUN:-}" != true ]; then
-            case "$ATTEST" in
-              success) ;;
-              *) echo "::error::'attest' came out '$ATTEST' after a successful release job. A release whose files were not attested and verified is not done."; fail=1 ;;
-            esac
-          else
-            case "$ATTEST" in
-              skipped) ;;
-              *) echo "::error::'attest' came out '$ATTEST' with no release to attest (release=$RELEASE, dry_run=${DRY_RUN:-}). A signing job running outside a release is a guard that is too wide."; fail=1 ;;
-            esac
-          fi
-
-          # The store-publish job is NOT a lane either: it runs only after a successful release
-          # job on a publishing dispatch (a workflow_dispatch on a tag or through main's tag door, lane=release,
-          # dry_run unchecked). Any other event must leave it SKIPPED; that dispatch must see it run.
-          # (A failed release leaves it skipped too, and the release red already says so.)
-          # ⏱ 2026-11-02 · O-EXT-STORE-PUBLISH-UNREACHABLE: main with the tag input set is the tag-dispatch door, a
-          # publishing dispatch exactly as one on the tag is.
-          door=no
-          if [ "${REF#refs/tags/}" != "$REF" ] || { [ "$REF" = refs/heads/main ] && [ -n "${DOOR_TAG:-}" ]; }; then door=yes; fi
-          if [ "$EVENT" = workflow_dispatch ] && [ "$door" = yes ] && [ "${LANE:-}" = release ] && [ "${DRY_RUN:-}" != true ] && [ "$RELEASE" = success ]; then
-            case "$STORE" in
-              success) ;;
-              *) echo "::error::'store-publish' came out '$STORE' on a publishing dispatch whose release job succeeded. The owner's word was typed and no store job completed."; fail=1 ;;
-            esac
-          else
-            case "$STORE" in
-              skipped) ;;
-              *) echo "::error::'store-publish' came out '$STORE' on an event that is not a publishing dispatch. A store job running outside the owner's word is a guard that is too wide."; fail=1 ;;
-            esac
-          fi
-
-          # The keep-alive is NOT a lane and is deliberately graded separately: it is a weekly
-          # credential exercise that rides the DAILY schedule the e2e lane already uses (it was a
-          # Monday-only cron until #519 widened it — ci-19: give the EVIDENCE the margin, not the
-          # duty; GitHub drops most scheduled slots and a weekly one gives a 252h window one chance), so it
-          # is selected by the EVENT and not by `want`. Folding it into `expect` would have made
-          # it look like a fourth lane and forced a fourth arm into the derivation above, which
-          # is how a lane guard ends up too wide.
-          # ⏱ 2026-09-25 (EXT-6): there are two keep-alives now (store-key-keepalive exercises the
-          # AMO and Edge keys), graded by one function so the two cannot be graded differently.
-          grade_scheduled() {  # grade_scheduled <job> <result>
-            local n=$1 r=$2
-            case "$EVENT:$r" in
-              schedule:success) ;;
-              schedule:*)
-                echo "::error::'$n' came out '$r' on the daily schedule. That job is the only thing in this repository that exercises its store credential between releases; a skipped or failed run means the credential is unexercised, and a disabled, revoked, rotated or expired key stays invisible until a tag push."
-                fail=1 ;;
-              *:skipped) ;;
-              *)
-                echo "::error::'$n' came out '$r' on event '$EVENT'. It carries \`if: (github.event_name == 'schedule' || inputs.worker_slot != '')\`, so on any other event it must be SKIPPED — a credential exercise running on a pull request is a guard that is too wide."
-                fail=1 ;;
-            esac
-          }
-          grade_scheduled cws-token-keepalive "$KEEPALIVE"
-          grade_scheduled store-key-keepalive "$STORE_KEEPALIVE"
-          case "$EVENT:$PROOF_FRESH" in
-            schedule:success) ;;
-            schedule:*)
-              echo "::error::'scheduled-proof-fresh' came out '$PROOF_FRESH' on the daily schedule. It is the only run of the extensions proof-fresh gate while main is quiet; a skipped run grades nothing, and a failed one says the e2e proof is stale, red, or the cron is dead (its own log names which)."
-              fail=1 ;;
-            *:skipped) ;;
-            *)
-              echo "::error::'scheduled-proof-fresh' came out '$PROOF_FRESH' on event '$EVENT'. It carries \`if: (github.event_name == 'schedule' || inputs.worker_slot != '')\`; on any other event the push and pull-request caller (extensions-ci.yml e2e-proof-fresh) grades the proof, so this job must be SKIPPED."
-              fail=1 ;;
-          esac
-
-          if [ "$want" = unknown ]; then
-            echo "::error::this job could not derive a lane from event '$EVENT' on ref '$REF'. A new trigger was added to this workflow and this accounting was not taught about it, so nothing here graded the run. Add the case."
-            fail=1
-          fi
-
-          [ "$fail" -eq 0 ] || exit 1
-          echo "lane '$want' ran; the other lanes are correctly skipped."
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/extensions-lane-accounting.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions.extensions-lane-accounting.1 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions.extensions-lane-accounting.2 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()
@@ -3300,7 +2272,7 @@ jobs:
   nikatru-ran:
     name: Fail this run if it ran nothing (generated)
     needs: [ci, e2e-discover, e2e-suite, e2e-branded, release, attest, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, extensions-lane-accounting]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v'))) && !cancelled() && github.event_name != 'repository_dispatch'
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && !cancelled() && github.event_name != 'repository_dispatch'
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -3330,12 +2302,12 @@ jobs:
   nikatru-collect:
     name: Collect the red detail, without the report secret (generated)
     needs: [ci, e2e-suite, e2e-branded, release, attest, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, e2e-discover, extensions-lane-accounting]
-    if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: ${{ github.workspace }}
-    timeout-minutes: 80
+    timeout-minutes: 117
     permissions:
       contents: read
       actions: read
@@ -4320,6 +3292,486 @@ jobs:
         env:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_31 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 32 (generated)
+        id: nikatru-slot-32
+        if: steps.plan.outputs.key_32 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_32 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 32 again (generated)
+        if: steps.plan.outputs.key_32 != '' && steps.nikatru-slot-32.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 32 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_32 != '' && steps.nikatru-slot-32.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_32 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 32 (generated)
+        if: steps.plan.outputs.key_32 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_32 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 33 (generated)
+        id: nikatru-slot-33
+        if: steps.plan.outputs.key_33 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_33 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 33 again (generated)
+        if: steps.plan.outputs.key_33 != '' && steps.nikatru-slot-33.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 33 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_33 != '' && steps.nikatru-slot-33.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_33 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 33 (generated)
+        if: steps.plan.outputs.key_33 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_33 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 34 (generated)
+        id: nikatru-slot-34
+        if: steps.plan.outputs.key_34 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_34 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 34 again (generated)
+        if: steps.plan.outputs.key_34 != '' && steps.nikatru-slot-34.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 34 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_34 != '' && steps.nikatru-slot-34.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_34 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 34 (generated)
+        if: steps.plan.outputs.key_34 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_34 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 35 (generated)
+        id: nikatru-slot-35
+        if: steps.plan.outputs.key_35 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_35 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 35 again (generated)
+        if: steps.plan.outputs.key_35 != '' && steps.nikatru-slot-35.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 35 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_35 != '' && steps.nikatru-slot-35.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_35 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 35 (generated)
+        if: steps.plan.outputs.key_35 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_35 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 36 (generated)
+        id: nikatru-slot-36
+        if: steps.plan.outputs.key_36 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_36 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 36 again (generated)
+        if: steps.plan.outputs.key_36 != '' && steps.nikatru-slot-36.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 36 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_36 != '' && steps.nikatru-slot-36.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_36 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 36 (generated)
+        if: steps.plan.outputs.key_36 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_36 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 37 (generated)
+        id: nikatru-slot-37
+        if: steps.plan.outputs.key_37 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_37 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 37 again (generated)
+        if: steps.plan.outputs.key_37 != '' && steps.nikatru-slot-37.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 37 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_37 != '' && steps.nikatru-slot-37.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_37 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 37 (generated)
+        if: steps.plan.outputs.key_37 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_37 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 38 (generated)
+        id: nikatru-slot-38
+        if: steps.plan.outputs.key_38 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_38 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 38 again (generated)
+        if: steps.plan.outputs.key_38 != '' && steps.nikatru-slot-38.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 38 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_38 != '' && steps.nikatru-slot-38.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_38 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 38 (generated)
+        if: steps.plan.outputs.key_38 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_38 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 39 (generated)
+        id: nikatru-slot-39
+        if: steps.plan.outputs.key_39 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_39 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 39 again (generated)
+        if: steps.plan.outputs.key_39 != '' && steps.nikatru-slot-39.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 39 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_39 != '' && steps.nikatru-slot-39.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_39 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 39 (generated)
+        if: steps.plan.outputs.key_39 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_39 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 40 (generated)
+        id: nikatru-slot-40
+        if: steps.plan.outputs.key_40 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_40 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 40 again (generated)
+        if: steps.plan.outputs.key_40 != '' && steps.nikatru-slot-40.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 40 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_40 != '' && steps.nikatru-slot-40.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_40 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 40 (generated)
+        if: steps.plan.outputs.key_40 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_40 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 41 (generated)
+        id: nikatru-slot-41
+        if: steps.plan.outputs.key_41 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_41 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 41 again (generated)
+        if: steps.plan.outputs.key_41 != '' && steps.nikatru-slot-41.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 41 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_41 != '' && steps.nikatru-slot-41.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_41 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 41 (generated)
+        if: steps.plan.outputs.key_41 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_41 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 42 (generated)
+        id: nikatru-slot-42
+        if: steps.plan.outputs.key_42 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_42 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 42 again (generated)
+        if: steps.plan.outputs.key_42 != '' && steps.nikatru-slot-42.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 42 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_42 != '' && steps.nikatru-slot-42.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_42 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 42 (generated)
+        if: steps.plan.outputs.key_42 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_42 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 43 (generated)
+        id: nikatru-slot-43
+        if: steps.plan.outputs.key_43 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_43 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 43 again (generated)
+        if: steps.plan.outputs.key_43 != '' && steps.nikatru-slot-43.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 43 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_43 != '' && steps.nikatru-slot-43.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_43 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 43 (generated)
+        if: steps.plan.outputs.key_43 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_43 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 44 (generated)
+        id: nikatru-slot-44
+        if: steps.plan.outputs.key_44 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_44 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 44 again (generated)
+        if: steps.plan.outputs.key_44 != '' && steps.nikatru-slot-44.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 44 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_44 != '' && steps.nikatru-slot-44.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_44 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 44 (generated)
+        if: steps.plan.outputs.key_44 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_44 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 45 (generated)
+        id: nikatru-slot-45
+        if: steps.plan.outputs.key_45 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_45 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 45 again (generated)
+        if: steps.plan.outputs.key_45 != '' && steps.nikatru-slot-45.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 45 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_45 != '' && steps.nikatru-slot-45.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_45 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 45 (generated)
+        if: steps.plan.outputs.key_45 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_45 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 46 (generated)
+        id: nikatru-slot-46
+        if: steps.plan.outputs.key_46 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_46 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 46 again (generated)
+        if: steps.plan.outputs.key_46 != '' && steps.nikatru-slot-46.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 46 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_46 != '' && steps.nikatru-slot-46.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_46 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 46 (generated)
+        if: steps.plan.outputs.key_46 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_46 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 47 (generated)
+        id: nikatru-slot-47
+        if: steps.plan.outputs.key_47 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_47 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 47 again (generated)
+        if: steps.plan.outputs.key_47 != '' && steps.nikatru-slot-47.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 47 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_47 != '' && steps.nikatru-slot-47.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_47 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 47 (generated)
+        if: steps.plan.outputs.key_47 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_47 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Carry the sealed detail to the report job (generated)
         id: collect
         if: always()
@@ -4330,7 +3782,7 @@ jobs:
   nikatru-report:
     name: Report to the private repository (generated)
     needs: [ci, e2e-suite, e2e-branded, release, attest, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, e2e-discover, extensions-lane-accounting, nikatru-collect]
-    if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -4378,7 +3830,7 @@ jobs:
   nikatru-collect-ci:
     name: Collect the early red detail of ci, without the report secret (generated)
     needs: [ci]
-    if: always() && needs.ci.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.ci.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -4539,7 +3991,7 @@ jobs:
   nikatru-report-ci:
     name: Early red detail for extensions/ci (generated)
     needs: [ci, nikatru-collect-ci]
-    if: always() && needs.ci.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.ci.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -4571,7 +4023,7 @@ jobs:
   nikatru-collect-e2e-suite:
     name: Collect the early red detail of e2e-suite, without the report secret (generated)
     needs: [e2e-suite]
-    if: always() && needs.e2e-suite.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.e2e-suite.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -4732,7 +4184,7 @@ jobs:
   nikatru-report-e2e-suite:
     name: Early red detail for extensions/e2e-suite (generated)
     needs: [e2e-suite, nikatru-collect-e2e-suite]
-    if: always() && needs.e2e-suite.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.e2e-suite.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -4764,7 +4216,7 @@ jobs:
   nikatru-collect-e2e-branded:
     name: Collect the early red detail of e2e-branded, without the report secret (generated)
     needs: [e2e-branded]
-    if: always() && needs.e2e-branded.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.e2e-branded.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -4925,7 +4377,7 @@ jobs:
   nikatru-report-e2e-branded:
     name: Early red detail for extensions/e2e-branded (generated)
     needs: [e2e-branded, nikatru-collect-e2e-branded]
-    if: always() && needs.e2e-branded.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.e2e-branded.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -4957,7 +4409,7 @@ jobs:
   nikatru-collect-release:
     name: Collect the early red detail of release, without the report secret (generated)
     needs: [release]
-    if: always() && needs.release.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.release.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -5118,7 +4570,7 @@ jobs:
   nikatru-report-release:
     name: Early red detail for extensions/release (generated)
     needs: [release, nikatru-collect-release]
-    if: always() && needs.release.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.release.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -5150,7 +4602,7 @@ jobs:
   nikatru-collect-attest:
     name: Collect the early red detail of attest, without the report secret (generated)
     needs: [attest]
-    if: always() && needs.attest.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.attest.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -5311,7 +4763,7 @@ jobs:
   nikatru-report-attest:
     name: Early red detail for extensions/attest (generated)
     needs: [attest, nikatru-collect-attest]
-    if: always() && needs.attest.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.attest.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -5343,7 +4795,7 @@ jobs:
   nikatru-collect-store-publish:
     name: Collect the early red detail of store-publish, without the report secret (generated)
     needs: [store-publish]
-    if: always() && needs.store-publish.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.store-publish.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -5504,7 +4956,7 @@ jobs:
   nikatru-report-store-publish:
     name: Early red detail for extensions/store-publish (generated)
     needs: [store-publish, nikatru-collect-store-publish]
-    if: always() && needs.store-publish.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.store-publish.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -5536,7 +4988,7 @@ jobs:
   nikatru-collect-cws-token-keepalive:
     name: Collect the early red detail of cws-token-keepalive, without the report secret (generated)
     needs: [cws-token-keepalive]
-    if: always() && needs.cws-token-keepalive.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.cws-token-keepalive.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -5697,7 +5149,7 @@ jobs:
   nikatru-report-cws-token-keepalive:
     name: Early red detail for extensions/cws-token-keepalive (generated)
     needs: [cws-token-keepalive, nikatru-collect-cws-token-keepalive]
-    if: always() && needs.cws-token-keepalive.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.cws-token-keepalive.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -5729,7 +5181,7 @@ jobs:
   nikatru-collect-store-key-keepalive:
     name: Collect the early red detail of store-key-keepalive, without the report secret (generated)
     needs: [store-key-keepalive]
-    if: always() && needs.store-key-keepalive.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.store-key-keepalive.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -5890,7 +5342,7 @@ jobs:
   nikatru-report-store-key-keepalive:
     name: Early red detail for extensions/store-key-keepalive (generated)
     needs: [store-key-keepalive, nikatru-collect-store-key-keepalive]
-    if: always() && needs.store-key-keepalive.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.store-key-keepalive.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -5922,7 +5374,7 @@ jobs:
   nikatru-collect-scheduled-proof-fresh:
     name: Collect the early red detail of scheduled-proof-fresh, without the report secret (generated)
     needs: [scheduled-proof-fresh]
-    if: always() && needs.scheduled-proof-fresh.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.scheduled-proof-fresh.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -6083,7 +5535,7 @@ jobs:
   nikatru-report-scheduled-proof-fresh:
     name: Early red detail for extensions/scheduled-proof-fresh (generated)
     needs: [scheduled-proof-fresh, nikatru-collect-scheduled-proof-fresh]
-    if: always() && needs.scheduled-proof-fresh.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.scheduled-proof-fresh.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -6115,7 +5567,7 @@ jobs:
   nikatru-collect-e2e-discover:
     name: Collect the early red detail of e2e-discover, without the report secret (generated)
     needs: [e2e-discover]
-    if: always() && needs.e2e-discover.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.e2e-discover.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -6276,7 +5728,7 @@ jobs:
   nikatru-report-e2e-discover:
     name: Early red detail for extensions/e2e-discover (generated)
     needs: [e2e-discover, nikatru-collect-e2e-discover]
-    if: always() && needs.e2e-discover.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullshot-v')))
+    if: always() && needs.e2e-discover.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:

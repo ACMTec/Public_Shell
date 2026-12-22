@@ -5,7 +5,7 @@ env:
 
 name: Native auth proof
 
-run-name: "${{ !(inputs.private_pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ') || !(inputs.private_ref) && '[pr] ' || startsWith(inputs.private_ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(inputs.private_ref, 'refs/heads/club/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/train/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/integ/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/land/club-') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(inputs.private_ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Native auth proof · ${{ inputs.app }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}${{ inputs.private_pr && format(' — branch proof {0} (PR #{1})', inputs.private_ref, inputs.private_pr) || '' }}"
+run-name: "${{ !(inputs.private_pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ') || !(inputs.private_ref) && '[pr] ' || startsWith(inputs.private_ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(inputs.private_ref, 'refs/heads/club/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/train/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/integ/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/land/club-') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/land/') && '[land] ' || startsWith(inputs.private_ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(inputs.private_ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Native auth proof · ${{ inputs.app }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}${{ inputs.private_pr && format(' — branch proof {0} (PR #{1})', inputs.private_ref, inputs.private_pr) || '' }}"
 
 on:
   workflow_dispatch:
@@ -323,6 +323,7 @@ jobs:
           path: .gate-main
           sparse-checkout: |
             tooling/ci
+            tooling/lib
             tooling/ops
             tooling/generated
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
@@ -391,60 +392,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          raw="$(printf '%s' "$TARGETS_INPUT" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
-          if [ -z "$raw" ] || [ "$raw" = all ]; then
-            targets=all
-          else
-            list=""
-            IFS=',' read -r -a asked <<< "$raw"
-            for t in "${asked[@]}"; do
-              case "$t" in
-                android|ios|macos|windows|linux) list="${list}${t}"$'\n' ;;
-                *)
-                  echo "::error::the targets input '${TARGETS_INPUT}' names '${t}': only all, or a comma list of android,ios,macos,windows,linux"
-                  exit 1
-                  ;;
-              esac
-            done
-            targets="$(printf '%s' "$list" | sort -u | paste -sd, -)"
-          fi
-          # why: ⏱ 2026-11-18 · bl-mwalk-1-ub1118 (O-R53-QA-NATIVE-FORM-SIGNIN-SLOT): ONE exception, the Worker's MONTHLY
-          # form slot (scheduled.ts NATIVE_AUTH_FORM_SLOT_INPUTS): sign_in=form on the desktop targets whose form leg can
-          # pass in CI (linux, windows; never the emulator, which cannot attest, and not the Darwin legs, which run only
-          # when their inputs changed). Any other subset on a schedule or a slot is still refused.
-          if [ "$targets" != all ] && { [ "$EVENT" = schedule ] || [ -n "$WORKER_SLOT" ]; }; then
-            if [ -n "$WORKER_SLOT" ] && [ "${SIGN_IN_FORM:-}" = true ] && { [ "$targets" = linux,windows ] || [ "$targets" = linux ] || [ "$targets" = windows ]; }; then
-              echo "a worker-slot form run (${WORKER_SLOT}) on the desktop targets that can attest: ${targets}"
-            else
-              echo "::error::a scheduled or worker-slot run proves every target (its targets input must be all, not '${TARGETS_INPUT}'), except a worker-slot sign_in=form run on linux and/or windows"
-              exit 1
-            fi
-          fi
-          # why: an observed dispatch is the android-observed or ios-observed job's proof alone (review of #1189,
-          # finding 6): with any other sign_in its job never runs, and with any other target the form legs it would
-          # also run can red the run the register cites. Each target takes only its own channel. ios-observed is
-          # main-only (its `if:`), so targets=ios off main would skip every job but this one and conclude green
-          # having proved nothing: refused here, before any job runs.
-          if [ -n "${OBSERVED_WINDOW:-}" ]; then
-            if [ "${SIGN_IN_FORM:-}" != true ] || { [ "$targets" != android ] && [ "$targets" != ios ]; }; then
-              echo "::error title=Targets::observed_window needs sign_in=form and targets=android or targets=ios (got sign_in form=${SIGN_IN_FORM:-false}, targets=${targets})"
-              exit 1
-            fi
-            case "${targets}:${OBSERVED_CHANNEL:-}" in
-              android:play|android:sideload|ios:appstore) ;;
-              *)
-                echo "::error title=Targets::observed_channel '${OBSERVED_CHANNEL:-}' is not one targets=${targets} attests as (android: play or sideload; ios: appstore)"
-                exit 1
-                ;;
-            esac
-            if [ "$targets" = ios ] && [ "${REF:-}" != refs/heads/main ]; then
-              echo "::error title=Targets::an iOS observed run proves from main only (ios-observed is main-only); this run is on '${REF:-}', where every job would skip"
-              exit 1
-            fi
-          fi
-          echo "targets: ${targets}"
-          echo "targets=${targets}" >> "$GITHUB_OUTPUT"
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/native-auth-proof-gate-targets.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.gate.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -460,70 +408,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          # why: ⏱ 2026-11-05 · a delete_reprove run runs no ios or macos job (their `if:`), so it must never print
-          # `darwin-inputs: proven head`: a green one would become the next Darwin base and a later run would skip them.
-          if [ "${DELETE_REPROVE:-}" = true ]; then
-            echo "darwin=false" >> "$GITHUB_OUTPUT"
-            echo "::nikatru-public::::notice title=DARWIN NOT RUN::delete_reprove runs the delete-reprove job only; this run is no Darwin proof and no darwin-inputs base"
-            exit 0
-          fi
-          # why: ⏱ 2026-10-29 · fold L303. darwin-inputs.mjs publishes `darwin-inputs: proven head <sha>`, and
-          # --since-green takes the newest green run whose gate printed it as the next Darwin BASE. So a run that
-          # does not run BOTH Darwin legs never runs it: with neither asked, darwin=false; with one, darwin=true
-          # (the leg asked for runs) and still no base — the skipped leg's changes must not be diffed away.
-          targets="${TARGETS:-all}"
-          if [ "$targets" != all ]; then
-            asked_ios=false; asked_macos=false
-            case ",${targets}," in *,ios,*) asked_ios=true ;; esac
-            case ",${targets}," in *,macos,*) asked_macos=true ;; esac
-            if [ "$asked_ios" = false ] && [ "$asked_macos" = false ]; then
-              echo "darwin=false" >> "$GITHUB_OUTPUT"
-              echo "::nikatru-public::::notice title=DARWIN NOT RUN::targets=${targets} asked for no Darwin target; this run is no Darwin proof and no darwin-inputs base"
-              exit 0
-            fi
-            if [ "$asked_ios" != "$asked_macos" ]; then
-              echo "darwin=true" >> "$GITHUB_OUTPUT"
-              echo "::nikatru-public::::notice title=DARWIN PARTIAL::targets=${targets} asked for one Darwin target; it runs, and this run is no darwin-inputs base"
-              exit 0
-            fi
-          fi
-          darwin=false
-          # why: ⏱ 2026-10-31 · O-NATIVE-JOURNEY-TARGETS-INPUT. A run that asks for no Darwin target never runs
-          # darwin-inputs: its `proven head` line would make a run whose Darwin legs never ran the next Darwin base
-          # (darwin-inputs.mjs --since-green), and a later full run would diff from it and skip them wrongly.
-          # An empty TARGETS (the targets step did not answer) is not knowing, and not knowing runs them.
-          case ",${TARGETS:-}," in
-            ,,|,all,|*,ios,*|*,macos,*) ;;
-            *)
-              echo "darwin=false" >> "$GITHUB_OUTPUT"
-              echo "::nikatru-public::::notice title=DARWIN NOT RUN::targets=${TARGETS} asked for no Darwin target; this run is no Darwin proof and no darwin-inputs base"
-              exit 0
-              ;;
-          esac
-          list="$(jq -r '.[]' <<< "$APPS")"
-          [ -n "$list" ] || { echo "::error title=Darwin inputs::the gate's app set is empty"; exit 1; }
-          for app in $list; do
-            node tooling/ci/darwin-inputs.mjs --since-green native-auth-proof.yml --app "$app" > "$RUNNER_TEMP/darwin.txt"
-            cat "$RUNNER_TEMP/darwin.txt"
-            if [ "$(tail -n 1 "$RUNNER_TEMP/darwin.txt")" != "darwin=false" ]; then darwin=true; fi
-          done
-          echo "darwin=${darwin}" >> "$GITHUB_OUTPUT"
-          # why: ⏱ 2026-10-17 · review of #757 (MAJOR 1). The weekly schedule runs the Darwin legs on
-          # the same rule, so a week with no Darwin input change proves Android, Linux, Windows and web
-          # ONLY, and says so on the run: a green with the iOS/macOS jobs skipped is no proof for an
-          # iOS or macOS row (channel-register.json: a row's nativeAuth cites a green job on ITS format).
-          # Forcing them weekly is ~4 macOS legs per app per week in the 5-job macOS queue — throughput.
-          # ⏱ 2026-10-17 · review of #757 (third review, MAJOR 1): published through `::nikatru-public::` — the shell's
-          # quiet-step echoes nothing else of a green step, so a plain ::notice or a step-summary line never reached the
-          # run. This step is the one public-shell.json publicLines names for this job. The proof itself is the ios /
-          # macos JOB conclusion (skipped here), never this line.
-          # ⏱ 2026-10-31 · O-NATIVE-AUTH-PROOF-NOTICE-NAMES-EVENT: the weekly Worker slot is a workflow_dispatch too, so
-          # the line names the slot when there is one, never "this workflow_dispatch run".
-          if [ "$darwin" = false ]; then
-            if [ -n "${WORKER_SLOT:-}" ]; then run="weekly Worker-slot run (${WORKER_SLOT})"; else run="${EVENT} run"; fi
-            echo "::nikatru-public::::notice title=DARWIN NOT PROVEN::no Darwin input changed since the last green proof, so this ${run} skips the ios and macos jobs and proves the non-Darwin targets only"
-          fi
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/native-auth-proof-gate-darwin.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.gate.7 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -723,15 +608,19 @@ jobs:
       - name: flutter pub get
         if: env.PROOF_NEEDS_DEVICE == 'true'
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.android.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Resolve this app's databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -740,6 +629,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.android.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -770,6 +661,7 @@ jobs:
         if: env.PROOF_NEEDS_DEVICE == 'true'
         env:
           API_LEVEL_KEY: ${{ matrix.level }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -790,6 +682,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -806,6 +699,7 @@ jobs:
           E2E_EMAIL: ${{ steps.user.outputs.email }}
           E2E_PASSWORD: ${{ steps.user.outputs.password }}
           E2E_TOKEN_URL: ${{ steps.user.outputs.token_url }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -825,6 +719,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           E2E_EMAIL: ${{ steps.user.outputs.email }}
           E2E_PASSWORD: ${{ steps.user.outputs.password }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -844,6 +739,7 @@ jobs:
           E2E_APP_ID: ${{ matrix.app }}
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
           E2E_PROOF_RAN: ${{ steps.proof.outcome != 'skipped' || steps.proof_form.outcome != 'skipped' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -973,6 +869,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve this app's databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -988,6 +886,7 @@ jobs:
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
           WINDOW: ${{ inputs.observed_window }}
           CHANNEL: ${{ inputs.observed_channel }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1117,6 +1016,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve this app's databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1132,6 +1033,7 @@ jobs:
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
           WINDOW: ${{ inputs.observed_window }}
           CHANNEL: ${{ inputs.observed_channel }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1153,7 +1055,7 @@ jobs:
         run: node tooling/ops/bridge-artifact.mjs upload
 
   ios:
-    name: iOS — simulator, form to Home, the app opens its own callback
+    name: iOS — simulator, form to Home, the app opens its own callback · private commit ${{ needs.gate.outputs.sha }}
     needs: [nikatru-pin, nikatru-approve, gate]
     strategy:
       fail-fast: false
@@ -1290,15 +1192,19 @@ jobs:
       - name: flutter pub get
         if: env.PROOF_NEEDS_DEVICE == 'true'
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.ios.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Resolve this app's databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1307,6 +1213,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.ios.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1317,6 +1225,8 @@ jobs:
       - name: Boot an iPhone simulator
         if: env.PROOF_NEEDS_DEVICE == 'true'
         id: sim
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1336,6 +1246,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1353,6 +1264,7 @@ jobs:
           E2E_PASSWORD: ${{ steps.user.outputs.password }}
           SIM: ${{ steps.sim.outputs.udid }}
           E2E_TOKEN_URL: ${{ steps.user.outputs.token_url }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1376,6 +1288,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.ios.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Publish the red step's FINDING line (red run only)
         if: failure()
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1392,6 +1306,7 @@ jobs:
           E2E_EMAIL: ${{ steps.user.outputs.email }}
           E2E_PASSWORD: ${{ steps.user.outputs.password }}
           SIM: ${{ steps.sim.outputs.udid }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1425,6 +1340,7 @@ jobs:
           E2E_APP_ID: ${{ matrix.app }}
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
           E2E_PROOF_RAN: ${{ steps.proof.outcome != 'skipped' || steps.proof_form.outcome != 'skipped' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1578,6 +1494,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Enable the macOS desktop target
         if: env.PROOF_NEEDS_DEVICE == 'true'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1588,15 +1506,19 @@ jobs:
       - name: flutter pub get
         if: env.PROOF_NEEDS_DEVICE == 'true'
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.macos.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Resolve this app's databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1605,6 +1527,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.macos.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1617,6 +1541,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1632,6 +1557,7 @@ jobs:
           E2E_EMAIL: ${{ steps.user.outputs.email }}
           E2E_PASSWORD: ${{ steps.user.outputs.password }}
           E2E_TOKEN_URL: ${{ steps.user.outputs.token_url }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1651,6 +1577,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.macos.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Publish the red step's FINDING line (red run only)
         if: failure()
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1669,6 +1597,7 @@ jobs:
           E2E_APP_ID: ${{ matrix.app }}
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
           E2E_PROOF_RAN: ${{ steps.proof.outcome != 'skipped' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1825,6 +1754,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Git may write paths past MAX_PATH
         if: env.PROOF_NEEDS_DEVICE == 'true'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1835,6 +1766,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.windows.4 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Enable the Windows desktop target
         if: env.PROOF_NEEDS_DEVICE == 'true'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1845,15 +1778,19 @@ jobs:
       - name: flutter pub get
         if: env.PROOF_NEEDS_DEVICE == 'true'
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.windows.6 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Resolve this app's databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1862,6 +1799,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.windows.7 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1874,6 +1813,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1890,6 +1830,7 @@ jobs:
           E2E_EMAIL: ${{ steps.user.outputs.email }}
           E2E_PASSWORD: ${{ steps.user.outputs.password }}
           E2E_TOKEN_URL: ${{ steps.user.outputs.token_url }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1909,6 +1850,7 @@ jobs:
           E2E_PASSWORD: ${{ steps.user.outputs.password }}
           E2E_TOKEN_URL: ${{ steps.user.outputs.token_url }}
           E2E_USER_ID: ${{ steps.user.outputs.user_id }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1928,6 +1870,7 @@ jobs:
           E2E_APP_ID: ${{ matrix.app }}
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
           E2E_PROOF_RAN: ${{ steps.proof.outcome != 'skipped' || steps.proof_form.outcome != 'skipped' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2082,6 +2025,8 @@ jobs:
       - name: Linux build and session deps
         if: env.PROOF_NEEDS_DEVICE == 'true'
         timeout-minutes: 9
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2107,6 +2052,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.linux.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Enable the Linux desktop target
         if: env.PROOF_NEEDS_DEVICE == 'true'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2117,15 +2064,19 @@ jobs:
       - name: flutter pub get
         if: env.PROOF_NEEDS_DEVICE == 'true'
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.linux.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Resolve this app's databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2134,6 +2085,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.linux.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2146,6 +2099,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2162,6 +2116,7 @@ jobs:
           E2E_EMAIL: ${{ steps.user.outputs.email }}
           E2E_PASSWORD: ${{ steps.user.outputs.password }}
           E2E_TOKEN_URL: ${{ steps.user.outputs.token_url }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2189,6 +2144,7 @@ jobs:
           E2E_PASSWORD: ${{ steps.user.outputs.password }}
           E2E_TOKEN_URL: ${{ steps.user.outputs.token_url }}
           E2E_USER_ID: ${{ steps.user.outputs.user_id }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2214,6 +2170,7 @@ jobs:
           E2E_APP_ID: ${{ matrix.app }}
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
           E2E_PROOF_RAN: ${{ steps.proof.outcome != 'skipped' || steps.proof_form.outcome != 'skipped' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2372,6 +2329,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Git may write paths past MAX_PATH
         if: env.PROOF_NEEDS_DEVICE == 'true' && matrix.leg.target == 'windows'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2383,6 +2342,8 @@ jobs:
       - name: Linux build and session deps
         if: env.PROOF_NEEDS_DEVICE == 'true' && matrix.leg.target == 'linux'
         timeout-minutes: 9
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2407,6 +2368,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.delete-reprove.5 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Enable the desktop target
         if: env.PROOF_NEEDS_DEVICE == 'true'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2417,15 +2380,19 @@ jobs:
       - name: flutter pub get
         if: env.PROOF_NEEDS_DEVICE == 'true'
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.delete-reprove.7 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Resolve this app's databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2434,6 +2401,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.delete-reprove.8 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2446,6 +2415,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2459,8 +2429,11 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
           E2E_USER_ID: ${{ steps.user.outputs.user_id }}
           E2E_TOKEN_URL: ${{ steps.user.outputs.token_url }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2482,11 +2455,13 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.delete-reprove.11 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Publish the delete re-proof verdict line
         if: always() && steps.proof.outcome != 'skipped'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
-          if ! grep -E -m1 '^NK_PROOF_DELETE_REPROVE target=(macos|windows|linux) app=[a-z][a-z0-9_-]{0,63} run=([1-9][0-9]{0,19}|none) path=(browser|password-grant|unread) handoff=(answered|not-answered) app_said=(deleted|not-deleted) deletion=(gone|still-exists|unread) verdict=(ships|waits)$' "$E2E_PROOF_LOG" | sed -n 1p > "$RUNNER_TEMP/verdict.txt" || [ ! -s "$RUNNER_TEMP/verdict.txt" ]; then
+          if ! grep -E -m1 '^NK_PROOF_DELETE_REPROVE target=(macos|windows|linux) app=[a-z][a-z0-9_-]{0,63} run=([1-9][0-9]{0,19}|none) path=(browser|password-grant|unread) handoff=(answered|not-answered) app_said=(deleted|not-deleted) deletion=(gone|still-exists|unread) signin=(refused|accepted|unread) data=(gone|survived|unread) verdict=(ships|waits)$' "$E2E_PROOF_LOG" | sed -n 1p > "$RUNNER_TEMP/verdict.txt" || [ ! -s "$RUNNER_TEMP/verdict.txt" ]; then
             echo "::error title=Delete re-proof::the proof log carries no NK_PROOF_DELETE_REPROVE line of the verdict shape"
             exit 1
           fi
@@ -2505,6 +2480,7 @@ jobs:
           E2E_APP_ID: ${{ matrix.app }}
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
           E2E_PROOF_RAN: ${{ steps.proof.outcome != 'skipped' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2658,14 +2634,18 @@ jobs:
       - name: flutter pub get
         if: env.PROOF_NEEDS_DEVICE == 'true'
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.android-oauth-return.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2696,6 +2676,7 @@ jobs:
         if: env.PROOF_NEEDS_DEVICE == 'true'
         env:
           API_LEVEL: '34'
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2711,6 +2692,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2732,7 +2714,7 @@ jobs:
         run: node tooling/ops/bridge-artifact.mjs upload
 
   ios-oauth-return:
-    name: iOS — simulator, the app opens its own OAuth return
+    name: iOS — simulator, the app opens its own OAuth return · private commit ${{ needs.gate.outputs.sha }}
     needs: [nikatru-pin, nikatru-approve, gate]
     strategy:
       fail-fast: false
@@ -2863,14 +2845,18 @@ jobs:
       - name: flutter pub get
         if: env.PROOF_NEEDS_DEVICE == 'true'
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.ios-oauth-return.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2881,6 +2867,8 @@ jobs:
       - name: Boot an iPhone simulator
         if: env.PROOF_NEEDS_DEVICE == 'true'
         id: sim
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2897,6 +2885,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SIM: ${{ steps.sim.outputs.udid }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3062,6 +3051,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Enable the macOS desktop target
         if: env.PROOF_NEEDS_DEVICE == 'true'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3072,14 +3063,18 @@ jobs:
       - name: flutter pub get
         if: env.PROOF_NEEDS_DEVICE == 'true'
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.macos-oauth-return.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3091,6 +3086,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3245,6 +3241,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Git may write paths past MAX_PATH
         if: env.PROOF_NEEDS_DEVICE == 'true'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3255,6 +3253,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.windows-oauth-return.4 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Enable the Windows desktop target
         if: env.PROOF_NEEDS_DEVICE == 'true'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3265,14 +3265,18 @@ jobs:
       - name: flutter pub get
         if: env.PROOF_NEEDS_DEVICE == 'true'
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.windows-oauth-return.6 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3284,6 +3288,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3436,6 +3441,8 @@ jobs:
       - name: Linux build and session deps
         if: env.PROOF_NEEDS_DEVICE == 'true'
         timeout-minutes: 9
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3461,6 +3468,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.linux-oauth-return.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Enable the Linux desktop target
         if: env.PROOF_NEEDS_DEVICE == 'true'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3471,14 +3480,18 @@ jobs:
       - name: flutter pub get
         if: env.PROOF_NEEDS_DEVICE == 'true'
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-auth-proof.linux-oauth-return.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3490,6 +3503,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'

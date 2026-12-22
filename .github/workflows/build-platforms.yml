@@ -6,7 +6,7 @@ env:
 
 name: Build apps
 
-run-name: "${{ !(github.event.client_payload.pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || !(github.event.client_payload.sha) && '[hand] ' || startsWith(github.event.client_payload.ref, 'refs/tags/') && '[tag] ' || '[main] ') || !(github.event.client_payload.ref) && '[pr] ' || startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(github.event.client_payload.ref, 'refs/heads/club/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/train/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/integ/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/club-') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(github.event.client_payload.ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Build apps · ${{ github.event.client_payload.sha }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}"
+run-name: "${{ !(github.event.client_payload.pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || !(github.event.client_payload.sha) && '[hand] ' || startsWith(github.event.client_payload.ref, 'refs/tags/') && '[tag] ' || '[main] ') || !(github.event.client_payload.ref) && '[pr] ' || startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(github.event.client_payload.ref, 'refs/heads/club/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/train/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/integ/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/club-') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/') && '[land] ' || startsWith(github.event.client_payload.ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(github.event.client_payload.ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Build apps · ${{ github.event.client_payload.sha }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}"
 
 on:
   repository_dispatch:
@@ -254,7 +254,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-gate-passed.mjs ${{ env.NIKATRU_SHA }} --schedule-lookback 20 --event "$EVENT_NAME" --output sha --gate-mode "$GATE_MODE" --shell-floor-workflow build-platforms.yml
+          node tooling/ci/assert-gate-passed.mjs "${NIKATRU_SHA}" --schedule-lookback 20 --event "$EVENT_NAME" --output sha --gate-mode "$GATE_MODE" --shell-floor-workflow build-platforms.yml
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.gate.2 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -595,28 +595,36 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve the workspace
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Derive the release line from pubspec
         id: ver
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-app-versioning.mjs --emit apps/${{ matrix.app }} >> "$GITHUB_OUTPUT"
+          node tooling/ci/assert-app-versioning.mjs --emit apps/"${APP}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Resolve this app's base href from the catalogue
         id: base
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-catalog-reachable.mjs --emit-base-href ${{ matrix.app }} >> "$GITHUB_OUTPUT"
+          node tooling/ci/assert-catalog-reachable.mjs --emit-base-href "${APP}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -628,10 +636,12 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
           TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} web web
+          node tooling/ci/flutter-release-build.mjs "${APP}" web web
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -641,40 +651,40 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} linux linux-snap
+          node tooling/ci/flutter-release-build.mjs "${APP}" linux linux-snap
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Prepare the AppImage signing key
+      - name: Generate the snapcraft recipe
         env:
-          APPIMAGE_SIGNING_KEY_B64: ${{ secrets.APPIMAGE_SIGNING_KEY_B64 }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/appimage-signing.mjs --app ${{ matrix.app }} --channel linux-appimage
+          node tooling/release/generate-snapcraft.mjs --app "${APP}" --bundle apps/"${APP}"/build/linux/x64/release/bundle --out "$RUNNER_TEMP/snapcraft-${APP}" --version ${{ steps.ver.outputs.release_line }}.${{ github.run_number }}
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Generate the snapcraft recipe
+      - name: The generated recipe is complete, still derived, and packable here
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/release/generate-snapcraft.mjs --app ${{ matrix.app }} --bundle apps/${{ matrix.app }}/build/linux/x64/release/bundle --out "$RUNNER_TEMP/snapcraft-${{ matrix.app }}" --version ${{ steps.ver.outputs.release_line }}.${{ github.run_number }}
+          node tooling/ci/assert-snapcraft-generable.mjs --emitted "$RUNNER_TEMP/snapcraft-${APP}/snap/snapcraft.yaml" --app "${APP}" --pack-runner ubuntu-24.04
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: The generated recipe is complete, still derived, and packable here
-        run: |
-          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
-          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-snapcraft-generable.mjs --emitted "$RUNNER_TEMP/snapcraft-${{ matrix.app }}/snap/snapcraft.yaml" --app ${{ matrix.app }} --pack-runner ubuntu-24.04
-          NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install snapcraft (the track tooling/versions.json pins)
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -696,11 +706,12 @@ jobs:
           [ "$rev" = "$pinned" ] || echo "::warning title=snapcraft revision::${track} installed snapcraft ${got} at revision ${rev}, tooling/versions.json snapcraft_revision_${arch} pins ${pinned:-nothing}: the track moved; re-measure and move the pin in a reviewed commit."
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Pack the snap (no upload)
         id: snap_pack
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -722,18 +733,19 @@ jobs:
           ls -l "$collected"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The packed snap loads only libraries it carries (ldd on the primed binary)
         id: snap_ldd
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           bash tooling/ci/snap-primed-libs.sh
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Prepare the Android upload key
         id: play_key
         env:
@@ -741,13 +753,15 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/android-signing.mjs --app ${{ matrix.app }} --channel android-play --github-output "$GITHUB_OUTPUT"
+          node tooling/ci/android-signing.mjs --app "${APP}" --channel android-play --github-output "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Build android (apk — sideloadable build proof)
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.play_key.outputs.ANDROID_KEYSTORE_PATH }}
@@ -758,13 +772,15 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} apk android-play
+          node tooling/ci/flutter-release-build.mjs "${APP}" apk android-play
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Build android (aab — the Google Play artifact)
         id: build_aab
         env:
@@ -776,21 +792,26 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} appbundle android-play
+          node tooling/ci/flutter-release-build.mjs "${APP}" appbundle android-play
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stamp the .aab with the channel its build compiled in
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/stamp-channel.mjs --channel android-play --build-step build_aab apps/"${APP}"/build/app/outputs/bundle/release/*.aab
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Stamp the .aab with the channel its build compiled in
-        run: |
-          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
-          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/stamp-channel.mjs --channel android-play --build-step build_aab apps/${{ matrix.app }}/build/app/outputs/bundle/release/*.aab
-          NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Prepare the apps.gov.in signing key (its own key, never the upload key)
         id: agi_key
         env:
@@ -799,6 +820,7 @@ jobs:
           APPSGOVIN_KEYSTORE_PASSWORD: ${{ secrets.APPSGOVIN_KEYSTORE_PASSWORD }}
           APPSGOVIN_KEY_ALIAS: ${{ secrets.APPSGOVIN_KEY_ALIAS }}
           APPSGOVIN_KEY_PASSWORD: ${{ secrets.APPSGOVIN_KEY_PASSWORD }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -827,17 +849,18 @@ jobs:
           echo "keystore_path=${keystore}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Set the Play .apk aside (Flutter writes every .apk to one path)
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           bash tooling/ci/steps/apps-gov-in-apk.sh set-aside
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Build android (apk — apps.gov.in, its own key, sells on the India rail)
         id: build_apk_agi
         env:
@@ -849,28 +872,32 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} apk apps-gov-in
+          node tooling/ci/flutter-release-build.mjs "${APP}" apk apps-gov-in
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Take the apps.gov.in .apk out, and put the Play .apk back
         id: agi_apk
         env:
           APP: ${{ matrix.app }}
           BUILD_NAME: ${{ steps.ver.outputs.release_line }}.${{ github.run_number }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           bash tooling/ci/steps/apps-gov-in-apk.sh take-out
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Collect the apps.gov.in .apk's unstripped native libraries for the crash sink
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -892,17 +919,18 @@ jobs:
           echo "collected ${n} unstripped .so file(s) into ${dest}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stamp the apps.gov.in .apk with the channel its build compiled in
         env:
           APK: ${{ steps.agi_apk.outputs.apk }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/stamp-channel.mjs --channel apps-gov-in --build-step build_apk_agi "$APK"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.25 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage symbols-${{ matrix.app }}-linux-android for this run's later jobs (generated)
         id: nikatru-stage-1
         if: ${{ !cancelled() }}
@@ -936,71 +964,90 @@ jobs:
           include-hidden-files: true
           overwrite: true
       - name: The .aab must be signed by the upload key, not the debug key
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-artifact-signed.mjs apps/${{ matrix.app }}/build/app/outputs/bundle/release/app-release.aab
+          node tooling/ci/assert-artifact-signed.mjs apps/"${APP}"/build/app/outputs/bundle/release/app-release.aab
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.26 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Every artifact this lane claims exists, and is not empty
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/assert-artifact-shape.mjs --app "${APP}" --platform linux_web_android
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.27 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Every artifact this lane claims exists, and is not empty
+      - name: Every native library is aligned for a 16 KB memory page
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-artifact-shape.mjs --app ${{ matrix.app }} --platform linux_web_android
+          node --single-threaded tooling/ci/assert-elf-page-alignment.mjs apps/"${APP}"/build/app/outputs/bundle/release/app-release.aab
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.28 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Every native library is aligned for a 16 KB memory page
+      - name: Dump the .aab's merged permissions, cross-checked against the Play .apk
+        id: aab_permissions
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node --single-threaded tooling/ci/assert-elf-page-alignment.mjs apps/${{ matrix.app }}/build/app/outputs/bundle/release/app-release.aab
+          node tooling/ci/dump-aab-permissions.mjs --aab apps/"${APP}"/build/app/outputs/bundle/release/app-release.aab --apk apps/"${APP}"/build/app/outputs/flutter-apk/app-release.apk --out "${RUNNER_TEMP}"/android-permissions.json --run-id ${{ github.run_id }} --commit "${NIKATRU_SHA}" --artifact store-"${APP}"-android-aab-${{ env.ANDROID_SIGNING_POSTURE }}
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.29 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Dump the .aab's merged permissions, cross-checked against the Play .apk
-        id: aab_permissions
+      - name: The Data safety merged set equals this build's .aab
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/dump-aab-permissions.mjs --aab apps/${{ matrix.app }}/build/app/outputs/bundle/release/app-release.aab --apk apps/${{ matrix.app }}/build/app/outputs/flutter-apk/app-release.apk --out ${{ runner.temp }}/android-permissions.json --run-id ${{ github.run_id }} --commit ${{ env.NIKATRU_SHA }} --artifact store-${{ matrix.app }}-android-aab-${{ env.ANDROID_SIGNING_POSTURE }}
+          node tooling/ci/assert-play-declarations.mjs --merged-dump "${RUNNER_TEMP}"/android-permissions.json --app "${APP}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.30 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: The Data safety merged set equals this build's .aab
-        run: |
-          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
-          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-play-declarations.mjs --merged-dump ${{ runner.temp }}/android-permissions.json --app ${{ matrix.app }}
-          NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.31 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The built .apk passes the static apps.gov.in VAPT items
         env:
           VAPT_APK: apps/${{ matrix.app }}/build/app/outputs/flutter-apk/app-release.apk
           VAPT_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-android-vapt-manifest.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.33 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.32 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install glitchtip-cli (pinned by version AND by digest)
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/install-pinned-tool.mjs glitchtip-cli --out "$RUNNER_TEMP"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.34 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.33 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Upload the native debug symbols to GlitchTip
         timeout-minutes: 12
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1018,49 +1065,71 @@ jobs:
             --org "$gt_org" --project "$gt_project"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.35 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.34 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Everything the Play release needs is green
         id: play_ok
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           echo "builds, Play checks and the native-symbols upload passed"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.37 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.36 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The apps.gov.in .apk passes the static apps.gov.in VAPT items
         env:
           VAPT_APK: ${{ steps.agi_apk.outputs.apk }}
           VAPT_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-android-vapt-manifest.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.38 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.37 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The apps.gov.in .apk's native libraries are aligned for a 16 KB memory page
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node --single-threaded tooling/ci/assert-elf-page-alignment.mjs ${{ steps.agi_apk.outputs.apk }}
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.39 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.38 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The apps.gov.in listing media is still the derivation of the Play set
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node --single-threaded tooling/ci/assert-apps-gov-in-media.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.40 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.39 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The apps.gov.in .apk — its signer against the pin, its minSdk against the form
         id: agi_verify
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-apps-gov-in-apk.mjs --apk ${{ steps.agi_apk.outputs.apk }} --app ${{ matrix.app }} --posture ${{ steps.agi_key.outputs.posture }} --kit-dir ${{ runner.temp }}/apps-gov-in-upload-kit
+          node tooling/ci/assert-apps-gov-in-apk.mjs --apk ${{ steps.agi_apk.outputs.apk }} --app "${APP}" --posture ${{ steps.agi_key.outputs.posture }} --kit-dir "${RUNNER_TEMP}"/apps-gov-in-upload-kit
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.40 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: The apps.gov.in .apk is within its size budget
+        env:
+          APP: ${{ matrix.app }}
+          APK: ${{ steps.agi_apk.outputs.apk }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/assert-artifact-size.mjs --app "$APP" --channel apps-gov-in "$APK"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.41 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -1089,6 +1158,7 @@ jobs:
         timeout-minutes: 9
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1106,6 +1176,7 @@ jobs:
           APP: ${{ matrix.app }}
           AGI_APK: ${{ steps.agi_apk.outputs.apk }}
           API_LEVEL: ${{ steps.rl_boot.outputs.api_level }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1226,6 +1297,7 @@ jobs:
         env:
           APP: ${{ matrix.app }}
           AGI_APK: ${{ steps.agi_apk.outputs.apk }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1239,6 +1311,7 @@ jobs:
         env:
           APP: ${{ matrix.app }}
           AGI_APK: ${{ steps.agi_apk.outputs.apk }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1260,6 +1333,7 @@ jobs:
         timeout-minutes: 3
         env:
           PINNED_TOOL_GITHUB_TOKEN: ${{ github.token }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1271,6 +1345,7 @@ jobs:
         if: ${{ !cancelled() && steps.play_ok.outcome == 'success' && steps.rl_boot.outcome == 'success' && env.ANDROID_SIGNING_POSTURE != 'release-signed' }}
         env:
           POSTURE: ${{ env.ANDROID_SIGNING_POSTURE }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1289,6 +1364,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1299,10 +1375,12 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.57 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The Play release's foreign-signed control (a key in no pin → the modified-copy screen)
         if: ${{ !cancelled() && steps.play_ok.outcome == 'success' && steps.rl_boot.outcome == 'success' }}
+        id: rl_play_ctl
         timeout-minutes: 13
         env:
           APP: ${{ matrix.app }}
           API_LEVEL: ${{ steps.rl_boot.outputs.api_level }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1313,7 +1391,7 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.58 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage store-${{ matrix.app }}-android-aab-${{ env.ANDROID_SIGNING_POSTURE }} for this run's later jobs (generated)
         id: nikatru-stage-3
-        if: ${{ (!cancelled() && steps.rl_play.outcome == 'success') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag' }}
+        if: ${{ (!cancelled() && steps.rl_play.outcome == 'success' && steps.rl_play_ctl.outcome == 'success') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag' }}
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -1324,7 +1402,7 @@ jobs:
         run: node tooling/ci/shell-handoff.mjs stage
       - name: Seal store-${{ matrix.app }}-android-aab-${{ env.ANDROID_SIGNING_POSTURE }} for this run's later jobs (generated)
         id: nikatru-seal-3
-        if: ${{ ((!cancelled() && steps.rl_play.outcome == 'success') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag') && steps.nikatru-stage-3.outputs.has == 'true' }}
+        if: ${{ ((!cancelled() && steps.rl_play.outcome == 'success' && steps.rl_play_ctl.outcome == 'success') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag') && steps.nikatru-stage-3.outputs.has == 'true' }}
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -1332,7 +1410,7 @@ jobs:
           NIKATRU_HANDOFF_KEY: nikatru-handoff-store-${{ matrix.app }}-android-aab-${{ env.ANDROID_SIGNING_POSTURE }}-${{ github.run_id }}-run
         run: node tooling/ci/shell-handoff.mjs seal
       - name: Hand off store-${{ matrix.app }}-android-aab-${{ env.ANDROID_SIGNING_POSTURE }} to this run's later jobs, sealed (generated)
-        if: ${{ ((!cancelled() && steps.rl_play.outcome == 'success') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag') && steps.nikatru-seal-3.outcome == 'success' }}
+        if: ${{ ((!cancelled() && steps.rl_play.outcome == 'success' && steps.rl_play_ctl.outcome == 'success') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag') && steps.nikatru-seal-3.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: nikatru-handoff-store-${{ matrix.app }}-android-aab-${{ env.ANDROID_SIGNING_POSTURE }}
@@ -1347,6 +1425,7 @@ jobs:
         timeout-minutes: 5
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1385,6 +1464,8 @@ jobs:
       - name: Stop the release-launch emulator
         if: ${{ always() && steps.rl_boot.outcome == 'success' }}
         timeout-minutes: 1
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1435,6 +1516,7 @@ jobs:
         env:
           KEY_FILE: ${{ steps.agi_key.outputs.keystore_path }}
           POSTURE: ${{ steps.agi_key.outputs.posture }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1574,6 +1656,7 @@ jobs:
       - name: Say whether this run builds the sandbox bundle
         env:
           SERVER_INPUT: ${{ inputs.server || 'production' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1625,16 +1708,20 @@ jobs:
       - name: Resolve the workspace
         if: inputs.server == 'sandbox'
         timeout-minutes: 4
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.play_sandbox.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Derive the release line from pubspec
         id: ver
         if: inputs.server == 'sandbox'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1650,6 +1737,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1662,6 +1750,7 @@ jobs:
         timeout-minutes: 1
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1672,16 +1761,18 @@ jobs:
       - name: The composed build points at the sandbox, withholding the client acknowledge exactly when asked
         if: inputs.server == 'sandbox'
         timeout-minutes: 1
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           set -a; . "${RUNNER_TEMP}/sandbox-hosts.env"; set +a
           if [ "$WITHHOLD_CLIENT_ACK" = "yes" ]; then
-            node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} appbundle android-play --server=sandbox --withhold-client-ack --print \
+            node tooling/ci/flutter-release-build.mjs "${APP}" appbundle android-play --server=sandbox --withhold-client-ack --print \
               | node tooling/store/play-server.mjs --check-build-command --server sandbox --withhold-client-ack "$WITHHOLD_CLIENT_ACK"
           else
-            node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} appbundle android-play --server=sandbox --print \
+            node tooling/ci/flutter-release-build.mjs "${APP}" appbundle android-play --server=sandbox --print \
               | node tooling/store/play-server.mjs --check-build-command --server sandbox --withhold-client-ack "$WITHHOLD_CLIENT_ACK"
           fi
           NIKATRU_QUIET_EOF
@@ -1700,15 +1791,16 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           set -a; . "${RUNNER_TEMP}/sandbox-hosts.env"; set +a
           if [ "$WITHHOLD_CLIENT_ACK" = "yes" ]; then
-            node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} appbundle android-play --server=sandbox --withhold-client-ack
+            node tooling/ci/flutter-release-build.mjs "${APP}" appbundle android-play --server=sandbox --withhold-client-ack
           else
-            node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} appbundle android-play --server=sandbox
+            node tooling/ci/flutter-release-build.mjs "${APP}" appbundle android-play --server=sandbox
           fi
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
@@ -1716,6 +1808,8 @@ jobs:
       - name: Install glitchtip-cli (pinned by version AND by digest)
         if: inputs.server == 'sandbox'
         timeout-minutes: 2
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1729,6 +1823,7 @@ jobs:
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1747,6 +1842,7 @@ jobs:
         timeout-minutes: 3
         env:
           AAB: apps/${{ matrix.app }}/build/app/outputs/bundle/release/app-release.aab
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1765,6 +1861,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           R2_RELEASE_ACCESS_KEY_ID: ${{ secrets.R2_RELEASE_ACCESS_KEY_ID }}
           R2_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.R2_RELEASE_SECRET_ACCESS_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1946,20 +2043,27 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Git may write paths past MAX_PATH
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows.3 --default-shell {0}
         run: |
           git config --global core.longpaths true
           git config --global --get core.longpaths
       - name: Resolve the workspace
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows.4 --default-shell {0}
-        run: flutter pub get --enforce-lockfile
+        run: node tooling/ci/retry-transient.mjs -- flutter pub get --enforce-lockfile
       - name: Derive the release line from pubspec
         id: ver
         shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-app-versioning.mjs --emit apps/${{ matrix.app }} >> "$GITHUB_OUTPUT"
+          node tooling/ci/assert-app-versioning.mjs --emit apps/"${APP}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.windows.5 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
@@ -1968,6 +2072,7 @@ jobs:
         shell: bash
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1982,8 +2087,10 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows.7 --default-shell {0}
-        run: node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} windows windows-store
+        run: node tooling/ci/flutter-release-build.mjs $env:APP windows windows-store
       - name: Stage symbols-${{ matrix.app }}-windows for this run's later jobs (generated)
         id: nikatru-stage-5
         shell: bash
@@ -2015,40 +2122,52 @@ jobs:
       - name: Package MSIX (Microsoft Store)
         working-directory: apps/${{ matrix.app }}
         shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           dart run msix:create --version=${{ steps.ver.outputs.release_line }}.${{ steps.buildno.outputs.build_number }}.0
-          node ../../tooling/store/msix-visual-name.mjs --app ${{ matrix.app }} build/windows/msix/${{ matrix.app }}.msix
+          node ../../tooling/store/msix-visual-name.mjs --app "${APP}" build/windows/msix/"${APP}".msix
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.windows.9 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: The MSIX carries the identity the register declares
         shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-artifact-signed-msix.mjs --app ${{ matrix.app }} apps/${{ matrix.app }}/build/windows/msix/${{ matrix.app }}.msix
+          node tooling/ci/assert-artifact-signed-msix.mjs --app "${APP}" apps/"${APP}"/build/windows/msix/"${APP}".msix
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.windows.10 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: The .msix is inside its size budget
         timeout-minutes: 1
         shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-app-size-budget.mjs --channel windows-store --artifact apps/${{ matrix.app }}/build/windows/msix/${{ matrix.app }}.msix
+          node tooling/ci/assert-app-size-budget.mjs --channel windows-store --artifact apps/"${APP}"/build/windows/msix/"${APP}".msix
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.windows.11 --public -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stamp the .msix with the channel its build compiled in
         id: msix_stamp
         shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/stamp-channel.mjs --channel windows-store --build-step build_windows apps/${{ matrix.app }}/build/windows/msix/*.msix
+          node tooling/ci/stamp-channel.mjs --channel windows-store --build-step build_windows apps/"${APP}"/build/windows/msix/*.msix
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.windows.12 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
@@ -2058,6 +2177,7 @@ jobs:
         shell: bash
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2077,12 +2197,17 @@ jobs:
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
       - name: Every artifact this lane claims exists, and is not empty
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows.16 --default-shell {0}
         run: >
           node tooling/ci/assert-artifact-shape.mjs
-          --app ${{ matrix.app }} --platform windows
+          --app $env:APP --platform windows
       - name: Install glitchtip-cli (pinned by version AND by digest)
         if: always() && steps.msix_stamp.outcome == 'success'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows.17 --default-shell {0}
         run: node tooling/ci/install-pinned-tool.mjs glitchtip-cli --out "$env:RUNNER_TEMP"
       - name: Upload the native debug symbols to GlitchTip
@@ -2092,6 +2217,7 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows.18 --default-shell {0}
         run: node tooling/ops/upload-native-symbols.mjs --cli "${env:RUNNER_TEMP}/glitchtip-cli.exe" --dir "apps/${env:APP}/build/symbols/windows" --project-from tooling/ops/glitchtip-project.json
       - name: Stage store-${{ matrix.app }}-windows-msix for this run's later jobs (generated)
@@ -2313,22 +2439,29 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Git may write paths past MAX_PATH
         timeout-minutes: 1
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows_arm64.3 --default-shell {0}
         run: |
           node tooling/ops/access-violation-retry.mjs -- git config --global core.longpaths true
           node tooling/ops/access-violation-retry.mjs -- git config --global --get core.longpaths
       - name: Resolve the workspace
         timeout-minutes: 4
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows_arm64.4 --default-shell {0}
-        run: flutter pub get --enforce-lockfile
+        run: node tooling/ci/retry-transient.mjs -- flutter pub get --enforce-lockfile
       - name: Derive the release line from pubspec
         timeout-minutes: 1
         id: ver
         shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-app-versioning.mjs --emit apps/${{ matrix.app }} >> "$GITHUB_OUTPUT"
+          node tooling/ci/assert-app-versioning.mjs --emit apps/"${APP}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.windows_arm64.5 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
@@ -2338,6 +2471,7 @@ jobs:
         shell: bash
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2353,8 +2487,10 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows_arm64.7 --default-shell {0}
-        run: node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} windows windows-store
+        run: node tooling/ci/flutter-release-build.mjs $env:APP windows windows-store
       - name: Stage symbols-${{ matrix.app }}-windows-arm64 for this run's later jobs (generated)
         id: nikatru-stage-7
         shell: bash
@@ -2387,22 +2523,28 @@ jobs:
         timeout-minutes: 2
         working-directory: apps/${{ matrix.app }}
         shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          dart run msix:create --version=${{ steps.ver.outputs.release_line }}.${{ steps.buildno.outputs.build_number }}.0 --architecture arm64 --output-name ${{ matrix.app }}-arm64
-          node ../../tooling/store/msix-visual-name.mjs --app ${{ matrix.app }} build/windows/msix/${{ matrix.app }}-arm64.msix
+          dart run msix:create --version=${{ steps.ver.outputs.release_line }}.${{ steps.buildno.outputs.build_number }}.0 --architecture arm64 --output-name "${APP}"-arm64
+          node ../../tooling/store/msix-visual-name.mjs --app "${APP}" build/windows/msix/"${APP}"-arm64.msix
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.windows_arm64.9 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: The MSIX carries the identity the register declares, says arm64, and is inside its size budget
         timeout-minutes: 1
         shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-artifact-signed-msix.mjs --app ${{ matrix.app }} --arch arm64 apps/${{ matrix.app }}/build/windows/msix/${{ matrix.app }}-arm64.msix
-          node tooling/ci/assert-app-size-budget.mjs --channel windows-store --artifact apps/${{ matrix.app }}/build/windows/msix/${{ matrix.app }}-arm64.msix
+          node tooling/ci/assert-artifact-signed-msix.mjs --app "${APP}" --arch arm64 apps/"${APP}"/build/windows/msix/"${APP}"-arm64.msix
+          node tooling/ci/assert-app-size-budget.mjs --channel windows-store --artifact apps/"${APP}"/build/windows/msix/"${APP}"-arm64.msix
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.windows_arm64.10 --public -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
@@ -2410,10 +2552,13 @@ jobs:
         id: msix_stamp
         timeout-minutes: 1
         shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/stamp-channel.mjs --channel windows-store --build-step build_windows apps/${{ matrix.app }}/build/windows/msix/*.msix
+          node tooling/ci/stamp-channel.mjs --channel windows-store --build-step build_windows apps/"${APP}"/build/windows/msix/*.msix
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.windows_arm64.11 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
@@ -2423,6 +2568,7 @@ jobs:
         shell: bash
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2444,13 +2590,18 @@ jobs:
         run: node tooling/ops/bridge-artifact.mjs upload
       - name: Every artifact this lane claims exists, and is not empty
         timeout-minutes: 1
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows_arm64.15 --default-shell {0}
         run: >
           node tooling/ci/assert-artifact-shape.mjs
-          --app ${{ matrix.app }} --platform windows --arch arm64
+          --app $env:APP --platform windows --arch arm64
       - name: Install glitchtip-cli (pinned by version AND by digest)
         if: always() && steps.msix_stamp.outcome == 'success'
         timeout-minutes: 2
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows_arm64.16 --default-shell {0}
         run: node tooling/ci/install-pinned-tool.mjs glitchtip-cli --out "$env:RUNNER_TEMP"
       - name: Upload the native debug symbols to GlitchTip
@@ -2460,6 +2611,7 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows_arm64.17 --default-shell {0}
         run: node tooling/ops/upload-native-symbols.mjs --cli "${env:RUNNER_TEMP}/glitchtip-cli.exe" --dir "apps/${env:APP}/build/symbols/windows" --project-from tooling/ops/glitchtip-project.json
       - name: Restore the store-${{ matrix.app }}-windows-msix hand-off from this run (generated)
@@ -2494,6 +2646,7 @@ jobs:
         env:
           APP: ${{ matrix.app }}
           BUNDLE_VERSION: ${{ steps.ver.outputs.release_line }}.${{ github.run_number }}.0
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows_arm64.20 --default-shell {0}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -2516,20 +2669,26 @@ jobs:
       - name: The .msixbundle is inside its size budget, and carries x64 and arm64 (the Store submission path, dry run)
         timeout-minutes: 1
         shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-app-size-budget.mjs --channel windows-store --artifact apps/${{ matrix.app }}/build/windows/msix/${{ matrix.app }}.msixbundle
-          node tooling/release/submit-windows-store.mjs --dry-run --app ${{ matrix.app }}
+          node tooling/ci/assert-app-size-budget.mjs --channel windows-store --artifact apps/"${APP}"/build/windows/msix/"${APP}".msixbundle
+          node tooling/release/submit-windows-store.mjs --dry-run --app "${APP}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.windows_arm64.21 --public -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Every artifact this lane claims exists, and is not empty (the bundle)
         timeout-minutes: 1
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../.nikatru-shell/quiet-step.mjs --name build-platforms.windows_arm64.22 --default-shell {0}
         run: >
           node tooling/ci/assert-artifact-shape.mjs
-          --app ${{ matrix.app }} --platform windows-msixbundle
+          --app $env:APP --platform windows-msixbundle
       - name: Stage store-${{ matrix.app }}-windows-msixbundle for this run's later jobs (generated)
         id: nikatru-stage-9
         if: (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag'
@@ -2721,20 +2880,25 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve the workspace
         timeout-minutes: 3
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Derive the release line from pubspec
         timeout-minutes: 1
         id: ver
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-app-versioning.mjs --emit apps/${{ matrix.app }} >> "$GITHUB_OUTPUT"
+          node tooling/ci/assert-app-versioning.mjs --emit apps/"${APP}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -2745,10 +2909,12 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} linux linux-snap
+          node tooling/ci/flutter-release-build.mjs "${APP}" linux linux-snap
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -2782,24 +2948,32 @@ jobs:
           overwrite: true
       - name: Generate the snapcraft recipe
         timeout-minutes: 1
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/release/generate-snapcraft.mjs --app ${{ matrix.app }} --bundle apps/${{ matrix.app }}/build/linux/arm64/release/bundle --out "$RUNNER_TEMP/snapcraft-${{ matrix.app }}" --version ${{ steps.ver.outputs.release_line }}.${{ github.run_number }}
+          node tooling/release/generate-snapcraft.mjs --app "${APP}" --bundle apps/"${APP}"/build/linux/arm64/release/bundle --out "$RUNNER_TEMP/snapcraft-${APP}" --version ${{ steps.ver.outputs.release_line }}.${{ github.run_number }}
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The generated recipe is complete, still derived, and packable here
         timeout-minutes: 1
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-snapcraft-generable.mjs --emitted "$RUNNER_TEMP/snapcraft-${{ matrix.app }}/snap/snapcraft.yaml" --app ${{ matrix.app }} --pack-runner ubuntu-24.04-arm
+          node tooling/ci/assert-snapcraft-generable.mjs --emitted "$RUNNER_TEMP/snapcraft-${APP}/snap/snapcraft.yaml" --app "${APP}" --pack-runner ubuntu-24.04-arm
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install snapcraft (the track tooling/versions.json pins)
         timeout-minutes: 5
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2827,6 +3001,7 @@ jobs:
         id: snap_pack
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2854,6 +3029,7 @@ jobs:
         id: snap_ldd
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2866,6 +3042,7 @@ jobs:
         timeout-minutes: 4
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2887,10 +3064,13 @@ jobs:
         run: node tooling/ops/bridge-artifact.mjs upload
       - name: Every artifact this lane claims exists, and is not empty
         timeout-minutes: 1
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-artifact-shape.mjs --app ${{ matrix.app }} --platform linux-artifacts --arch arm64
+          node tooling/ci/assert-artifact-shape.mjs --app "${APP}" --platform linux-artifacts --arch arm64
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -3062,23 +3242,30 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve the workspace
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Derive the release line from pubspec
         id: ver
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-app-versioning.mjs --emit apps/${{ matrix.app }} >> "$GITHUB_OUTPUT"
+          node tooling/ci/assert-app-versioning.mjs --emit apps/"${APP}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Toolchain under test
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3089,6 +3276,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The Xcode floor is met, not just declared
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3097,6 +3286,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Patch the SDK for flutter/flutter#188060 (macOS AOT abort)
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3107,6 +3298,7 @@ jobs:
       - name: Resolve the Apple packages before signing, and grade their locks
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3135,10 +3327,12 @@ jobs:
           APPLE_INSTALLER_CERT_P12_BASE64: ${{ secrets.APPLE_INSTALLER_CERT_P12_BASE64 }}
           APPLE_PROVISIONING_PROFILES_WIDGET_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILES_WIDGET_BASE64 }}
           APPLE_PROVISIONING_PROFILES_SHARE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILES_SHARE_BASE64 }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/apple-signing.mjs --app ${{ matrix.app }} --channel ios-appstore --channel macos-appstore
+          node tooling/ci/apple-signing.mjs --app "${APP}" --channel ios-appstore --channel macos-appstore
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -3147,6 +3341,7 @@ jobs:
         working-directory: apps/${{ matrix.app }}
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3182,6 +3377,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The signing identity is reachable from this shell
         if: env.APPLE_SIGNING_POSTURE == 'release-signed'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3196,26 +3393,34 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} macos macos-appstore
+          node tooling/ci/flutter-release-build.mjs "${APP}" macos macos-appstore
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The macOS bundle is signed by the identity this lane intended
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-artifact-signed-apple.mjs apps/${{ matrix.app }}/build/macos/Build/Products/Release/*.app
+          node tooling/ci/assert-artifact-signed-apple.mjs apps/"${APP}"/build/macos/Build/Products/Release/*.app
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The macOS bundle carries the Info.plist keys app.yaml renders
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-built-info-plist.mjs --app ${{ matrix.app }} apps/${{ matrix.app }}/build/macos/Build/Products/Release/*.app
+          node tooling/ci/assert-built-info-plist.mjs --app "${APP}" apps/"${APP}"/build/macos/Build/Products/Release/*.app
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -3227,28 +3432,36 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} ipa ios-appstore
+          node tooling/ci/flutter-release-build.mjs "${APP}" ipa ios-appstore
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stamp the .ipa with the channel its build compiled in
         if: env.APPLE_SIGNING_POSTURE == 'release-signed'
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/stamp-channel.mjs --channel ios-appstore --build-step build_ipa apps/${{ matrix.app }}/build/ios/ipa/*.ipa
+          node tooling/ci/stamp-channel.mjs --channel ios-appstore --build-step build_ipa apps/"${APP}"/build/ios/ipa/*.ipa
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The .ipa carries the Info.plist keys app.yaml renders
         if: env.APPLE_SIGNING_POSTURE == 'release-signed'
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-built-info-plist.mjs --app ${{ matrix.app }} apps/${{ matrix.app }}/build/ios/ipa/*.ipa
+          node tooling/ci/assert-built-info-plist.mjs --app "${APP}" apps/"${APP}"/build/ios/ipa/*.ipa
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -3259,13 +3472,27 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} ios ios-appstore
+          node tooling/ci/flutter-release-build.mjs "${APP}" ios ios-appstore
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Collect the Apple dSYMs for the crash sink
+        timeout-minutes: 3
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          bash tooling/ci/steps/apple-dsyms-collect.sh
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage symbols-${{ matrix.app }}-apple for this run's later jobs (generated)
         id: nikatru-stage-12
         shell: bash
@@ -3274,6 +3501,8 @@ jobs:
           NIKATRU_PATHS: |
             apps/${{ matrix.app }}/build/symbols/macos
             apps/${{ matrix.app }}/build/symbols/ios
+            apps/${{ matrix.app }}/build/native-symbols/macos
+            apps/${{ matrix.app }}/build/native-symbols/ios
           NIKATRU_IF_NO_FILES: error
         run: node tooling/ci/shell-handoff.mjs stage
       - name: Seal symbols-${{ matrix.app }}-apple for this run's later jobs (generated)
@@ -3297,6 +3526,9 @@ jobs:
           overwrite: true
       - name: The Apple pods installed are the committed lock's
         working-directory: apps/${{ matrix.app }}
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3312,7 +3544,7 @@ jobs:
               elif [ "$(cat "${platform}/Pods/Manifest.lock")" = "$committed" ]; then
                 echo "ok   ${lock}: the pods this build installed are exactly the committed lock's"
               else
-                echo "::error title=native lock drift::${lock} is committed and this build installed something else (${platform}/Pods/Manifest.lock differs). Re-resolve on a macOS runner and commit the lock in a reviewed change: the re-resolved lock is in this run's apple-dependency-locks-${{ matrix.app }} artifact."
+                echo "::error title=native lock drift::${lock} is committed and this build installed something else (${platform}/Pods/Manifest.lock differs). Re-resolve on a macOS runner and commit the lock in a reviewed change: the re-resolved lock is in this run's apple-dependency-locks-${APP} artifact."
                 drift=1
               fi
             elif [ -f "$lock" ]; then
@@ -3322,18 +3554,19 @@ jobs:
           exit "$drift"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Report the Apple dependency locks this build resolved
         if: ${{ !cancelled() }}
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/apple-lock-report.mjs --dir "apps/${APP}" --out "${RUNNER_TEMP}/apple-dependency-locks" --artifact "apple-dependency-locks-${APP}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store apple-dependency-locks-${{ matrix.app }} in the bridge's private home (generated)
         if: ${{ !cancelled() }}
         shell: bash
@@ -3350,64 +3583,64 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/resolved-licences.mjs --apple "apps/${APP}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.25 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Package the macOS .pkg (Mac App Store)
         if: env.APPLE_SIGNING_POSTURE == 'release-signed'
-        working-directory: apps/${{ matrix.app }}
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          app="$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' | sed -n 1p)"
-          if [ -z "$app" ]; then
-            echo "::error title=pkg::no .app in build/macos/Build/Products/Release to package"
-            exit 1
-          fi
-          mkdir -p build/macos/pkg
-          out="build/macos/pkg/${{ matrix.app }}.pkg"
-          productbuild --component "$app" /Applications \
-            --sign "$APPLE_INSTALLER_IDENTITY" \
-            --keychain "$APPLE_KEYCHAIN_PATH" \
-            "$out"
-          ls -l "$out"
+          bash tooling/ci/steps/macos-pkg.sh
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.25 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.26 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The .pkg is inside its size budget
         if: env.APPLE_SIGNING_POSTURE == 'release-signed'
         timeout-minutes: 1
         shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-app-size-budget.mjs --channel macos-appstore --artifact apps/${{ matrix.app }}/build/macos/pkg/${{ matrix.app }}.pkg
+          node tooling/ci/assert-app-size-budget.mjs --channel macos-appstore --artifact apps/"${APP}"/build/macos/pkg/"${APP}".pkg
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.26 --public -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.27 --public -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stamp the .pkg with the channel its build compiled in
         if: env.APPLE_SIGNING_POSTURE == 'release-signed'
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/stamp-channel.mjs --channel macos-appstore --build-step build_macos apps/${{ matrix.app }}/build/macos/pkg/*.pkg
-          NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.27 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: PROVE the .ipa and .pkg are real and signed
-        if: env.APPLE_SIGNING_POSTURE == 'release-signed'
-        run: |
-          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
-          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-artifact-signed-apple.mjs --capture ${{ runner.temp }}/apple-capture apps/${{ matrix.app }}/build/ios/ipa/*.ipa apps/${{ matrix.app }}/build/macos/pkg/*.pkg
+          node tooling/ci/stamp-channel.mjs --channel macos-appstore --build-step build_macos apps/"${APP}"/build/macos/pkg/*.pkg
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.28 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: PROVE the .ipa and .pkg are real and signed
+        if: env.APPLE_SIGNING_POSTURE == 'release-signed'
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/assert-artifact-signed-apple.mjs --capture "${RUNNER_TEMP}"/apple-capture apps/"${APP}"/build/ios/ipa/*.ipa apps/"${APP}"/build/macos/pkg/*.pkg
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.29 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store ci-proof-apple-capture-${{ matrix.app }} in the bridge's private home (generated)
         if: ${{ !cancelled() && env.APPLE_SIGNING_POSTURE == 'release-signed' }}
         shell: bash
@@ -3422,56 +3655,71 @@ jobs:
         run: node tooling/ops/bridge-artifact.mjs upload
       - name: PROVE the shipped bundles embed no SDK the privacy audit does not answer for
         if: env.APPLE_SIGNING_POSTURE == 'release-signed'
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           status=0
-          node tooling/ci/assert-apple-privacy-manifest.mjs --app ${{ matrix.app }} --built "$RUNNER_TEMP"/ipa-check-*/Payload/*.app || status=$?
-          node tooling/ci/assert-apple-privacy-manifest.mjs --app ${{ matrix.app }} --built "$RUNNER_TEMP"/pkg-check-*/expanded/*.pkg/Payload/*.app || status=$?
+          node tooling/ci/assert-apple-privacy-manifest.mjs --app "${APP}" --built "$RUNNER_TEMP"/ipa-check-*/Payload/*.app || status=$?
+          node tooling/ci/assert-apple-privacy-manifest.mjs --app "${APP}" --built "$RUNNER_TEMP"/pkg-check-*/expanded/*.pkg/Payload/*.app || status=$?
           exit "$status"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.30 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.31 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The iOS bundle is signed by the identity this lane intended
         if: env.APPLE_SIGNING_POSTURE != 'release-signed'
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-artifact-signed-apple.mjs apps/${{ matrix.app }}/build/ios/iphoneos/*.app
-          NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.31 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: The iOS bundle carries the Info.plist keys app.yaml renders
-        if: env.APPLE_SIGNING_POSTURE != 'release-signed'
-        run: |
-          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
-          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-built-info-plist.mjs --app ${{ matrix.app }} apps/${{ matrix.app }}/build/ios/iphoneos/*.app
+          node tooling/ci/assert-artifact-signed-apple.mjs apps/"${APP}"/build/ios/iphoneos/*.app
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.32 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Every artifact this lane claims exists, and is not empty
+      - name: The iOS bundle carries the Info.plist keys app.yaml renders
+        if: env.APPLE_SIGNING_POSTURE != 'release-signed'
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-artifact-shape.mjs --app ${{ matrix.app }} --platform apple
+          node tooling/ci/assert-built-info-plist.mjs --app "${APP}" apps/"${APP}"/build/ios/iphoneos/*.app
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.33 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Every artifact this lane claims exists, and is not empty
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/assert-artifact-shape.mjs --app "${APP}" --platform apple
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.34 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install glitchtip-cli (pinned by version AND by digest)
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/install-pinned-tool.mjs glitchtip-cli --out "$RUNNER_TEMP"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.34 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.35 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Upload the native debug symbols to GlitchTip
         timeout-minutes: 12
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
           APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3483,10 +3731,12 @@ jobs:
             --cli "${RUNNER_TEMP}/glitchtip-cli" \
             --dir "apps/${APP}/build/symbols/macos" \
             --dir "apps/${APP}/build/symbols/ios" \
+            --dir "apps/${APP}/build/native-symbols/macos" \
+            --dir "apps/${APP}/build/native-symbols/ios" \
             --org "$gt_org" --project "$gt_project"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.35 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.36 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage store-${{ matrix.app }}-macos-pkg for this run's later jobs (generated)
         id: nikatru-stage-13
         if: ${{ (env.APPLE_SIGNING_POSTURE == 'release-signed') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag' }}
@@ -4261,57 +4511,7 @@ jobs:
           APP: ${{ matrix.app }}
           REF_NAME: ${{ env.NIKATRU_REF_NAME }}
           REF_TYPE: ${{ (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') }}
-        run: |
-          set -euo pipefail
-          if [ "$REF_TYPE" = "tag" ]; then
-            TAG="$REF_NAME"
-          else
-            TAG="${APP}-untagged-$(git rev-parse --short HEAD)"
-          fi
-          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
-          # AUTHORITATIVE, and it sits here rather than after `--stage` because
-          # this is the last moment the installers still carry their build names:
-          # `--stage` renames every one of them after $TAG. `set -euo pipefail`
-          # above is what makes a non-zero exit fail the job.
-          # UNCONDITIONAL on purpose — on a non-tag run $TAG is the
-          # `<app>-untagged-<sha>` value synthesised above, which the guard treats
-          # as a no-op ONLY with --ref-type branch (a pushed tag in that shape is
-          # refused), so every dispatch and every scheduled run still exercises
-          # the parse and proves the code loads. Gating this on
-          # `ref_type == 'tag'` would leave it dead until the first real release.
-          node tooling/ci/assert-app-versioning.mjs --tag "$TAG" --ref-type "$REF_TYPE" --app "apps/$APP"
-          mkdir -p dist
-          # ⏱ 2026-10-01: `downloads` may not exist — no upload is in the `<app>-*` namespace unless a
-          # channel's row says a Release carries it (limb 1c), and a pattern matching nothing makes no directory.
-          mkdir -p downloads
-          # Each installer's build stamp goes to stamps/, never to dist/ (flat, and
-          # published whole); the next step reads each file's channel from there.
-          node tooling/ci/release-manifest.mjs --stage downloads --out dist --stamps stamps --app "$APP" --tag "$TAG" --ref-type "$REF_TYPE"
-          # --stage has already refused any store-only file under downloads/, so
-          # nothing this loop archives is one (docs/ci/build-platforms.md §store-only).
-          for d in downloads/*/; do
-            [ -d "$d" ] || continue
-            n="$(basename "$d")"
-            if [ -z "$(find "$d" -type f -print -quit)" ]; then
-              echo "skip  ${n} — every file in it was staged as an installer"
-              continue
-            fi
-            tar -czf "dist/${TAG}-${n}.tar.gz" -C "$d" .
-            echo "archived  ${TAG}-${n}.tar.gz"
-          done
-          # ⏱ 2026-10-05 — THE DECLARED EMPTY, ON A NON-TAG RUN ONLY (scheduled run 37319711546). Since
-          # 2026-10-01 every app format is store-only or withheld (the apps.gov.in .apk while its pin is
-          # null), so `--stage` above stages nothing, says why and exits 0 — and an empty dist is reachable
-          # ONLY that way: the other empty is COVERAGE LOST, exit 2, and fails this step. There is then no
-          # release to describe, checksum, grade or attest, and the cron and every dispatch went red on
-          # `--emit-release-json`'s refusal of an empty set after every platform built. The steps that read
-          # dist/ skip on this output, with this line as their reason. A TAG never takes this branch: a tag
-          # of nothing still fails at the describe step, which is the refusal a release day needs.
-          # tooling/ci/test/release-nothing-owed.test.mjs runs this job's real steps over an empty download.
-          if [ "$REF_TYPE" != "tag" ] && [ -z "$(find dist -type f -print -quit)" ]; then
-            echo "nothing_owed=${APP}" >> "$GITHUB_OUTPUT"
-            echo "::notice title=No release to describe (${APP})::--stage staged nothing and owes nothing on this non-tag run; the describe, checksum, grade, record and attest steps are skipped by design (the reason is printed above)."
-          fi
+        run: bash "$GITHUB_WORKSPACE/tooling/ci/steps/build-platforms-release-stage.sh"
       - name: Describe the release, versioned per artefact
         if: steps.stage.outputs.nothing_owed != matrix.app
         env:
@@ -4418,41 +4618,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          {
-            echo "Built from commit \`${NIKATRU_SHA}\`, which passed \`ci-gate\` before any binary in this release existed."
-            echo
-            echo "Verify every download with a tool you already have:"
-            echo
-            echo "    sha256sum -c SHA256SUMS"
-            echo
-            echo "and check that this repository's release workflow built it (docs/release/verify-a-download.md):"
-            echo
-            echo "    gh attestation verify <file> --repo ${GH_REPO} --signer-workflow ${GH_REPO}/.github/workflows/build-platforms.yml --source-ref refs/heads/main --format json --jq '.[].verificationResult.signature.certificate.runInvocationURI'"
-            echo
-            echo "It must succeed and print a URL that begins with the run that produced this release:"
-            echo
-            echo "    ${RUN_URL}"
-          } > dist-notes.md
-          # 🔴 EACH SUBSTITUTION IS AN ASSIGNMENT OF ITS OWN: `set -e` never sees a `$(…)` spent as an
-          # argument, so a failing --emit-assets published an EMPTY release and a failing view wrote ''.
-          assets="$(node tooling/ci/release-manifest.mjs --emit-assets dist)"
-          # why: IDEMPOTENT ON A RE-RUN (review52-pipeline-013). A later step of this job failing after the publish,
-          # then "Re-run failed jobs", re-entered `gh release create` on the release it had published itself, which
-          # exits 1: the job could never go green. The helper answers `create`, or `identical` when the release
-          # already serves exactly these bytes (it detaches STORE-SHA256SUMS, re-attached two steps down, so the
-          # read-back's "exactly SHA256SUMS' files" holds), and exits non-zero on a release with OTHER bytes.
-          # shellcheck disable=SC2086 # one asset name per word, none holds a space
-          publish="$(node tooling/ci/release-publish-once.mjs --tag "$RELEASE_TAG" --allow-extra STORE-SHA256SUMS -- $assets)"
-          if [ "$publish" = create ]; then
-            # shellcheck disable=SC2086 # one asset name per word, none holds a space
-            gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --notes-file dist-notes.md $assets
-          else
-            echo "::notice title=Release ${RELEASE_TAG} already published::an earlier attempt of this run published exactly these bytes; continuing"
-          fi
-          release_url="$(gh release view "$RELEASE_TAG" --json url --jq .url)"
-          echo "RELEASE_URL=${release_url}" >> "$GITHUB_ENV"
+        run: bash "$GITHUB_WORKSPACE/tooling/ci/steps/build-platforms-release-publish.sh"
       - name: The release must carry the assets this job just uploaded
         if: (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag'
         env:
@@ -4534,7 +4700,7 @@ jobs:
     defaults:
       run:
         working-directory: ${{ github.workspace }}
-    timeout-minutes: 80
+    timeout-minutes: 117
     permissions:
       contents: read
       actions: read
@@ -5518,6 +5684,486 @@ jobs:
         continue-on-error: true
         env:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_31 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 32 (generated)
+        id: nikatru-slot-32
+        if: steps.plan.outputs.key_32 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_32 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 32 again (generated)
+        if: steps.plan.outputs.key_32 != '' && steps.nikatru-slot-32.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 32 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_32 != '' && steps.nikatru-slot-32.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_32 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 32 (generated)
+        if: steps.plan.outputs.key_32 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_32 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 33 (generated)
+        id: nikatru-slot-33
+        if: steps.plan.outputs.key_33 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_33 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 33 again (generated)
+        if: steps.plan.outputs.key_33 != '' && steps.nikatru-slot-33.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 33 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_33 != '' && steps.nikatru-slot-33.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_33 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 33 (generated)
+        if: steps.plan.outputs.key_33 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_33 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 34 (generated)
+        id: nikatru-slot-34
+        if: steps.plan.outputs.key_34 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_34 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 34 again (generated)
+        if: steps.plan.outputs.key_34 != '' && steps.nikatru-slot-34.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 34 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_34 != '' && steps.nikatru-slot-34.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_34 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 34 (generated)
+        if: steps.plan.outputs.key_34 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_34 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 35 (generated)
+        id: nikatru-slot-35
+        if: steps.plan.outputs.key_35 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_35 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 35 again (generated)
+        if: steps.plan.outputs.key_35 != '' && steps.nikatru-slot-35.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 35 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_35 != '' && steps.nikatru-slot-35.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_35 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 35 (generated)
+        if: steps.plan.outputs.key_35 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_35 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 36 (generated)
+        id: nikatru-slot-36
+        if: steps.plan.outputs.key_36 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_36 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 36 again (generated)
+        if: steps.plan.outputs.key_36 != '' && steps.nikatru-slot-36.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 36 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_36 != '' && steps.nikatru-slot-36.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_36 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 36 (generated)
+        if: steps.plan.outputs.key_36 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_36 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 37 (generated)
+        id: nikatru-slot-37
+        if: steps.plan.outputs.key_37 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_37 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 37 again (generated)
+        if: steps.plan.outputs.key_37 != '' && steps.nikatru-slot-37.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 37 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_37 != '' && steps.nikatru-slot-37.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_37 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 37 (generated)
+        if: steps.plan.outputs.key_37 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_37 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 38 (generated)
+        id: nikatru-slot-38
+        if: steps.plan.outputs.key_38 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_38 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 38 again (generated)
+        if: steps.plan.outputs.key_38 != '' && steps.nikatru-slot-38.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 38 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_38 != '' && steps.nikatru-slot-38.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_38 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 38 (generated)
+        if: steps.plan.outputs.key_38 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_38 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 39 (generated)
+        id: nikatru-slot-39
+        if: steps.plan.outputs.key_39 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_39 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 39 again (generated)
+        if: steps.plan.outputs.key_39 != '' && steps.nikatru-slot-39.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 39 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_39 != '' && steps.nikatru-slot-39.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_39 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 39 (generated)
+        if: steps.plan.outputs.key_39 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_39 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 40 (generated)
+        id: nikatru-slot-40
+        if: steps.plan.outputs.key_40 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_40 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 40 again (generated)
+        if: steps.plan.outputs.key_40 != '' && steps.nikatru-slot-40.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 40 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_40 != '' && steps.nikatru-slot-40.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_40 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 40 (generated)
+        if: steps.plan.outputs.key_40 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_40 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 41 (generated)
+        id: nikatru-slot-41
+        if: steps.plan.outputs.key_41 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_41 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 41 again (generated)
+        if: steps.plan.outputs.key_41 != '' && steps.nikatru-slot-41.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 41 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_41 != '' && steps.nikatru-slot-41.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_41 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 41 (generated)
+        if: steps.plan.outputs.key_41 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_41 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 42 (generated)
+        id: nikatru-slot-42
+        if: steps.plan.outputs.key_42 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_42 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 42 again (generated)
+        if: steps.plan.outputs.key_42 != '' && steps.nikatru-slot-42.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 42 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_42 != '' && steps.nikatru-slot-42.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_42 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 42 (generated)
+        if: steps.plan.outputs.key_42 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_42 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 43 (generated)
+        id: nikatru-slot-43
+        if: steps.plan.outputs.key_43 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_43 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 43 again (generated)
+        if: steps.plan.outputs.key_43 != '' && steps.nikatru-slot-43.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 43 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_43 != '' && steps.nikatru-slot-43.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_43 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 43 (generated)
+        if: steps.plan.outputs.key_43 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_43 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 44 (generated)
+        id: nikatru-slot-44
+        if: steps.plan.outputs.key_44 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_44 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 44 again (generated)
+        if: steps.plan.outputs.key_44 != '' && steps.nikatru-slot-44.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 44 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_44 != '' && steps.nikatru-slot-44.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_44 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 44 (generated)
+        if: steps.plan.outputs.key_44 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_44 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 45 (generated)
+        id: nikatru-slot-45
+        if: steps.plan.outputs.key_45 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_45 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 45 again (generated)
+        if: steps.plan.outputs.key_45 != '' && steps.nikatru-slot-45.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 45 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_45 != '' && steps.nikatru-slot-45.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_45 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 45 (generated)
+        if: steps.plan.outputs.key_45 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_45 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 46 (generated)
+        id: nikatru-slot-46
+        if: steps.plan.outputs.key_46 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_46 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 46 again (generated)
+        if: steps.plan.outputs.key_46 != '' && steps.nikatru-slot-46.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 46 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_46 != '' && steps.nikatru-slot-46.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_46 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 46 (generated)
+        if: steps.plan.outputs.key_46 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_46 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 47 (generated)
+        id: nikatru-slot-47
+        if: steps.plan.outputs.key_47 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_47 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Wait 20 s before restoring hand-off 47 again (generated)
+        if: steps.plan.outputs.key_47 != '' && steps.nikatru-slot-47.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 47 again, as its first download failed (generated)
+        if: steps.plan.outputs.key_47 != '' && steps.nikatru-slot-47.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_47 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: File hand-off 47 (generated)
+        if: steps.plan.outputs.key_47 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_47 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Carry the sealed detail to the report job (generated)
         id: collect

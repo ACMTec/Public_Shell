@@ -34,7 +34,7 @@
 //       unreadable, NEITHER channel configured (nothing can page: precondition O-17), a push URL in our own zone, or
 //       a page owed and delivered on no channel.
 // ─────────────────────────────────────────────────────────────────────────────
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -172,9 +172,58 @@ export async function beat(url, fetchImpl = globalThis.fetch, opts = {}) {
 }
 
 /**
+ * PURE. ONCE-PER-STATE between hourly runs (review of 947431e1, prior #1). A row with `alert: "once-per-state"` (the
+ * status page's freshness, the market books) pages ONCE when it turns down and ONCE when it recovers, never every hour.
+ * `prior` is the state file of the previous run (`{ rows: { <id>: "down" } }`, or null when there is none); `downIds`
+ * the rows down after this run's second look; `rows` the probes document's rows. Returns:
+ *   page      the down rows that still page this run (every row on the outage ladder; a once-per-state row only on
+ *             its turn to down)
+ *   held      the once-per-state rows still down from an earlier run: already paged, so neither paged nor counted
+ *             against the heartbeat
+ *   recovered the once-per-state rows down last run and up now: ONE recovery page
+ *   next      the state to write (a turned row is written `down` only once its page is delivered: `markPaged`)
+ * A row that left the probes file drops out of the state. No state file (first run, lost cache) is no history: a
+ * down once-per-state row pages, as it would on its turn.
+ */
+export function oncePerStateStep(prior, downIds, rows) {
+  const once = new Set(rows.filter((r) => r?.alert === 'once-per-state').map((r) => r.id));
+  const was = new Set(Object.entries(prior?.rows ?? {}).filter(([id, v]) => v === 'down' && once.has(id)).map(([id]) => id));
+  const down = new Set(downIds);
+  const held = [...down].filter((id) => once.has(id) && was.has(id)).sort();
+  const page = [...down].filter((id) => !held.includes(id)).sort();
+  const recovered = [...was].filter((id) => !down.has(id)).sort();
+  const keep = Object.fromEntries(held.map((id) => [id, 'down']));
+  const turned = page.filter((id) => once.has(id));
+  return { page, held, recovered, turned, next: { rows: keep } };
+}
+
+/** The size a once-per-state file may have: `{ rows: { <id>: "down" } }` for a handful of rows. */
+// @ceiling none — a local file-shape bound, not a vendor limit
+export const STATE_MAX_BYTES = 4096;
+/** The default reader of the --state file: at most STATE_MAX_BYTES, a JSON object whose `rows` maps ids to the word
+ *  `down`. Anything else throws, and the run treats it as no history (a down once-per-state row pages). The file comes
+ *  from a cache entry, which is not authenticated: oncePerStateStep keeps only once-per-state ids from it, so the
+ *  most a planted entry can do is hold back a once-per-state row's hourly page (the minute runner still pages it). */
+export function readStateFile(path) {
+  const text = readFileSync(path, 'utf8');
+  if (Buffer.byteLength(text) > STATE_MAX_BYTES) throw new Error(`the state file is over ${STATE_MAX_BYTES} bytes`);
+  const doc = JSON.parse(text);
+  const rows = doc?.rows;
+  if (rows === null || typeof rows !== 'object' || Array.isArray(rows)) throw new Error('the state file has no `rows` object');
+  for (const [id, v] of Object.entries(rows)) if (!/^[a-z0-9-]{1,64}$/.test(id) || v !== 'down') throw new Error(`the state file holds an entry that is not <id>: "down" (${id.slice(0, 64)})`);
+  return { rows };
+}
+
+/** PURE. The state with the once-per-state rows whose page was delivered marked `down`. */
+export function markPaged(next, turned) {
+  return { rows: { ...next.rows, ...Object.fromEntries(turned.map((id) => [id, 'down'])) } };
+}
+
+/**
  * One run. Every effect is injectable (the tests pass fakes; nothing real is reached):
  *   answer(row, timeoutMs) → {status, body} | {error}   send(url, token, title, text) → {ok, status, headers}
  *   beat(url) → {ok, status}   readProbes() → the probes document   env, now() → Date, log(line)
+ *   readState(path) → the previous run's once-per-state file or null   writeState(path, doc)
  * Returns `{ code, down, paged, beaten }`.
  */
 export async function main(argv = process.argv.slice(2), deps = {}) {
@@ -186,14 +235,16 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     now = () => new Date(),
     log = (line) => process.stdout.write(`${line}\n`),
     sleep = nap,
+    readState = readStateFile,
+    writeState = (path, doc) => (mkdirSync(dirname(path), { recursive: true }), writeFileSync(path, `${JSON.stringify(doc)}\n`)),
   } = deps;
   // Every flag is declared: an undeclared one (a mistyped --dry-run above all) is refused before any probe, page or
   // heartbeat, so a typo can never run the real thing.
   let values;
   try {
-    ({ values } = parseArgs({ args: argv, options: { 'dry-run': { type: 'boolean' }, probes: { type: 'string' } }, allowPositionals: true, strict: true }));
+    ({ values } = parseArgs({ args: argv, options: { 'dry-run': { type: 'boolean' }, probes: { type: 'string' }, state: { type: 'string' } }, allowPositionals: true, strict: true }));
   } catch (e) {
-    log(`REFUSED, nothing probed, paged or beaten: ${e.message}\nusage: owner-page-watch.mjs [--dry-run] [--probes <file>]`);
+    log(`REFUSED, nothing probed, paged or beaten: ${e.message}\nusage: owner-page-watch.mjs [--dry-run] [--probes <file>] [--state <file>]`);
     return { code: 2, down: [], paged: false, beaten: false };
   }
   const dryRun = values['dry-run'] === true;
@@ -220,7 +271,8 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const ch = channels(env, zone);
   if (ch.error && !dryRun) return lost(ch.error);
 
-  const probe = (rows) => Promise.all(rows.map(async (row) => ({ id: row.id, ...judge(row, await answer(row, doc.alerting.timeoutMs)) })));
+  // ⏱ 84104c94 · O-R52-WEB-021: a freshness row (the status page's /status.json) is judged by THIS run's clock.
+  const probe = (rows) => Promise.all(rows.map(async (row) => ({ id: row.id, ...judge(row, await answer(row, doc.alerting.timeoutMs), { nowMs: now().getTime() }) })));
   const first = await probe(doc.rows);
   for (const r of first) log(`${r.ok ? 'ok  ' : 'miss'} ${r.id}: ${r.why}`);
   let down = first.filter((r) => !r.ok);
@@ -233,13 +285,49 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     down = again.filter((r) => !r.ok);
   }
 
+  // Once-per-state between runs (oncePerStateStep): with --state, a once-per-state row pages on its turn and on its
+  // recovery only. Without --state every down row pages every run, as before (a hand run keeps no history).
+  const statePath = values.state ?? null;
+  let step = null;
+  if (statePath !== null) {
+    let prior = null;
+    try {
+      prior = readState(statePath);
+    } catch (e) {
+      log(`no once-per-state history (${e?.code ?? e?.message ?? 'unreadable'}): a down once-per-state row pages on this run as on its turn.`);
+    }
+    step = oncePerStateStep(prior, down.map((d) => d.id), doc.rows);
+    for (const id of step.held) log(`held ${id}: still down, paged on its turn (once-per-state); no page this run.`);
+    down = down.filter((d) => step.page.includes(d.id));
+  }
+  const recovered = step?.recovered ?? [];
+  const keepState = (doc2) => {
+    if (statePath === null || dryRun) return;
+    try {
+      writeState(statePath, doc2);
+    } catch (e) {
+      log(`WARNING: the once-per-state file could not be written (${e?.message ?? e}): the next run pages its rows again.`);
+    }
+  };
+
   if (dryRun) {
+    if (recovered.length) log(`DRY RUN — would send ONE recovery page: ${recovered.join(', ')}`);
     log(down.length ? `DRY RUN — would page:\n${composePage(down, at)}` : 'DRY RUN — all healthy; would beat the heartbeat.');
     if (ch.error) log(`NOTE: ${ch.error}`);
     return { code: down.length ? 1 : 0, down, paged: false, beaten: false };
   }
 
   if (down.length === 0) {
+    let next = step?.next ?? { rows: {} };
+    if (recovered.length) {
+      const r = ch.push === null ? { ok: false, status: 0, error: `no ${ENV_NAMES.push}` } : await send(ch.push, ch.pushToken, `NIKATRU RECOVERED: ${recovered.join(', ')}`.slice(0, 120), `RECOVERED at ${at}: ${recovered.join(', ')} (once-per-state: paged once when it turned, once now).`);
+      if (r.ok) log(`RECOVERY PAGED: ${recovered.join(', ')}.`);
+      else {
+        log(`WARNING: the recovery page for ${recovered.join(', ')} was not delivered (${r.status ? `HTTP ${r.status}` : r.error}); the next run sends it again.`);
+        next = markPaged(next, recovered);
+      }
+    }
+    keepState(next);
     if (ch.heartbeat === null) {
       log(`ALL HEALTHY. No heartbeat configured (${ENV_NAMES.heartbeat}): the external monitor cannot see this watch stop (precondition O-17).`);
       return { code: 0, down, paged: false, beaten: false };
@@ -251,15 +339,20 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   }
 
   // A page is owed. The heartbeat is NOT beaten: its absence is the second channel.
-  const text = composePage(down, at);
+  const text = `${composePage(down, at)}${recovered.length ? `\nRECOVERED: ${recovered.join(', ')}` : ''}`;
   log(`PAGE OWED:\n${text}`);
+  const delivered = () => keepState(markPaged(step?.next ?? { rows: {} }, step?.turned ?? []));
+  const undelivered = () => keepState(markPaged(step?.next ?? { rows: {} }, recovered));
   if (ch.push === null) {
-    if (ch.heartbeat === null) return lost('a page is owed and no channel is configured', { down });
+    if (ch.heartbeat === null) return (undelivered(), lost('a page is owed and no channel is configured', { down }));
     log(`PAGED by withholding the heartbeat only (no ${ENV_NAMES.push}): the monitor pages after its own grace period.`);
+    // One withheld beat is no delivered page, and a recovery has no channel: the turn stays owed, so the beat stays withheld.
+    undelivered();
     return { code: 0, down, paged: true, beaten: false };
   }
   const sent = await send(ch.push, ch.pushToken, `NIKATRU DOWN: ${down.map((d) => d.id).join(', ')}`.slice(0, 120), text);
   if (!sent.ok) {
+    undelivered();
     if (ch.heartbeat !== null) {
       log(sent.mayHaveBeenDelivered
         ? `WARNING: the push may have been delivered, its answer was lost (${sent.error}); the withheld heartbeat still pages.`
@@ -269,6 +362,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     if (sent.mayHaveBeenDelivered) return lost(`the page may have been delivered but its answer was lost (${sent.error}), so delivery is unconfirmed, and no heartbeat is configured`, { down });
     return lost(`the page could not be delivered (HTTP ${sent.status}${sent.error ? `, ${sent.error}` : ''}) and no heartbeat is configured`, { down });
   }
+  delivered();
   if (viaCloudflare(sent.headers)) {
     log(`FINDING: the page was delivered, but ${ENV_NAMES.push} answered through Cloudflare (cf-ray): in a Cloudflare outage it is lost. Point it at a push service Cloudflare does not front.`);
     return { code: 1, down, paged: true, beaten: false };

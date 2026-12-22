@@ -489,70 +489,12 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.gate-inventory.2 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Every action is referenced at ONE ref across all workflows
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
+        working-directory: .
         shell: bash
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          # DERIVED, NOT LISTED — the same rule the gate inventory above follows,
-          # and the domain is the literal command rather than a description of it.
-          # It is ANCHORED AT THE LINE START so it reads STEPS, not PROSE: a
-          # comment that mentions an action ref starts with '#', so it cannot
-          # match — and this file discusses action refs at length, the block
-          # directly above included. MEASURED 2026-08-25 on the delivered tree:
-          # the anchored and the unanchored form of this pattern both return 28
-          # matches, so today they agree and the anchoring looks like fussiness.
-          # Plant ONE ordinary comment line that quotes a setup-node ref at the
-          # older major — the way a correction note in this file naturally would —
-          # and the unanchored form climbs to 29 and this step goes RED over a
-          # SENTENCE, reporting that action as SPLIT across two refs, while the
-          # anchored form stays at 28 and EXIT 0. Both numbers were taken that
-          # way rather than asserted. It is the same trap the `shell: bash` count
-          # in the selftest job's comments already pays for once: a count that
-          # its own explanation moves. ⚠️ WHICH IS WHY NO SUCH LITERAL IS WRITTEN
-          # HERE — spelling the example out in full would have made this
-          # paragraph the 29th match and falsified its own first sentence.
-          all=$(grep -rhoE '^[[:space:]]*-?[[:space:]]*uses:[[:space:]]*[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._/-]+@[A-Za-z0-9._-]+' "$GITHUB_WORKSPACE/.github/workflows/extensions-ci.yml" "$GITHUB_WORKSPACE/.github/workflows/extensions.yml" \
-                  | sed -E 's/^.*uses:[[:space:]]*//') || true   # `|| true` so a no-match reaches the required-coverage limb below instead of ending the step under `-e`.
-          # REQUIRED COVERAGE. Zero refs is a RED, never a clean pass: a sweep
-          # that stops matching and a tree that invokes no action are the same
-          # two lines of output, and only one of them is a real state.
-          if [ -z "$all" ]; then
-            echo "::error::this check found no anchored 'uses: <action>@<ref>' line under .github/workflows at all — its own pattern is broken, and it was about to report a uniform inventory over an empty set."
-            exit 1
-          fi
-          # PRINTED RATHER THAN ASSUMED, the same way the gate inventory prints
-          # PRESENT/ABSENT: the counts are the evidence that the sweep saw the
-          # tree, and they are what makes a future partial bump legible in the log
-          # before it is legible in a diff.
-          echo "action refs under .github/workflows, as invoked:"
-          printf '%s\n' "$all" | sort | uniq -c | sed 's/^ */  /'
-          echo
-          split=0
-          actions=0
-          while IFS= read -r row; do
-            [ -n "$row" ] || continue
-            n=${row%% *}
-            rest=${row#* }
-            a=${rest%% *}
-            refs=${rest#* }
-            actions=$((actions + 1))
-            if [ "$n" -eq 1 ]; then
-              printf 'ONE REF  %-26s %s\n' "$a" "$refs"
-            else
-              printf 'SPLIT    %-26s %s\n' "$a" "$refs"
-              echo "::error::$a is invoked at $n different refs ($refs) across .github/workflows. A partial bump is how this happens, and the leftover ref is the one nothing will ever revisit — the updater already believes the action is current."
-              split=$((split + 1))
-            fi
-          done <<< "$(printf '%s\n' "$all" | sort -u \
-                        | awk -F'@' '{n[$1]++; r[$1]=r[$1] (r[$1]=="" ? "" : " ") $2} END {for (a in n) printf "%d %s %s\n", n[a], a, r[a]}' \
-                        | sort -k2,2)"
-          echo
-          echo "$actions distinct action(s) invoked; $split of them at more than one ref."
-          if [ "$split" -gt 0 ]; then
-            echo "::error::$split action(s) above are invoked at more than one ref. Pick ONE ref per action and use it everywhere. Since 2026-09-02 the ref for this repo is a full 40-hex commit SHA, and Renovate's helpers:pinGitHubActionDigests keeps those SHAs current — so pinning is the FIX here, not the thing to avoid. (This message previously said the opposite, citing a dependabot.yml retired on 2026-09-03.)"
-            exit 1
-          fi
+          bash tooling/ci/steps/extensions-ci-action-refs.sh
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.gate-inventory.3 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
@@ -757,9 +699,11 @@ jobs:
         name: Build the matrix
         env:
           BASE_SHA: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_sha || '') || (github.event.client_payload.event == 'push' && github.event.client_payload.base_sha || '') }}
+          PR_HEAD: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.sha || '') }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          BASE_SHA="$(node "$GITHUB_WORKSPACE/tooling/ci/pr-range-base.mjs" --base "${BASE_SHA}" --pr-head "${PR_HEAD}")"
           case "${NIKATRU_EVENT_NAME} ${GITHUB_WORKFLOW_REF}" in
             "workflow_dispatch "*/.github/workflows/ci.yml@refs/heads/main) BASE_SHA="$(git rev-parse --verify HEAD^1)" ;;
           esac
@@ -1424,76 +1368,101 @@ jobs:
         id: nikatru-setup-ok
         run: echo "every setup step before the first check succeeded"
       - name: Syntax check every shipped script
+        env:
+          TOOL: ${{ matrix.tool }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node scripts/lint.mjs ${{ matrix.tool }}
+          node scripts/lint.mjs "${TOOL}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.gates.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Privacy / permission / store-limit policy
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         timeout-minutes: 5
+        env:
+          TOOL: ${{ matrix.tool }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node --single-threaded scripts/policy-check.mjs ${{ matrix.tool }}
+          node --single-threaded scripts/policy-check.mjs "${TOOL}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.gates.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Vendored core matches core/
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
+        env:
+          TOOL: ${{ matrix.tool }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node scripts/check-core-sync.mjs ${{ matrix.tool }}
+          node scripts/check-core-sync.mjs "${TOOL}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.gates.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Version agreement (manifest ↔ CHANGELOG)
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
+        timeout-minutes: 5
+        env:
+          TOOL: ${{ matrix.tool }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node scripts/check-version.mjs ${{ matrix.tool }}
+          node --single-threaded scripts/check-version.mjs "${TOOL}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.gates.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The BUILT store packages carry the right add-on identity
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         timeout-minutes: 8
+        env:
+          TOOL: ${{ matrix.tool }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node scripts/lib/hang-guard.mjs --seconds 180 --retries 1 --report-dir diag -- node --single-threaded scripts/check-store-packages.mjs ${{ matrix.tool }} --allow-none
+          node scripts/lib/hang-guard.mjs --seconds 180 --retries 1 --report-dir diag -- node --single-threaded scripts/check-store-packages.mjs "${TOOL}" --allow-none
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.gates.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: One listing per store, and the store axis has not drifted
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
+        env:
+          TOOL: ${{ matrix.tool }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node scripts/check-store-metadata.mjs ${{ matrix.tool }}
+          node scripts/check-store-metadata.mjs "${TOOL}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.gates.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Listing pictures are the size, format and count the stores state
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         timeout-minutes: 2
+        env:
+          TOOL: ${{ matrix.tool }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node --single-threaded scripts/check-listing-assets.mjs ${{ matrix.tool }}
+          node --single-threaded scripts/check-listing-assets.mjs "${TOOL}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.gates.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The tool's own declared store gates (tool.json gates, stage gates)
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
+        env:
+          TOOL: ${{ matrix.tool }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node scripts/discover.mjs --run-gates --tool ${{ matrix.tool }} --stage gates
+          node scripts/discover.mjs --run-gates --tool "${TOOL}" --stage gates
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.gates.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -1634,10 +1603,13 @@ jobs:
         id: nikatru-setup-ok
         run: echo "every setup step before the first check succeeded"
       - name: Run tool sims
+        env:
+          TOOL: ${{ matrix.tool }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node scripts/run-tests.mjs ${{ matrix.tool }}
+          node scripts/run-tests.mjs "${TOOL}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.sims.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -1769,6 +1741,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ${{ matrix.target == 'firefox' && matrix.os == 'ubuntu-24.04' && 'tooling/web-ext/package-lock.json' || '' }}
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
@@ -1778,29 +1752,63 @@ jobs:
         run: echo "every setup step before the first check succeeded"
       - name: Build package
         timeout-minutes: 2
-        shell: node ../../.nikatru-shell/quiet-step.mjs --name extensions-ci.package.3 --default-shell {0}
-        run: node --single-threaded scripts/pack.mjs ${{ matrix.tool }} --target ${{ matrix.target }} --out dist
-      - name: Reference integrity (inside the zip)
-        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
-        timeout-minutes: 2
-        shell: node ../../.nikatru-shell/quiet-step.mjs --name extensions-ci.package.4 --default-shell {0}
-        run: node --single-threaded scripts/verify-refs.mjs --zip dist/${{ matrix.tool }}-${{ matrix.target }}.zip --strict
-      - name: Leak check (no test/, docs, node_modules, zips, secrets)
-        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
-        timeout-minutes: 2
-        shell: node ../../.nikatru-shell/quiet-step.mjs --name extensions-ci.package.5 --default-shell {0}
-        run: node --single-threaded scripts/verify-refs.mjs --zip dist/${{ matrix.tool }}-${{ matrix.target }}.zip --leaks
-      - name: Determinism check (zip is byte-reproducible)
-        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
-        timeout-minutes: 2
+        env:
+          TOOL: ${{ matrix.tool }}
+          MATRIX_TARGET: ${{ matrix.target }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: bash
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node --single-threaded scripts/pack.mjs "${TOOL}" --target "${MATRIX_TARGET}" --out dist
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.package.3 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Reference integrity (inside the zip)
+        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
+        timeout-minutes: 2
+        env:
+          TOOL: ${{ matrix.tool }}
+          MATRIX_TARGET: ${{ matrix.target }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        shell: bash
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node --single-threaded scripts/verify-refs.mjs --zip dist/"${TOOL}"-"${MATRIX_TARGET}".zip --strict
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.package.4 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Leak check (no test/, docs, node_modules, zips, secrets)
+        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
+        timeout-minutes: 2
+        env:
+          TOOL: ${{ matrix.tool }}
+          MATRIX_TARGET: ${{ matrix.target }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        shell: bash
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node --single-threaded scripts/verify-refs.mjs --zip dist/"${TOOL}"-"${MATRIX_TARGET}".zip --leaks
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.package.5 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: Determinism check (zip is byte-reproducible)
+        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
+        timeout-minutes: 2
+        shell: bash
+        env:
+          TOOL: ${{ matrix.tool }}
+          MATRIX_TARGET: ${{ matrix.target }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
-          node --single-threaded scripts/pack.mjs ${{ matrix.tool }} --target ${{ matrix.target }} --out dist2
-          a=$(node scripts/sha256.mjs dist/${{ matrix.tool }}-${{ matrix.target }}.zip)
-          b=$(node scripts/sha256.mjs dist2/${{ matrix.tool }}-${{ matrix.target }}.zip)
+          node --single-threaded scripts/pack.mjs "${TOOL}" --target "${MATRIX_TARGET}" --out dist2
+          a=$(node scripts/sha256.mjs dist/"${TOOL}"-"${MATRIX_TARGET}".zip)
+          b=$(node scripts/sha256.mjs dist2/"${TOOL}"-"${MATRIX_TARGET}".zip)
           echo "$a"; echo "$b"
           [ "$a" = "$b" ] || { echo "::error::zip is not reproducible"; exit 1; }
           NIKATRU_QUIET_EOF
@@ -1809,20 +1817,37 @@ jobs:
       - name: The built package carries the right store identity
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         timeout-minutes: 8
-        shell: node ../../.nikatru-shell/quiet-step.mjs --name extensions-ci.package.7 --default-shell {0}
-        run: >-
-          node scripts/lib/hang-guard.mjs --seconds 180 --retries 1 --report-dir diag
-          -- node --single-threaded scripts/check-store-packages.mjs ${{ matrix.tool }} --dir dist
+        env:
+          TOOL: ${{ matrix.tool }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        shell: bash
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node scripts/lib/hang-guard.mjs --seconds 180 --retries 1 --report-dir diag -- node --single-threaded scripts/check-store-packages.mjs "${TOOL}" --dir dist
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.package.7 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: The tool's own declared store gates, on the built zip (tool.json gates, stage package)
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
-        shell: node ../../.nikatru-shell/quiet-step.mjs --name extensions-ci.package.9 --default-shell {0}
-        run: >-
-          node scripts/discover.mjs --run-gates --tool ${{ matrix.tool }} --stage package
-          --target ${{ matrix.target }} --os ${{ matrix.os }}
-          --zip "dist/${{ matrix.tool }}-${{ matrix.target }}.zip"
+        env:
+          TOOL: ${{ matrix.tool }}
+          MATRIX_TARGET: ${{ matrix.target }}
+          MATRIX_OS: ${{ matrix.os }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        shell: bash
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node scripts/discover.mjs --run-gates --tool "${TOOL}" --stage package --target "${MATRIX_TARGET}" --os "${MATRIX_OS}" --zip "dist/${TOOL}-${MATRIX_TARGET}.zip"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.package.9 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: web-ext lint (Firefox only)
         id: nikatru-setup-10
         if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success')) && (matrix.target == 'firefox' && matrix.os == 'ubuntu-24.04') }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         shell: node ../../.nikatru-shell/quiet-step.mjs --name extensions-ci.package.10 --default-shell {0}
         run: |
           node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --prefix ../tooling/web-ext
@@ -1958,6 +1983,8 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Firefox on the image
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1983,6 +2010,8 @@ jobs:
       - name: Xvfb, for suites that need a real display
         timeout-minutes: 9
         working-directory: .
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1993,10 +2022,13 @@ jobs:
       - name: Run the tool's Firefox suites
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         timeout-minutes: 15
+        env:
+          TOOL: ${{ matrix.tool }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node scripts/run-gecko.mjs ${{ matrix.tool }}
+          node scripts/run-gecko.mjs "${TOOL}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.gecko.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -2292,6 +2324,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: _playwright/package-lock.json
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
@@ -2315,44 +2349,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          probe="$RUNNER_TEMP/probe"
-          rm -rf "$probe"
-          mkdir -p "$probe"
-          git archive HEAD | tar -x -C "$probe"
-          fail=0
-          step() {
-            local label="$1"
-            shift
-            local code=0
-            "$@" > "$RUNNER_TEMP/probe-step.log" 2>&1 || code=$?
-            cat "$RUNNER_TEMP/probe-step.log"
-            echo "PROBE $label: EXIT $code"
-            if [ "$code" -ne 0 ]; then fail=1; fi
-          }
-          step "new-tool" node "$probe/extensions/scripts/new-tool.mjs" --repo-root "$probe/extensions" \
-            --category Extension --name "Probe Tool" --id probetool --tagline "Probe tool."
-          step "check-catalog" node "$probe/extensions/scripts/check-catalog.mjs" --repo-root "$probe/extensions"
-          step "tag-owner --check" node "$probe/tooling/ci/tag-owner.mjs" --check --root "$probe"
-          step "gen-issue-forms --check" node "$probe/tooling/ci/gen-issue-forms.mjs" --check --root "$probe"
-          step "publish-arming --plan" node "$probe/extensions/scripts/publish-arming.mjs" \
-            --channel amo --tool probetool --plan --repo-root "$probe"
-          plan=$(cat "$RUNNER_TEMP/probe-step.log")
-          case "$plan" in
-            *"SKIPPED: not a release run"*) ;;
-            *) echo "::error::publish-arming --plan did not print \"SKIPPED: not a release run\""; fail=1 ;;
-          esac
-          case "$plan" in
-            *'"probetool@nikatru.com" — derived'*) ;;
-            *) echo "::error::publish-arming --plan did not derive the add-on id probetool@nikatru.com"; fail=1 ;;
-          esac
-          dirty=$(git -C "$GITHUB_WORKSPACE" status --porcelain)
-          echo "PROBE git status --porcelain in the checkout: ${dirty:-(empty)}"
-          if [ -n "$dirty" ]; then
-            echo "::error::the probe wrote the checkout; it must write only \$RUNNER_TEMP/probe."
-            fail=1
-          fi
-          exit $fail
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/extensions-ci-templates-probe.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.templates.4 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
@@ -2363,39 +2360,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          cd "$RUNNER_TEMP/probe/extensions"
-          fail=0
-          step() {
-            local label="$1"
-            shift
-            local code=0
-            "$@" > "$RUNNER_TEMP/stamped-step.log" 2>&1 || code=$?
-            cat "$RUNNER_TEMP/stamped-step.log"
-            echo "STAMPED $label: EXIT $code"
-            if [ "$code" -ne 0 ]; then fail=1; fi
-          }
-          step "lint" node scripts/lint.mjs probetool
-          step "run-tests" node scripts/run-tests.mjs probetool
-          step "declared gates (stage gates)" node scripts/discover.mjs --run-gates --tool probetool --stage gates
-          for target in chromium firefox; do
-            step "pack $target" node --single-threaded scripts/pack.mjs probetool --target "$target" --out dist
-            step "verify-refs $target" node --single-threaded scripts/verify-refs.mjs --zip "dist/probetool-$target.zip" --strict --leaks
-          done
-          code=0
-          node scripts/policy-check.mjs probetool > "$RUNNER_TEMP/stamped-policy.log" 2>&1 || code=$?
-          cat "$RUNNER_TEMP/stamped-policy.log"
-          echo "STAMPED policy-check: EXIT $code (1 expected)"
-          got=$(sed -nE 's/^ +FAIL  (.*[^ ])( +— .*)?$/\1/p' "$RUNNER_TEMP/stamped-policy.log" | sed -E 's/ +— .*$//' | sort)
-          want=$(printf '%s\n' 'every manifest permission is justified in tool.json' 'the storage justification names every storage area the package uses' | sort)
-          if [ "$code" -ne 1 ] || [ "$got" != "$want" ]; then
-            echo "::error::policy-check on the fresh stamp must exit 1 failing exactly the two justification gates. Expected:"
-            printf '%s\n' "$want" | sed 's/^/  /'
-            echo "got (exit $code):"
-            printf '%s\n' "${got:-<no FAIL line>}" | sed 's/^/  /'
-            fail=1
-          fi
-          exit $fail
+          bash tooling/ci/steps/extensions-ci-templates-stamped.sh
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.templates.5 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
@@ -2612,6 +2577,8 @@ jobs:
         run: echo "every setup step before the first check succeeded"
       - name: The box, port and restore-drill tests pass on this OS
         timeout-minutes: 21
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2728,186 +2695,12 @@ jobs:
         id: nikatru-setup-ok
         run: echo "every setup step before the first check succeeded"
       - name: Every job in this workflow is accounted for, and every outcome is graded
+        working-directory: .
         shell: bash
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-
-          # ── THE RULE, ONCE ──────────────────────────────────────────────────
-          # verdict <count> <discover-result> <job=result>...
-          # One line per job on stdout; returns 0 for GREEN, 1 for RED.
-          verdict() {
-            local count="$1"; shift
-            local dres="$1"; shift
-            local rc=0 pair job res
-            for pair in "$@"; do
-              job=${pair%%=*}
-              res=${pair#*=}
-              case "$res" in
-                success)
-                  printf '  ok   %-14s %s\n' "$job" "$res"
-                  ;;
-                skipped)
-                  # 🔴 THE WHOLE POINT OF THIS JOB IS THIS BRANCH. `skipped` is
-                  # NOT a synonym for success; it is licensed only by the one
-                  # input that makes "nothing ran" the correct outcome, and ONLY
-                  # for the per-tool jobs that input can skip (2026-09-24: it
-                  # licensed any job until then; case 11 below pins it; `gecko`
-                  # joined the per-tool set 2026-10-03, case 12 pins it).
-                  if [ "$dres" = 'success' ] && [ "$count" = '0' ] && { [ "$job" = gates ] || [ "$job" = sims ] || [ "$job" = package ] || [ "$job" = gecko ]; }; then
-                    printf '  ok   %-14s %s  (licensed: discover succeeded and selected 0 tools)\n' "$job" "$res"
-                  else
-                    printf '  RED  %-14s %s  (UNLICENSED: discover=%s count=%s)\n' "$job" "$res" "$dres" "${count:-<empty>}"
-                    rc=1
-                  fi
-                  ;;
-                failure|cancelled)
-                  printf '  RED  %-14s %s\n' "$job" "$res"
-                  rc=1
-                  ;;
-                *)
-                  printf '  RED  %-14s %s  (outcome is not in the allowed set)\n' "$job" "$res"
-                  rc=1
-                  ;;
-              esac
-            done
-            return "$rc"
-          }
-
-          # ── WHO IS GRADED, DERIVED FROM THE PAIRS BELOW, NOT FROM PROSE ─────
-          pairs=(
-            "build-free=$R_BUILD_FREE"
-            "contracts=$R_CONTRACTS"
-            "gate-inventory=$R_GATE_INVENTORY"
-            "discover=$R_DISCOVER"
-            "secrets-scan=$R_SECRETS_SCAN"
-            "catalogue=$R_CATALOGUE"
-            "core=$R_CORE"
-            "gates=$R_GATES"
-            "sims=$R_SIMS"
-            "package=$R_PACKAGE"
-            "gecko=$R_GECKO"
-            "selftest=$R_SELFTEST"
-            "templates=$R_TEMPLATES"
-            "e2e-proof-fresh=$R_E2E_PROOF_FRESH"
-            "ops-tooling=$R_OPS_TOOLING"
-          )
-
-          # ── STRUCTURAL: NO JOB MAY ESCAPE THIS AGGREGATOR ───────────────────
-          # An aggregated required check is only as good as its `needs:` list,
-          # and that list is hand-written — so the next job added to this file
-          # would be outside the required check while looking exactly like part
-          # of it. This reads the job ids back out of the file and refuses a
-          # disagreement.
-          #
-          # 🔴 THE DOMAIN IS THIS FILE, EVERY JOB IN IT. Until 2026-09-24 the CI
-          # lane shared extensions.yml with the release and e2e lanes, so a job
-          # belonged here only when its `if:` carried the CI lane's guard. The lane
-          # now has a file of its own that runs only as a call, so there is no
-          # guard left to key on and the rule is the stricter one: every job in
-          # extensions-ci.yml except this one is a constituent. Case 10 below
-          # plants a job this list does not name and requires a disagreement.
-          # ⏱ 2026-10-04 (FF-3) — the FF-2 follow-ups `ff-<lane>` that this list
-          # once excused are retired: no job in this file cancels the run, so
-          # every job but this one is a constituent (docs/ci/README.md §2.1).
-          wf="$GITHUB_WORKSPACE/.github/workflows/extensions-ci.yml"
-          jobs_of() {
-            awk '/^jobs:/{f=1;next}
-                 f && /^[^ #]/ {f=0}
-                 f && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { job=$1; sub(/:.*/,"",job); print job }' "$1" \
-              | grep -vE '^ci-required$' | sort || true
-          }
-          declared=$(jobs_of "$wf")
-          required=$(printf '%s\n' "${pairs[@]}" | sed 's/=.*//' | sort)
-          if [ -z "$declared" ]; then
-            echo "::error::found no job ids in $wf at all — this step's own awk is broken, and it was about to certify that every job is aggregated over an empty set."
-            exit 1
-          fi
-          if [ "$declared" != "$required" ]; then
-            echo "jobs declared in extensions-ci.yml (excluding ci-required itself):"
-            printf '%s\n' "$declared" | sed 's/^/  /'
-            echo "jobs this aggregator waits on:"
-            printf '%s\n' "$required" | sed 's/^/  /'
-            echo "::error::the two lists above disagree. A job outside this aggregator's needs list can fail while ci-required, the \`extensions\` call job and ci-gate all report green. Add it to needs: and to the pairs list in this step."
-            exit 1
-          fi
-          echo "$(printf '%s\n' "$required" | grep -c .) job(s) declared in extensions-ci.yml, and this aggregator waits on every one of them."
-          echo
-
-          # ── THE RULE IS EXERCISED BEFORE IT IS TRUSTED ──────────────────────
-          # 🔴 THESE CASES ARE THE REDDENABILITY HARNESS, AND THEY RUN ON EVERY
-          # PUSH. Cases 2 and 3 are the same job outcomes under different
-          # discovery inputs and they must disagree; a fixture that only ever
-          # supplied count=='1' could not express the skip case at all, and the
-          # defect this job exists to prevent lives exactly there.
-          # MEASURED 2026-08-25, by mutating the rule above and re-running these
-          # same cases: licensing 'skipped' unconditionally (the `success ||
-          # skipped` defect) flips cases 3 and 6 to GREEN — NOT 7, which stays
-          # RED because discover's own 'failure' reds it independently of the
-          # skip rule — and adding 'failure' to the success arm flips 4 and 8.
-          # Two cases per mutation, and the step exits 1 rather than grading the
-          # run, which is what makes this harness a pin and not a decoration.
-          ALL_OK='build-free=success contracts=success gate-inventory=success discover=success secrets-scan=success catalogue=success core=success gates=success sims=success package=success gecko=success selftest=success templates=success'
-          ZERO_MATRIX="${ALL_OK/gates=success/gates=skipped}"
-          ZERO_MATRIX="${ZERO_MATRIX/sims=success/sims=skipped}"
-          ZERO_MATRIX="${ZERO_MATRIX/package=success/package=skipped}"
-          ZERO_MATRIX="${ZERO_MATRIX/gecko=success/gecko=skipped}"
-          cases=0
-          bad=0
-          expect() {
-            local want="$1" label="$2" count="$3" dres="$4"; shift 4
-            local got=GREEN
-            verdict "$count" "$dres" "$@" >/dev/null 2>&1 || got=RED
-            cases=$((cases + 1))
-            if [ "$got" = "$want" ]; then
-              printf '  ok    %-64s -> %s\n' "$label" "$got"
-            else
-              printf '  FAIL  %-64s -> %s, expected %s\n' "$label" "$got" "$want"
-              bad=$((bad + 1))
-            fi
-          }
-          echo "built-in cases for the rule above:"
-          expect GREEN '1. every job succeeded, one tool selected'                  '1' 'success' $ALL_OK
-          expect GREEN '2. zero matrix: the three per-tool lanes skipped'           '0' 'success' $ZERO_MATRIX
-          expect RED   '3. THE DEFECT: same lanes skipped, but a tool WAS selected' '1' 'success' $ZERO_MATRIX
-          expect RED   '4. a per-tool lane failed'                                  '1' 'success' ${ALL_OK/sims=success/sims=failure}
-          expect RED   '5. a per-tool lane was cancelled'                           '1' 'success' ${ALL_OK/package=success/package=cancelled}
-          expect RED   '6. lanes skipped, count output empty (contract broke)'      ''  'success' $ZERO_MATRIX
-          expect RED   '7. discover failed and the lanes skipped in its wake'       ''  'failure' ${ZERO_MATRIX/discover=success/discover=failure}
-          expect RED   '8. a non-matrix job failed under a legitimate zero matrix'  '0' 'success' ${ZERO_MATRIX/core=success/core=failure}
-          expect RED   '9. an outcome nobody enumerated'                            '1' 'success' ${ALL_OK/core=success/core=neutral}
-          # 10: the self-inventory above, on a copy of this file with one job planted
-          # that the pairs list does not name. It must DISAGREE, or the structural
-          # check would pass a job that escapes this aggregator.
-          planted="${RUNNER_TEMP:-/tmp}/extensions-ci.planted.yml"
-          { cat "$wf"; printf '  planted-job:\n'; } > "$planted"   # a job KEY is all jobs_of reads; no runner literal, which assert-version-consistency would grade
-          cases=$((cases + 1))
-          if [ "$(jobs_of "$planted")" != "$required" ]; then
-            printf '  ok    %-64s -> %s\n' '10. a job left out of needs: the inventory disagrees' RED
-          else
-            printf '  FAIL  %-64s -> %s, expected %s\n' '10. a job left out of needs: the inventory disagrees' GREEN RED
-            bad=$((bad + 1))
-          fi
-          rm -f "$planted"
-          expect RED   '11. a skipped NON-per-tool job under a zero matrix'          '0' 'success' ${ZERO_MATRIX/core=success/core=skipped}
-          expect RED   '12. THE FIREFOX LANE skipped while a tool WAS selected'       '1' 'success' ${ALL_OK/gecko=success/gecko=skipped}
-          if [ "$bad" -ne 0 ]; then
-            echo "::error::$bad of $cases built-in case(s) above disagree with the rule this job is about to apply. The rule was weakened or the cases were; either way this run's verdict would mean nothing."
-            exit 1
-          fi
-          echo "$cases of $cases built-in case(s) agree with the rule."
-          echo
-
-          # ── AND NOW, THIS RUN ───────────────────────────────────────────────
-          echo "discover: result=$R_DISCOVER count=${DISCOVER_COUNT:-<empty>}"
-          code=0
-          verdict "${DISCOVER_COUNT:-}" "$R_DISCOVER" "${pairs[@]}" || code=$?   # `|| code=$?` and not a bare `code=$?`: `-e` is already on, and a bare capture would abort the step before the table above could be read.
-          if [ "$code" -ne 0 ]; then
-            echo "::error::at least one job above is RED, and it is red because the tree is — a skipped per-tool job is only licensed by a discover run that succeeded and selected zero tools. ci-gate requires this job through ci.yml's \`extensions\` call job; do not add 'ci-required' to branch protection, where it would sit Pending forever."
-            exit 1
-          fi
-          echo "ci-required: ${#pairs[@]} job(s) accounted for, every outcome in the allowed set."
+          bash tooling/ci/steps/extensions-ci-ci-required.sh
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.ci-required.2 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"

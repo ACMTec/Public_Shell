@@ -1040,7 +1040,8 @@ RED_LOG_OUTPUTS = 4
 # count (github_output_bytes) the DETAIL_OUTPUTS at their cap leave 250,640 bytes, about 125,000 characters, of
 # COLLECT_OUTPUTS_BUDGET to the red logs: REPORT_SLOTS (32) small logs fit it at 3 KiB each (32 x 3,584 = 114,688), at
 # 12 KiB only 9 did. red-log-report.test.mjs pins REPORT_SLOTS x the small log's GitHub bytes within that room.
-RED_LOG_SMALL_MAX = 3 * 1024
+# 2000: REPORT_SLOTS (48) small logs must fit what the detail outputs leave (the pin above); head and tail stay whole.
+RED_LOG_SMALL_MAX = 2000
 RED_LOG_SMALL_BINDING = '#small'
 RED_LOG_SMALL_SUFFIX = '.small.sealed'
 # @ceiling — ONE budget for EVERY output the collect job writes (GitHub refuses a job whose outputs exceed 1,048,576
@@ -1379,7 +1380,11 @@ def store_red_logs(env, cfg, details, opener=urllib.request.urlopen, deadline=No
 
 # ── plan ─────────────────────────────────────────────────────────────────────
 
-def list_keys(env, prefix):
+# One page of the cache list may take this long before the plan names the listing as failed.
+CACHE_LIST_TIMEOUT_S = 30
+
+
+def list_keys(env, prefix, opener=urllib.request.urlopen):
     api = env.get('GITHUB_API_URL', 'https://api.github.com').rstrip('/')
     repo = env['GITHUB_REPOSITORY']
     keys = []
@@ -1389,7 +1394,7 @@ def list_keys(env, prefix):
             'authorization': f"Bearer {env.get('GH_TOKEN', '')}",
             'accept': 'application/vnd.github+json',
         })
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with opener(req, timeout=CACHE_LIST_TIMEOUT_S) as r:
             body = json.load(r)
         got = [c['key'] for c in body.get('actions_caches', []) if c.get('key', '').startswith(prefix)]
         keys.extend(got)
@@ -1965,10 +1970,9 @@ def send_dispatch(env, cfg, opener=urllib.request.urlopen, clock=time.monotonic)
     body = {'run_id': int(env['GITHUB_RUN_ID']), 'run_attempt': int(env['GITHUB_RUN_ATTEMPT']), 'detail': fit_bytes(detail, DETAIL_MAX_BYTES)}
     # ⏱ 2026-11-21 · integ-m1120 (sec-audit-1114 SEC-L1, the sender half; lead ruling 07:11Z): every attempt carries a FRESH
     # token of this report job (X-Bridge-OIDC, as /report's do), so the bridge binds the detail to the run's own live report
-    # job (services/gh-bridge/src/dispatch-detail.ts). The bridge ships DISPATCH_DETAIL_OIDC.required = false (review of #1623
-    # F6, lead ruling): a tokenless post is still filed and logged unbound, and the flag flips to true only after this synced
-    # sender is SEEN sending the token (tooling/deadlines.json gh-bridge-dispatch-detail-oidc-flip, 2026-11-28). A token the
-    # endpoint will not mint posts nothing (post() answers 0 with the why): never an unbound detail in place of a bound one.
+    # job (services/gh-bridge/src/dispatch-detail.ts). The bridge requires that token (DISPATCH_DETAIL_OIDC.required = true):
+    # a tokenless post is refused. A token the endpoint will not mint posts nothing (post() answers 0 with the why): never an
+    # unbound detail in place of a bound one.
     status, why = post(url, secret, body, cfg['postTimeoutS'], opener, oidc=lambda: report_token(env, opener))
     if 200 <= status < 300 or status == 409:
         print(f'ok {event} red detail -> HTTP {status} (filed privately{"; already filed for this attempt" if status == 409 else ""})')
@@ -2365,7 +2369,8 @@ RUNNER_SOURCES = ('tooling/ci/quiet-step.mjs', 'tooling/ci/shell-report.py', 'to
                   'tooling/ci/record-deployment.mjs', 'tooling/ci/run-context.mjs', 'tooling/ci/shell-handoff.mjs',
                   'tooling/ci/shell-own-token.mjs',
                   'tooling/ci/tree-walk.mjs', 'tooling/ci/workflow-scan.mjs', 'tooling/generated/codehost.mjs',
-                  'tooling/ops/actions-oidc.mjs', 'tooling/ops/bounded-retry.mjs',
+                  'tooling/i18n/package-string-tables.mjs', 'tooling/lib/github-api-version.mjs',
+                  'tooling/ops/actions-oidc.mjs', 'tooling/ops/bounded-retry.mjs', 'tooling/ops/github-get-json.mjs',
                   'tooling/ops/retention-classes.mjs', 'tooling/ops/run-jobs.mjs')
 # ⏱ 2026-10-09 · PR #213 review finding 5. THE LABEL IS ADVISORY. The bridge returns label NAMES, and every lane and
 # every lead writes to the private repo as the one GitHub identity, so who applied a label proves nothing and an
@@ -2611,6 +2616,75 @@ def hold_detail(env, what, why):
         f.write(f'{HOLD_HEADER}{what}\n\n{why}\n\n')
 
 
+# A DEPLOY job (an `environment:` job of a called workflow) is never quiet-wrapped, so no wrapper writes a red step's
+# section. The shell gives such a job, when public-shell.json earlyDetail.handoffs names it, an id on every step and ONE
+# failure-only step that runs `deploy-red` with each step's outcome and name (NIKATRU_STEP_<n>, NIKATRU_STEP_<n>_NAME):
+# each failed step becomes a `### RED` section with its finding line and a full log (the job's step table and where the
+# step's own output is: the job's log, masked by the runner), which the job's hand-off seals beside the detail. It reads
+# no other variable and prints only a count: the job's secrets are never read or echoed.
+DEPLOY_JOB_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._()-]{0,90}$')
+DEPLOY_STEPS_MAX = 200
+
+
+def deploy_steps(env):
+    """[(n, name, outcome)] of the NIKATRU_STEP_<n> variables, n = 1.. until the first one missing."""
+    out = []
+    for n in range(1, DEPLOY_STEPS_MAX + 1):
+        if f'NIKATRU_STEP_{n}' not in env:
+            break
+        name = re.sub(r'[\x00-\x1f\x7f\u2028\u2029]+', ' ', env.get(f'NIKATRU_STEP_{n}_NAME', '')).strip()[:160] or f'step {n}'
+        out.append((n, name, env.get(f'NIKATRU_STEP_{n}', '').strip()))
+    return out
+
+
+def write_red_log(folder, name, text):
+    """`<name>.log` (or `<name>-<k>.log`) written exclusively in `folder`; its base name, or None when none could be."""
+    try:
+        os.makedirs(folder, exist_ok=True)
+        for k in range(1, 101):
+            base = f'{name}.log' if k == 1 else f'{name}-{k}.log'
+            try:
+                with open(os.path.join(folder, base), 'x', encoding='utf-8') as f:
+                    f.write(text)
+                return base
+            except FileExistsError:
+                continue
+    except OSError:
+        pass
+    return None
+
+
+def deploy_red(env):
+    """This deploy job's failed steps as `### RED` sections on its red-detail file, each with its full log."""
+    temp = env.get('RUNNER_TEMP', '')
+    job = env.get('NIKATRU_DEPLOY_JOB', '')
+    if not temp:
+        raise Lost('no RUNNER_TEMP: not on a runner, so there is no red-detail file to write')
+    if not DEPLOY_JOB_RE.match(job):
+        raise Lost(f'NIKATRU_DEPLOY_JOB {job[:100]!r} is not <workflow>.<job>')
+    steps = deploy_steps(env)
+    failed = [s for s in steps if s[1] and s[2] == 'failure']
+    run = f"{env.get('GITHUB_SERVER_URL', 'https://github.com')}/{env.get('GITHUB_REPOSITORY', '')}/actions/runs/{env.get('GITHUB_RUN_ID', '')}/attempts/{env.get('GITHUB_RUN_ATTEMPT', '')}"
+    table = ''.join(f'{n:>3}  {(outcome or "not run"):<9} {name}\n' for n, name, outcome in steps)
+    where = (f'This is a deploy job: its steps are not quiet-wrapped, so each step\'s own output is in the job\'s log '
+             f'(the runner masks its secrets there): {run}\n')
+    sections = []
+    for n, name, _ in failed or [(0, '', '')]:
+        step = f'{job}.{n}' if n else f'{job}.job'
+        if n:
+            line = f'{FINDING_MARK}{job}: step {n} failed: {name}'
+        else:
+            line = (f'{FINDING_MARK}{job}: the job failed and no step of it reports failure '
+                    '(a timeout, a cancelled run, or a step before the shell\'s staging)')
+        log = write_red_log(os.path.join(temp, RED_LOG_DIR), step, f'{line[len(FINDING_MARK):]}\n\n{where}\nThe steps of {job}:\n{table}')
+        sections.append(f'{RED_HEADER}{step} exit 1\n\n{line}\n'
+                        + (f'full log: pending upload (red-log {log})\n' if log else '') + '\n')
+    with open(os.path.join(temp, DETAIL_FILE), 'a', encoding='utf-8') as f:
+        f.write(''.join(sections))
+    print(f'-- deploy-red: {len(failed)} failed step(s) of {len(steps)} written to the red detail')
+    return 0
+
+
 def main(argv, env):
     try:
         if len(argv) == 1 and argv[0] == 'handoff':
@@ -2621,6 +2695,8 @@ def main(argv, env):
             return pr_meta(env)
         if len(argv) == 1 and argv[0] == 'tier':
             return tier(env)
+        if len(argv) == 1 and argv[0] == 'deploy-red':
+            return deploy_red(env)
         if len(argv) == 2 and argv[0] == 'place':
             return place(argv[1])
         if argv == ['baseline-keys']:
@@ -2632,7 +2708,7 @@ def main(argv, env):
         if len(argv) == 2 and argv[0] in ('plan', 'collect', 'send', 'partial'):
             cfg = load_config(argv[1])
             return {'plan': plan, 'collect': collect, 'send': send, 'partial': partial}[argv[0]](env, cfg)
-        print('usage: report.py handoff | derive | pr-meta | tier | plan <config> | place <key> | collect <config> | send <config> | partial <config> | baseline-keys | baseline-seal <dir> | baseline-verify <dir>', file=sys.stderr)
+        print('usage: report.py handoff | derive | pr-meta | tier | deploy-red | plan <config> | place <key> | collect <config> | send <config> | partial <config> | baseline-keys | baseline-seal <dir> | baseline-verify <dir>', file=sys.stderr)
         return 2
     except Lost as e:
         print(f'x COVERAGE LOST - report.py: {e}', file=sys.stderr)

@@ -77,9 +77,10 @@
 // ABOUT the marker would claim a self-check this module does not have — prose
 // satisfying a check, one level up from the defect this file exists to prevent.)
 // ─────────────────────────────────────────────────────────────────────────────
-import { readdirSync, existsSync } from 'node:fs';
+import { readdirSync, existsSync, realpathSync, statSync } from 'node:fs';
 import { glob } from 'node:fs/promises';
-import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { basename, join } from 'node:path';
 
 /** The gitignored agent scratch directory. Skipped by name as well as by the
  *  `.git` rule: it is never part of the tree under test, and on a machine where
@@ -114,6 +115,50 @@ export function isNestedCheckout(absDir) {
   return existsSync(join(absDir, '.git'));
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// lane guard-walkers-clock-pr-1119 (corpus-next L766). A THIRD kind
+// of entry is not part of the tree under test: a TOOL-GENERATED DEPENDENCY
+// MIRROR. On 11-02 #1228's PR CI went red twice on assert-no-price-literals
+// over apps/*/{linux,windows}/flutter/ephemeral/.plugin_symlinks/** — the tree
+// CI's `flutter pub get` creates, linking every plugin's THIRD-PARTY source (the
+// pub cache) into the app. No lane and no Box A had it, so the red was CI-only.
+// That one guard was fixed in its own walk; every other walk here was one
+// `flutter pub get` away from the same red, and three guards had already grown
+// three different private skips for it (seams-wired, signing-inputs-pinned,
+// apple-lock-report, each still keeping its own beside this one). The ONE listing:
+//
+//   · `.plugin_symlinks`, anywhere;
+//   · `ephemeral` whose parent is `flutter` (linux/windows) or `Flutter` (macos/ios);
+//   · `.symlinks` whose parent is `ios` or `macos` (CocoaPods' plugin links);
+//   · `.dart_tool` and `node_modules`, anywhere: pub's and npm's own caches.
+//
+// Each is (a) created by a package manager, (b) gitignored in this repository,
+// and (c) a copy of or link to code this tree does not own. BY NAME, not by
+// .gitignore: CI stamps the gitignored apps/probe INTO the tree and grades it
+// (lane-apps.yml), so an ignore-based or tracked-only listing would blind every
+// app guard to the one stamped app CI checks. `build/` is NOT here: a build
+// output is the SUBJECT of the artifact guards (msix, perf budget), which are
+// handed it as their root. A guard whose subject IS a mirror (the extension
+// build-free guard refuses an installed node_modules) asks for it out loud with
+// `{ generated: true }`, never by reaching around this file.
+//
+// For a guard whose subject is SHIPPING SOURCE — what git tracks — `trackedSet`
+// below is the second half: in a work tree it is `git ls-files`, so an untracked
+// file of any name is outside the subject too.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Package-manager caches, skipped by name in every directory. */
+const GENERATED_ANYWHERE = new Set(['.plugin_symlinks', '.dart_tool', 'node_modules']);
+
+/** Is `name`, found inside `parentDir`, a tool-generated dependency mirror? */
+export function isGeneratedMirror(parentDir, name) {
+  if (GENERATED_ANYWHERE.has(name)) return true;
+  const parent = basename(String(parentDir));
+  if (name === 'ephemeral') return parent === 'flutter' || parent === 'Flutter';
+  if (name === '.symlinks') return parent === 'ios' || parent === 'macos';
+  return false;
+}
+
 /** `readdirSync` minus the entries that are not part of the tree under test.
  *
  *  Deliberately NOT a recursive walker: the guards' walks differ in what they
@@ -123,28 +168,72 @@ export function isNestedCheckout(absDir) {
  *  same way — is the single question "what is in this directory", so that is
  *  the one thing centralised.
  *
- *  Only the `withFileTypes` option is supported, and anything else THROWS
- *  rather than being silently ignored: an option quietly dropped here would
- *  change a caller's semantics with no signal at all. */
+ *  Options: `withFileTypes`, and `generated` (true keeps the dependency mirrors
+ *  for the guard whose subject they are). Anything else THROWS rather than being
+ *  silently ignored: an option quietly dropped here would change a caller's
+ *  semantics with no signal at all. */
 export function listDir(dir, options) {
   if (options !== undefined) {
     if (options === null || typeof options !== 'object') {
       throw new TypeError(`listDir(${dir}): options must be an object, got ${typeof options}`);
     }
     for (const key of Object.keys(options)) {
-      if (key !== 'withFileTypes') {
+      if (key !== 'withFileTypes' && key !== 'generated') {
         throw new TypeError(
-          `listDir(${dir}): unsupported option \`${key}\`. Only \`withFileTypes\` is supported; ` +
+          `listDir(${dir}): unsupported option \`${key}\`. Only \`withFileTypes\` and \`generated\` are supported; ` +
             'silently ignoring an option would change the caller\'s meaning with no signal.',
         );
       }
     }
   }
+  const keepGenerated = options?.generated === true;
   const entries = readdirSync(dir, { withFileTypes: true });
   const kept = entries.filter(
-    (e) => !(e.isDirectory() && (SKIPPED_BY_NAME.has(e.name) || isNestedCheckout(join(dir, e.name)))),
+    (e) =>
+      !(
+        e.isDirectory() &&
+        (SKIPPED_BY_NAME.has(e.name) ||
+          isNestedCheckout(join(dir, e.name)) ||
+          (!keepGenerated && isGeneratedMirror(dir, e.name)))
+      ),
   );
   return options?.withFileTypes ? kept : kept.map((e) => e.name);
+}
+
+/** The files git TRACKS under `root`, as forward-slash paths relative to it —
+ *  or `null` when `root` is not the top of a git work tree (a fixture, a
+ *  `git archive` copy), where the caller walks with `listDir` instead.
+ *
+ *  For a guard whose subject is shipping source. Only the index is read
+ *  (`git ls-files`, which includes a STAGED new file, so a pre-commit run sees
+ *  what is being committed); an untracked file — CI's generated trees, a dev
+ *  box's scratch — is outside the subject whatever its name. A gitlink (a
+ *  submodule) and a path that is not a regular file on disk are dropped, so the
+ *  set never names something a reader cannot open. */
+export function trackedSet(root) {
+  // A hook exports GIT_DIR / GIT_INDEX_FILE for the repository it runs in; left set, `git -C <root>` would answer
+  // for THAT repository, not root's (the same reason as gen-ci-map.mjs's ls-files).
+  const env = { ...process.env };
+  for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete env[k];
+  const top = spawnSync('git', ['-C', root, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', env, maxBuffer: 1024 * 1024 });
+  if (top.status !== 0) return null;
+  try {
+    if (realpathSync(top.stdout.trim()) !== realpathSync(root)) return null;
+  } catch {
+    return null;
+  }
+  const ls = spawnSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', env, maxBuffer: 256 * 1024 * 1024 });
+  if (ls.status !== 0) return null;
+  const out = new Set();
+  for (const rel of ls.stdout.split('\0')) {
+    if (!rel) continue;
+    try {
+      if (statSync(join(root, rel)).isFile()) out.add(rel);
+    } catch {
+      // deleted in the work tree but still in the index: nothing to read
+    }
+  }
+  return out;
 }
 
 /** Does every directory on the way to `relPath` belong to the tree at `root`?
@@ -155,6 +244,7 @@ export function listDir(dir, options) {
 export function withinTree(root, relPath) {
   let cur = root;
   for (const segment of String(relPath).split(/[\\/]/).filter((s) => s !== '' && s !== '.')) {
+    if (isGeneratedMirror(cur, segment)) return false;
     cur = join(cur, segment);
     if (SKIPPED_BY_NAME.has(segment) || isNestedCheckout(cur)) return false;
   }

@@ -47,24 +47,42 @@ export function envPageConf(env, urlName, tokenName, suffix = '') {
   return { PAGE_URL: at(env[urlName]), PAGE_TOKEN: env[tokenName] || undefined, PAGE_URL_2: at(env[`${urlName}_2`]), PAGE_TOKEN_2: env[`${tokenName}_2`] || undefined };
 }
 
+/** PURE. The page a surviving leg carries when another leg refused the page just sent: which leg, why, and what it costs. */
+export function deadLegText(dead) {
+  return `PAGE LEG DEAD: ${dead.map((l) => `${l.leg} (${l.why})`).join(', ')} did not take the page just sent. ` +
+    'The leg that carries this one is now the ONLY path, and if it is Box B\'s, a Box B loss pages nobody. ' +
+    'Fix the dead leg (tooling/ops/alarm-chains.json boxPageChannel).';
+}
+
 /**
- * Send ONE page to EVERY leg at once. → { ok, legs: [{ leg, ok, why? }], why? }: `ok` when ANY leg answered 2xx;
- * `why` (when not ok) names each leg's failure, or that no leg is configured. Never throws.
+ * Send ONE page to EVERY leg at once. → { ok, legs: [{ leg, ok, why? }], why?, deadLeg? }: `ok` when ANY leg answered
+ * 2xx; `why` (when not ok) names each leg's failure, or that no leg is configured. Never throws.
+ * A DEAD LEG IS PAGED, NOT ONLY LOGGED (rr1415-18bc3317-c3): when some legs took the page and others refused it, each
+ * leg that took it carries a second, short page naming the dead leg(s) (deadLegText) — so a dead primary is told to
+ * the owner while leg 2 still works, not found when Box B dies and leg 2 with it. `deadLeg` reports that notice's
+ * per-leg result. A topic that takes posts but that nobody reads is not seen here: only an off-box reader sees that
+ * (tooling/deadlines.json boxb-page-dead-leg-unpaged).
  */
 export async function pageAllLegs(conf, text, { headers = {}, timeoutMs = 10_000, fetchImpl = globalThis.fetch, readToken = readSecretFile } = {}) {
   const legs = pageLegs(conf);
   if (!legs.length) return { ok: false, legs: [], why: 'no page leg is configured' };
-  const sent = await Promise.all(legs.map(async (l) => {
+  const post = async (l, body, hdrs) => {
     const token = l.token ?? readToken(l.tokenFile);
     try {
-      const r = await fetchImpl(l.url, { method: 'POST', body: text, headers: { ...headers, ...(token ? { authorization: `Bearer ${token}` } : {}) }, signal: AbortSignal.timeout(timeoutMs) });
+      const r = await fetchImpl(l.url, { method: 'POST', body, headers: { ...hdrs, ...(token ? { authorization: `Bearer ${token}` } : {}) }, signal: AbortSignal.timeout(timeoutMs) });
       // `ok` as fetch's Response reports it (200-299); a stub that gives only a status is read by its status.
       const good = typeof r?.ok === 'boolean' ? r.ok : r?.status >= 200 && r?.status < 300;
       return good ? { leg: l.leg, ok: true } : { leg: l.leg, ok: false, why: `HTTP ${r?.status ?? '?'}` };
     } catch (err) {
       return { leg: l.leg, ok: false, why: err?.name ?? 'fetch failed' };
     }
-  }));
+  };
+  const sent = await Promise.all(legs.map((l) => post(l, text, headers)));
   const ok = sent.some((l) => l.ok);
-  return { ok, legs: sent, ...(ok ? {} : { why: sent.map((l) => `${l.leg}: ${l.why}`).join('; ') }) };
+  const dead = sent.filter((l) => !l.ok);
+  if (!ok) return { ok, legs: sent, why: sent.map((l) => `${l.leg}: ${l.why}`).join('; ') };
+  if (!dead.length) return { ok, legs: sent };
+  const live = legs.filter((l) => sent.find((x) => x.leg === l.leg)?.ok);
+  const deadLeg = await Promise.all(live.map((l) => post(l, deadLegText(dead), { title: 'Page leg dead', priority: 'high', tags: 'warning' })));
+  return { ok, legs: sent, deadLeg };
 }

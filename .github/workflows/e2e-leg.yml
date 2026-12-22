@@ -32,10 +32,6 @@ on:
         required: false
         default: ''
         type: string
-    outputs:
-      started_at:
-        description: 'prepare''s clock before any e2e leg ran (empty on the new-user leg).'
-        value: ${{ jobs.prepare.outputs.started_at }}
     secrets:
       SUPABASE_URL:
         required: false
@@ -53,7 +49,7 @@ on:
         required: false
       CLOUDFLARE_D1_TOKEN:
         required: false
-      MONEY_OPS_SECRET:
+      TEST_ACCOUNTS_OPS_SECRET:
         required: false
       TEST_INBOX_READ_TOKEN:
         required: false
@@ -272,6 +268,7 @@ jobs:
       - name: Preflight — auth_target must be one of the declared options
         env:
           TARGET: ${{ inputs.auth_target || 'production' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -289,6 +286,7 @@ jobs:
         env:
           TARGET: ${{ inputs.auth_target || 'production' }}
           REF_NAME: ${{ env.NIKATRU_REF_NAME }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -311,6 +309,7 @@ jobs:
           SELFHOSTED_URL: ${{ secrets.SELFHOSTED_SUPABASE_URL }}
           SELFHOSTED_ANON: ${{ secrets.SELFHOSTED_SUPABASE_ANON_KEY }}
           SELFHOSTED_KEY: ${{ secrets.SELFHOSTED_SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -351,6 +350,7 @@ jobs:
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         env:
           TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -366,6 +366,8 @@ jobs:
       - name: Stamp this run's build identity (APP_VERSION)
         id: nikatru-setup-6
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -396,6 +398,7 @@ jobs:
       - name: Derive what this run expects (stack and Workers trust)
         env:
           SUPABASE_URL: ${{ (inputs.auth_target || 'production') == 'selfhosted' && secrets.SELFHOSTED_SUPABASE_URL || (inputs.auth_target || 'production') == 'production' && secrets.SUPABASE_URL || '' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -407,6 +410,7 @@ jobs:
         id: backend
         env:
           E2E_APP_ID: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -421,6 +425,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
           E2E_APP_ID: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -456,10 +461,12 @@ jobs:
         id: nikatru-setup-13
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success' && steps.backend.outcome == 'success' && steps.nikatru-setup-11.outcome == 'success' && steps.nikatru-setup-12.outcome == 'success') }}
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.e2e.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -469,6 +476,7 @@ jobs:
           SUPABASE_URL: ${{ (inputs.auth_target || 'production') == 'selfhosted' && secrets.SELFHOSTED_SUPABASE_URL || (inputs.auth_target || 'production') == 'production' && secrets.SUPABASE_URL || '' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ (inputs.auth_target || 'production') == 'selfhosted' && secrets.SELFHOSTED_SUPABASE_SERVICE_ROLE_KEY || (inputs.auth_target || 'production') == 'production' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
           E2E_SWEEP_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -482,6 +490,7 @@ jobs:
           SUPABASE_URL: ${{ (inputs.auth_target || 'production') == 'selfhosted' && secrets.SELFHOSTED_SUPABASE_URL || (inputs.auth_target || 'production') == 'production' && secrets.SUPABASE_URL || '' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ (inputs.auth_target || 'production') == 'selfhosted' && secrets.SELFHOSTED_SUPABASE_SERVICE_ROLE_KEY || (inputs.auth_target || 'production') == 'production' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
           E2E_SWEEP_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -493,6 +502,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ (inputs.auth_target || 'production') == 'selfhosted' && secrets.SELFHOSTED_SUPABASE_URL || (inputs.auth_target || 'production') == 'production' && secrets.SUPABASE_URL || '' }}
           SUPABASE_ANON_KEY: ${{ (inputs.auth_target || 'production') == 'selfhosted' && secrets.SELFHOSTED_SUPABASE_ANON_KEY || (inputs.auth_target || 'production') == 'production' && secrets.SUPABASE_ANON_KEY || '' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -502,20 +512,26 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.e2e.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage the fallback fonts the bootstrap points at
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success' && steps.backend.outcome == 'success' && steps.nikatru-setup-11.outcome == 'success' && steps.nikatru-setup-12.outcome == 'success' && steps.nikatru-setup-13.outcome == 'success' && steps.user.outcome == 'success' && steps.delete_user.outcome == 'success') }}
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/store/capture-fallback-fonts.mjs --stage apps/${{ matrix.app }}
+          node tooling/store/capture-fallback-fonts.mjs --stage apps/"${APP}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.e2e.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
         id: nikatru-setup-18
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success' && steps.backend.outcome == 'success' && steps.nikatru-setup-11.outcome == 'success' && steps.nikatru-setup-12.outcome == 'success' && steps.nikatru-setup-13.outcome == 'success' && steps.user.outcome == 'success' && steps.delete_user.outcome == 'success') }}
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/flutter-release-build.mjs --emit-env API_BASE_URL ${{ matrix.app }} >> "$GITHUB_ENV"
+          node tooling/ci/flutter-release-build.mjs --emit-env API_BASE_URL "${APP}" >> "$GITHUB_ENV"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.e2e.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -535,97 +551,11 @@ jobs:
           E2E_DELETE_TOKEN_HASH: ${{ steps.delete_user.outputs.token_hash }}
           E2E_APP_ID: ${{ matrix.app }}
           E2E_PENDING_FLOWS: ${{ inputs.pending_flows || 'run' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          export CHROME_EXECUTABLE="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium-browser)"
-          echo "Chrome: $CHROME_EXECUTABLE"
-          # 🔴 chromedriver's own output goes to a FILE and the trap reaps it on EVERY exit
-          # (2026-10-09 · e2e-unhang). Started with `&` on the step's stdout, it outlived a
-          # failed drive (`set -e` left before the `kill` below), held the step's output pipe
-          # open, and the step hung to the job's 30-minute limit with drive.log never printed.
-          chromedriver --port=4444 > "${RUNNER_TEMP}/chromedriver.log" 2>&1 &
-          CHROMEDRIVER_PID=$!
-          trap 'kill "$CHROMEDRIVER_PID" 2>/dev/null || true' EXIT
-          sleep 3
-          # why: EN-08 — how the full walk signs in, decided (never defaulted):
-          # the form on a stack whose Turnstile key is an always-pass TEST key
-          # or that has no gate, the harness token otherwise. Graded below.
-          # The step runs in apps/<app> (working-directory), so the root script is named from the workspace.
-          sign_in="$(node "$GITHUB_WORKSPACE/tooling/e2e/sign_in_via.mjs" --derive)"
-          export "$sign_in"
-          echo "$sign_in" >> "$GITHUB_ENV"
-          # tee'd, not just printed: the step below turns the assertion into a
-          # GitHub annotation, and `pipefail` (set above) keeps flutter's exit
-          # code as the pipeline's, so teeing cannot mask a failure.
-          # 🔴 `--web-port=3000` IS LOAD-BEARING, NOT TIDINESS. [pipeline N-6 leg 6]
-          #
-          # `flutter drive -d web-server` otherwise serves the app on
-          # http://localhost:<RANDOM port>, and every Worker call the suite makes
-          # is therefore cross-origin. subscriptiontracker-api.nikatru.com tolerates that: its CORS
-          # binding is scope `own-app`, which carries an explicit localhost-any-port
-          # exception (services/_shared/src/cors.ts:102) added as the INC13 fix,
-          # which is why legs 1-2 have always passed.
-          #
-          # The SHARED platform Worker (scope `every-app`) deliberately does NOT carry
-          # that exception — the shared module says so in as many words: "It is a PER-APP trade: the
-          # shared platform Worker deliberately does not carry it." Its allowlist
-          # is exact origins only (services/platform/wrangler.jsonc:48), and the
-          # one localhost entry there is the FIXED port 3000.
-          #
-          # Leg 6 is the first golden-path leg that calls the platform Worker
-          # from the browser (`DELETE /v1/account` — the erasure entry point), so
-          # it is the first thing a random port breaks. Measured 2026-08-09
-          # against the deployed Worker:
-          #   Origin: http://localhost:42389 -> preflight 204, NO allow-origin
-          #   Origin: http://localhost:3000  -> preflight 204, allow-origin echoed,
-          #                                     allow-methods GET, POST, DELETE, OPTIONS
-          # The browser blocked the real request, the app never saw a status, and
-          # the outcome resolved to `unknown` — "we cannot tell how much of it was
-          # removed" — which is exactly what run 31290922922 printed on screen.
-          #
-          # Pinning the port makes the suite serve from an origin production
-          # ALREADY allows, so nothing about the platform Worker's posture
-          # changes. `localhost` and not `127.0.0.1`: only the former is on the
-          # list (measured — 127.0.0.1:3000 gets no allow-origin), and
-          # `--web-hostname` already defaults to localhost.
-          #
-          # 🔴 `--browser-dimension` IS THE SIZE LEVER; `--window-size` NEVER WAS.
-          # From this suite's first commit (c478ef35, 2026-07-18) until
-          # 2026-09-23 the drive passed `--web-browser-flag=--window-size=430,932`,
-          # and flutter drive then resized the window to its own
-          # `--browser-dimension` default, 1600x1024, over it. Every frame was
-          # 1600x881, the desktop layout; E2E live run 35824787614 read that off
-          # screenshots/00-consent.png. `WxH@dpr` is the form the store capture
-          # already uses (tooling/store/capture-play-screenshots.mjs). It sets
-          # the viewport exactly, 430x932 at DPR 1, which is a phone layout and
-          # the size tooling/e2e-leg-register.json framesCarryText was measured at.
-          flutter drive \
-            --driver=test_driver/integration_test.dart \
-            --target=integration_test/app_test.dart \
-            -d web-server --web-port=3000 --browser-name=chrome \
-            --web-browser-flag=--headless=new \
-            --web-browser-flag=--disable-gpu \
-            --web-browser-flag=--no-sandbox \
-            --web-browser-flag=--disable-dev-shm-usage \
-            --browser-dimension=430x932@1 \
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
-            --dart-define=API_BASE_URL="$API_BASE_URL" \
-            --dart-define=APP_VERSION="$E2E_APP_VERSION" \
-            --dart-define=E2E_EMAIL="$E2E_EMAIL" \
-            --dart-define=E2E_PASSWORD="$E2E_PASSWORD" \
-            --dart-define=E2E_DELETE_EMAIL="$E2E_DELETE_EMAIL" \
-            --dart-define=E2E_TOKEN_HASH="$E2E_TOKEN_HASH" \
-            --dart-define=E2E_DELETE_TOKEN_HASH="$E2E_DELETE_TOKEN_HASH" \
-            --dart-define=TURNSTILE_SITE_KEY="$TURNSTILE_SITE_KEY" \
-            --dart-define=E2E_EXPECT_CAPTCHA_GATE="$E2E_EXPECT_CAPTCHA_GATE" \
-            --dart-define=E2E_EXPECT_WORKERS_TRUST="$E2E_WORKERS_TRUST" \
-            --dart-define=E2E_DELETE_PASSWORD="$E2E_DELETE_PASSWORD" \
-            --dart-define=E2E_SIGN_IN="$E2E_SIGN_IN" \
-            --dart-define=E2E_PENDING_FLOWS="$E2E_PENDING_FLOWS" \
-            --dart-define=E2E_APP_ID="$E2E_APP_ID" 2>&1 | tee "${RUNNER_TEMP}/drive.log"
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/e2e-leg-e2e-drive.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.e2e.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -639,11 +569,14 @@ jobs:
             ${{ runner.temp }}/chromedriver.log
           NIKATRU_ARTIFACT_NAME: e2e-screenshots-${{ matrix.app }}-drive-logs
           NIKATRU_IF_NO_FILES: warn
+          NIKATRU_RETENTION_CLASS: diag
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
       - name: Surface the failing assertion
         if: failure() && steps.drive.outcome == 'failure'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -653,6 +586,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.e2e.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The full walk signed in the way this run expected
         if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success' && steps.backend.outcome == 'success' && steps.nikatru-setup-11.outcome == 'success' && steps.nikatru-setup-12.outcome == 'success' && steps.nikatru-setup-13.outcome == 'success' && steps.user.outcome == 'success' && steps.delete_user.outcome == 'success' && steps.nikatru-setup-18.outcome == 'success' && steps.drive.outcome == 'success')) && (steps.drive.outcome == 'success') }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -662,6 +597,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.e2e.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The exported CSV holds the rows the server held
         if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success' && steps.backend.outcome == 'success' && steps.nikatru-setup-11.outcome == 'success' && steps.nikatru-setup-12.outcome == 'success' && steps.nikatru-setup-13.outcome == 'success' && steps.user.outcome == 'success' && steps.delete_user.outcome == 'success' && steps.nikatru-setup-18.outcome == 'success' && steps.drive.outcome == 'success')) && (steps.drive.outcome == 'success' && (inputs.pending_flows || 'run') == 'run') }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -675,6 +612,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
           E2E_APP_ID: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -688,6 +626,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ (inputs.auth_target || 'production') == 'selfhosted' && secrets.SELFHOSTED_SUPABASE_ANON_KEY || (inputs.auth_target || 'production') == 'production' && secrets.SUPABASE_ANON_KEY || '' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ (inputs.auth_target || 'production') == 'selfhosted' && secrets.SELFHOSTED_SUPABASE_SERVICE_ROLE_KEY || (inputs.auth_target || 'production') == 'production' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
           E2E_EMAIL: ${{ steps.user.outputs.email }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -704,6 +643,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ (inputs.auth_target || 'production') == 'selfhosted' && secrets.SELFHOSTED_SUPABASE_SERVICE_ROLE_KEY || (inputs.auth_target || 'production') == 'production' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
           E2E_EMAIL: ${{ steps.user.outputs.email }}
           E2E_APP_ID: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -728,6 +668,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
           E2E_APP_ID: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -743,6 +684,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
           E2E_APP_ID: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -761,6 +703,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -770,10 +713,13 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.e2e.29 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The captured frames carry drawn text
         if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success' && steps.backend.outcome == 'success' && steps.nikatru-setup-11.outcome == 'success' && steps.nikatru-setup-12.outcome == 'success' && steps.nikatru-setup-13.outcome == 'success' && steps.user.outcome == 'success' && steps.delete_user.outcome == 'success' && steps.nikatru-setup-18.outcome == 'success' && steps.drive.outcome == 'success')) && (steps.drive.outcome == 'success') }}
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node --single-threaded tooling/e2e/assert-frames-carry-text.mjs apps/${{ matrix.app }}/screenshots
+          node --single-threaded tooling/e2e/assert-frames-carry-text.mjs apps/"${APP}"/screenshots
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.e2e.30 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -785,6 +731,7 @@ jobs:
           NIKATRU_PATHS: apps/${{ matrix.app }}/screenshots/
           NIKATRU_ARTIFACT_NAME: e2e-screenshots-${{ matrix.app }}
           NIKATRU_IF_NO_FILES: warn
+          NIKATRU_RETENTION_CLASS: diag
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -800,6 +747,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -816,6 +764,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
           E2E_APP_ID: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1041,6 +990,8 @@ jobs:
         run: echo "every setup step before the first check succeeded"
       - name: Git may write paths past MAX_PATH
         if: env.PROOF_NEEDS_DEVICE == 'true' && (matrix.target == 'windows')
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1077,6 +1028,8 @@ jobs:
       - name: Enable the desktop target
         id: nikatru-setup-6
         if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-5.outcome == 'success')) && (env.PROOF_NEEDS_DEVICE == 'true' && (matrix.target == 'macos' || matrix.target == 'windows' || matrix.target == 'linux')) }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1088,15 +1041,19 @@ jobs:
         id: nikatru-setup-7
         if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-5.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success')) && (env.PROOF_NEEDS_DEVICE == 'true') }}
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.native.7 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Resolve this app's databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1107,6 +1064,8 @@ jobs:
       - name: The app's API base, from the composer's rule
         id: nikatru-setup-9
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-5.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success' && steps.backend.outcome == 'success') }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1136,6 +1095,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Boot an emulator
         if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-5.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success' && steps.backend.outcome == 'success' && steps.nikatru-setup-9.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success')) && (env.PROOF_NEEDS_DEVICE == 'true' && (matrix.target == 'android')) }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1153,6 +1114,8 @@ jobs:
       - name: Boot an iPhone simulator
         id: nikatru-setup-12
         if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-5.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success' && steps.backend.outcome == 'success' && steps.nikatru-setup-9.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success')) && (env.PROOF_NEEDS_DEVICE == 'true' && (matrix.target == 'ios')) }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1173,6 +1136,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           E2E_SWEEP_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1189,6 +1153,7 @@ jobs:
           E2E_EMAIL: ${{ steps.user.outputs.email }}
           E2E_PASSWORD: ${{ steps.user.outputs.password }}
           E2E_TOKEN_URL: ${{ steps.user.outputs.token_url }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1209,6 +1174,7 @@ jobs:
           E2E_EMAIL: ${{ steps.user.outputs.email }}
           E2E_PASSWORD: ${{ steps.user.outputs.password }}
           E2E_TOKEN_URL: ${{ steps.user.outputs.token_url }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1238,6 +1204,7 @@ jobs:
           E2E_APP_ID: ${{ matrix.app }}
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
           E2E_PROOF_RAN: ${{ steps.proof.outcome != 'skipped' || steps.proof_linux.outcome != 'skipped' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1447,6 +1414,167 @@ jobs:
         with:
           path: .nikatru-detail
           key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-e2e-leg.reset-revokes.${{ strategy.job-index }}
+          enableCrossOsArchive: true
+
+  account-journeys:
+    name: Code sign-in, rights export and full password reset (live)
+    if: inputs.leg == 'e2e' && (inputs.worker_slot == '17 3 * * *')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the private tree (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Name the private commit (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_P_BASE_SHA: ${{ github.event.client_payload.base_sha }}
+          NIKATRU_P_BASE_REF: ${{ github.event.client_payload.base_ref }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_PR_CREATED_AT: ${{ github.event.client_payload.pr_created_at }}
+          NIKATRU_P_DRAFT: ${{ github.event.client_payload.draft }}
+          NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          if [ "$NIKATRU_P_EVENT" = pull_request ]; then
+            set -- $(git cat-file -p HEAD | sed -n '1,/^$/s/^parent //p')
+            if [ "${2:-}" != "$NIKATRU_P_SHA" ]; then
+              echo "::error::the checked-out merge of PR #$NIKATRU_P_PR is not the merge of the dispatched head $NIKATRU_P_SHA (its second parent is ${2:-none}); the nikatru-pin job pins it — re-run the whole workflow, not this job"
+              exit 1
+            fi
+          fi
+          {
+            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
+            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
+            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
+            echo "NIKATRU_REF=$NIKATRU_P_REF"
+            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
+            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
+            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
+            echo "NIKATRU_PR=$NIKATRU_P_PR"
+            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
+            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
+          } >> "$GITHUB_ENV"
+      - name: Check out this shell repository's own step wrapper and reporter (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: .nikatru-shell
+          sparse-checkout: .github/nikatru
+          persist-credentials: false
+      - name: Stage the shell's own copies outside the private checkout (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+        run: |
+          rm -rf ../.nikatru-shell
+          mv .nikatru-shell/.github/nikatru ../.nikatru-shell
+          rm -rf .nikatru-shell
+          py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+          "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" derive
+      - name: Check out private main's composite actions (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: refs/heads/main
+          path: .nikatru-trusted
+          sparse-checkout: .github/actions
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Keep private main's composite actions out of the branch's tree (generated)
+        id: nikatru-trusted-tree
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          NIKATRU_TRUSTED_GIT="$(command -v git)"; case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::git does not resolve to an absolute path ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          main="$(git -C .nikatru-trusted rev-parse HEAD:.github/actions)"
+          if [ -z "$tree" ] || [ "$tree" != "$main" ]; then echo "::error::.nikatru-trusted: the working tree ($tree) is not private main's .github/actions ($main)"; exit 1; fi
+          rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: Verify private main's composite actions are the checked-out tree (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
+          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
+        run: |
+          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
+      - uses: ./.nikatru-trusted/.github/actions/setup-node
+        env:
+          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Derive what this run expects (stack and Workers trust)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/e2e/derive_expectation.mjs
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.account-journeys.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Walk the three journeys and print their evidence
+        id: walk
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TEST_INBOX_READ_TOKEN: ${{ secrets.TEST_INBOX_READ_TOKEN }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/e2e/account_journeys.mjs
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.account-journeys.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Delete the probe user if the walk left one (always, cancel included)
+        if: always() && steps.walk.outcome != 'skipped'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/e2e/account_journeys.mjs --cleanup
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.account-journeys.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Hand this job's red detail to the report job, sealed (generated)
+        id: nikatru-handoff
+        if: always()
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_HANDOFF: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-e2e-leg.account-journeys.${{ strategy.job-index }}
+        run: |
+          if [ -s "$RUNNER_TEMP/report-detail.md" ]; then
+            py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+            "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" handoff
+          fi
+      - name: Save the hand-off (generated)
+        if: always() && steps.nikatru-handoff.outputs.has == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-e2e-leg.account-journeys.${{ strategy.job-index }}
           enableCrossOsArchive: true
 
   apps:
@@ -1665,13 +1793,13 @@ jobs:
       - name: Preflight — every secret this journey needs is present
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          MONEY_OPS_SECRET: ${{ secrets.MONEY_OPS_SECRET }}
+          TEST_ACCOUNTS_OPS_SECRET: ${{ secrets.TEST_ACCOUNTS_OPS_SECRET }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           missing=0
-          for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY TEST_INBOX_READ_TOKEN MONEY_OPS_SECRET TURNSTILE_SITE_KEY; do
+          for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY TEST_INBOX_READ_TOKEN TEST_ACCOUNTS_OPS_SECRET TURNSTILE_SITE_KEY; do
             if [ -z "${!name:-}" ]; then
               echo "::error title=New-user journey cannot run::${name} is not set. docs/ops/new-user-journey.md §1 names where it comes from."
               missing=1
@@ -1709,7 +1837,7 @@ jobs:
       - name: Orphan sweep — no signup-* identity an earlier run left unlisted
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          MONEY_OPS_SECRET: ${{ secrets.MONEY_OPS_SECRET }}
+          TEST_ACCOUNTS_OPS_SECRET: ${{ secrets.TEST_ACCOUNTS_OPS_SECRET }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1892,6 +2020,8 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: This run's build identity (APP_VERSION)
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1926,38 +2056,49 @@ jobs:
       - name: flutter pub get
         if: env.WALK == 'true'
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.account.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage the fallback fonts the bootstrap points at
         if: env.WALK == 'true'
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/store/capture-fallback-fonts.mjs --stage apps/${{ matrix.app }}
+          node tooling/store/capture-fallback-fonts.mjs --stage apps/"${APP}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.account.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
         if: env.WALK == 'true'
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/flutter-release-build.mjs --emit-env API_BASE_URL ${{ matrix.app }} >> "$GITHUB_ENV"
+          node tooling/ci/flutter-release-build.mjs --emit-env API_BASE_URL "${APP}" >> "$GITHUB_ENV"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.account.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Resolve the app's databases from its Worker's wrangler file
         id: backend
         if: env.WALK == 'true'
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/e2e/backend.mjs --app ${{ matrix.app }} --emit-output
+          node tooling/e2e/backend.mjs --app "${APP}" --emit-output
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.account.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -1970,51 +2111,12 @@ jobs:
           NUJ_N: ${{ matrix.n }}
           NUJ_ONBOARDING: ${{ matrix.onboarding }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          MONEY_OPS_SECRET: ${{ secrets.MONEY_OPS_SECRET }}
+          TEST_ACCOUNTS_OPS_SECRET: ${{ secrets.TEST_ACCOUNTS_OPS_SECRET }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          chromedriver --port=4444 > "${RUNNER_TEMP}/chromedriver.log" 2>&1 &
-          journey="${GITHUB_WORKSPACE}/tooling/e2e/new-user/journey.mjs"
-          # The account's run nonce makes its address unguessable (review of #309,
-          # finding 1): minted here, masked, and handed to this step's watcher and
-          # driver only — never a job output.
-          E2E_NUJ_NONCE="$(node "$journey" nonce)"
-          echo "::add-mask::${E2E_NUJ_NONCE}"
-          export E2E_NUJ_NONCE
-          node "$journey" watch --n "$NUJ_N" > "${RUNNER_TEMP}/watch.log" 2>&1 &
-          watcher=$!
-          drive_code=0
-          flutter drive \
-            --driver=test_driver/integration_test.dart \
-            --target=integration_test/new_user_journey_test.dart \
-            -d web-server --web-port=3000 --browser-name=chrome \
-            --web-browser-flag=--headless=new \
-            --web-browser-flag=--disable-gpu \
-            --web-browser-flag=--no-sandbox \
-            --web-browser-flag=--disable-dev-shm-usage \
-            --browser-dimension=430x932@1 \
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
-            --dart-define=API_BASE_URL="$API_BASE_URL" \
-            --dart-define=APP_VERSION="$NUJ_APP_VERSION" \
-            --dart-define=RELEASE_CHANNEL=web \
-            --dart-define=TURNSTILE_SITE_KEY="$TURNSTILE_SITE_KEY" \
-            --dart-define=E2E_NUJ_N="$NUJ_N" \
-            --dart-define=E2E_NUJ_DATE="$E2E_NUJ_DATE" \
-            --dart-define=E2E_NUJ_NONCE="$E2E_NUJ_NONCE" \
-            --dart-define=E2E_NUJ_ONBOARDING="$NUJ_ONBOARDING" 2>&1 | tee "${RUNNER_TEMP}/drive.log" || drive_code=$?
-          watch_code=0
-          wait "$watcher" || watch_code=$?
-          cat "${RUNNER_TEMP}/watch.log"
-          if [ "$watch_code" -ne 0 ]; then
-            echo "::error title=New-user journey n=${NUJ_N}::the watcher exited ${watch_code} (allow-list, mail or link); its NUJ lines above name the leg"
-            exit 1
-          fi
-          node "$journey" grade --n "$NUJ_N" --log "${RUNNER_TEMP}/drive.log"
-          node "$journey" verify --n "$NUJ_N"
-          exit "$drive_code"
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/e2e-leg-account-drive.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.account.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -2023,11 +2125,13 @@ jobs:
         if: always() && steps.drive.outcome != 'skipped'
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          MONEY_OPS_SECRET: ${{ secrets.MONEY_OPS_SECRET }}
+          TEST_ACCOUNTS_OPS_SECRET: ${{ secrets.TEST_ACCOUNTS_OPS_SECRET }}
+          N: ${{ matrix.n }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/e2e/new-user/journey.mjs stranded --n "${{ matrix.n }}"
+          node tooling/e2e/new-user/journey.mjs stranded --n "${N}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.account.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -2041,6 +2145,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2184,6 +2289,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: A dispatch walks no digest leg
         if: ((github.event.client_payload.event || github.event_name) != 'schedule' && inputs.worker_slot == '')
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2195,13 +2302,14 @@ jobs:
         if: ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '')
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          MONEY_OPS_SECRET: ${{ secrets.MONEY_OPS_SECRET }}
+          TEST_ACCOUNTS_OPS_SECRET: ${{ secrets.TEST_ACCOUNTS_OPS_SECRET }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           missing=0
-          for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY TEST_INBOX_READ_TOKEN MONEY_OPS_SECRET; do
+          for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY TEST_INBOX_READ_TOKEN TEST_ACCOUNTS_OPS_SECRET; do
             if [ -z "${!name:-}" ]; then
               echo "::error title=Reminder digest leg cannot run::${name} is not set. docs/ops/new-user-journey.md §1 names where it comes from."
               missing=1
@@ -2216,11 +2324,13 @@ jobs:
         if: ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '')
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          MONEY_OPS_SECRET: ${{ secrets.MONEY_OPS_SECRET }}
+          TEST_ACCOUNTS_OPS_SECRET: ${{ secrets.TEST_ACCOUNTS_OPS_SECRET }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/e2e/reminder-digest/digest.mjs read --app ${{ matrix.app }}
+          node tooling/e2e/reminder-digest/digest.mjs read --app "${APP}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.reminder-digest.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -2229,10 +2339,11 @@ jobs:
         env:
           PROBE_USER_IDS: ${{ steps.read.outputs.user_ids }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          MONEY_OPS_SECRET: ${{ secrets.MONEY_OPS_SECRET }}
+          TEST_ACCOUNTS_OPS_SECRET: ${{ secrets.TEST_ACCOUNTS_OPS_SECRET }}
           E2E_APP_ID: ${{ matrix.app }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2248,10 +2359,13 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.reminder-digest.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app's API base, from the composer's rule
         if: ${{ !cancelled() && ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') }}
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/flutter-release-build.mjs --emit-env API_BASE_URL ${{ matrix.app }} >> "$GITHUB_ENV"
+          node tooling/ci/flutter-release-build.mjs --emit-env API_BASE_URL "${APP}" >> "$GITHUB_ENV"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.reminder-digest.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -2259,11 +2373,13 @@ jobs:
         if: ${{ !cancelled() && ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') }}
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          MONEY_OPS_SECRET: ${{ secrets.MONEY_OPS_SECRET }}
+          TEST_ACCOUNTS_OPS_SECRET: ${{ secrets.TEST_ACCOUNTS_OPS_SECRET }}
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/e2e/reminder-digest/digest.mjs seed --app ${{ matrix.app }}
+          node tooling/e2e/reminder-digest/digest.mjs seed --app "${APP}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.reminder-digest.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -2387,6 +2503,8 @@ jobs:
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: The ephemeral stack's directory, under this job's temp
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2415,6 +2533,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Install the platform Worker
         working-directory: services/platform
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2427,6 +2547,8 @@ jobs:
         run: echo "every setup step before the first check succeeded"
       - name: Bring up the ephemeral identity stack (the app's loopback web origin admitted)
         timeout-minutes: 8
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2437,6 +2559,8 @@ jobs:
       - name: Apply the platform D1 migrations (local)
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         working-directory: services/platform
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2447,6 +2571,8 @@ jobs:
       - name: Start the platform Worker against the ephemeral GoTrue
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         working-directory: services/platform
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2457,7 +2583,7 @@ jobs:
             > "$RUNNER_TEMP/wrangler.log" 2>&1 &
           tries=0
           while [ "$tries" -lt 90 ]; do
-            if curl -sf http://127.0.0.1:8787/v1/health > /dev/null; then exit 0; fi
+            if curl -sf --max-time 5 http://127.0.0.1:8787/v1/health > /dev/null; then exit 0; fi
             tries=$((tries + 1))
             sleep 1
           done
@@ -2470,6 +2596,8 @@ jobs:
       - name: First sign-in legs
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         timeout-minutes: 5
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2504,25 +2632,32 @@ jobs:
         id: nikatru-setup-10
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-9.outcome == 'success') }}
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage the fallback fonts the bootstrap points at
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-9.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success') }}
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/store/capture-fallback-fonts.mjs --stage apps/${{ matrix.app }}
+          node tooling/store/capture-fallback-fonts.mjs --stage apps/"${APP}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Build the app's web build against the stack (every backend define on loopback)
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-9.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success') }}
         timeout-minutes: 15
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2534,6 +2669,8 @@ jobs:
         id: nikatru-setup-13
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-9.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success') }}
         working-directory: _playwright
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2568,6 +2705,8 @@ jobs:
       - name: First sign-in UI legs (the app's own buttons, in a browser)
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-9.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success' && steps.nikatru-setup-13.outcome == 'success' && steps.nikatru-setup-14.outcome == 'success') }}
         timeout-minutes: 8
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2582,6 +2721,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stack and Worker logs
         if: failure()
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2592,6 +2733,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Tear down
         if: always()
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2758,13 +2901,12 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.auth-mail.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Apply the platform D1 migrations (local)
+      - name: Apply the platform and app D1 migrations (local, one shared state)
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
-        working-directory: services/platform
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          npx wrangler d1 migrations apply PLATFORM_DB --local --env sandbox --persist-to "$RUNNER_TEMP/wrangler-state"
+          bash tooling/ci/steps/ephemeral-workers.sh migrate-stores
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.auth-mail.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -2781,7 +2923,7 @@ jobs:
             > "$RUNNER_TEMP/wrangler.log" 2>&1 &
           tries=0
           while [ "$tries" -lt 90 ]; do
-            if curl -sf http://127.0.0.1:8787/v1/health > /dev/null; then exit 0; fi
+            if curl -sf --max-time 5 http://127.0.0.1:8787/v1/health > /dev/null; then exit 0; fi
             tries=$((tries + 1))
             sleep 1
           done
@@ -2969,6 +3111,8 @@ jobs:
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: The stack's directory and the run's UTC date
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2999,6 +3143,8 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: This run's build identity (APP_VERSION)
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3010,6 +3156,8 @@ jobs:
         id: nikatru-setup-ok
         run: echo "every setup step before the first check succeeded"
       - name: Refuse any non-local URL before a request
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3021,6 +3169,8 @@ jobs:
         id: nikatru-setup-6
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         working-directory: services/platform
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3032,6 +3182,8 @@ jobs:
         id: nikatru-setup-7
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success') }}
         working-directory: services/${{ matrix.app }}-api
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3044,6 +3196,7 @@ jobs:
         timeout-minutes: 8
         env:
           NUJ_CAPTCHA: ${{ matrix.captcha }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3055,6 +3208,7 @@ jobs:
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success') }}
         env:
           NUJ_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3066,6 +3220,7 @@ jobs:
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success') }}
         env:
           NUJ_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3075,6 +3230,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.email-sign-up.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The stack is ready (captcha off, or ON and paired; the catcher answers, the Worker trusts the stack)
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success') }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3084,6 +3241,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.email-sign-up.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The leg plan (walk, or PENDING with its reason)
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success') }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3094,6 +3253,8 @@ jobs:
       - name: The auth-mail scenario matrix — server legs, mail within 30 s and delete within 5 s (captcha off)
         if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success')) && (matrix.captcha == 'off') }}
         timeout-minutes: 10
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3127,19 +3288,24 @@ jobs:
         id: nikatru-setup-16
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success' && steps.nikatru-setup-14.outcome == 'success' && steps.nikatru-setup-15.outcome == 'success') }}
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.email-sign-up.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage the fallback fonts the bootstrap points at
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success' && steps.nikatru-setup-14.outcome == 'success' && steps.nikatru-setup-15.outcome == 'success' && steps.nikatru-setup-16.outcome == 'success') }}
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/store/capture-fallback-fonts.mjs --stage apps/${{ matrix.app }}
+          node tooling/store/capture-fallback-fonts.mjs --stage apps/"${APP}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.email-sign-up.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -3150,57 +3316,11 @@ jobs:
         env:
           NUJ_N: ${{ matrix.n }}
           NUJ_ONBOARDING: ${{ matrix.onboarding }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          chromedriver --port=4444 > "${RUNNER_TEMP}/chromedriver.log" 2>&1 &
-          journey="${GITHUB_WORKSPACE}/tooling/e2e/new-user/journey.mjs"
-          stack="${GITHUB_WORKSPACE}/tooling/e2e/first-sign-in/stack.mjs"
-          anon="$(node "$stack" anon-key)"
-          echo "::add-mask::${anon}"
-          site="$(node "$stack" site-key)"
-          E2E_NUJ_NONCE="$(node "$journey" nonce)"
-          echo "::add-mask::${E2E_NUJ_NONCE}"
-          export E2E_NUJ_NONCE
-          node "$journey" watch --n "$NUJ_N" > "${RUNNER_TEMP}/watch.log" 2>&1 &
-          watcher=$!
-          drive_code=0
-          node "$journey" isolation
-          flutter drive \
-            --driver=test_driver/integration_test.dart \
-            --target=integration_test/new_user_journey_test.dart \
-            -d web-server --web-port=3000 --browser-name=chrome \
-            --web-browser-flag=--headless=new \
-            --web-browser-flag=--disable-gpu \
-            --web-browser-flag=--no-sandbox \
-            --web-browser-flag=--disable-dev-shm-usage \
-            --web-browser-flag=--ignore-certificate-errors \
-            --browser-dimension=430x932@1 \
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$anon" \
-            --dart-define=API_BASE_URL="$APP_API_URL" \
-            --dart-define=PLATFORM_BASE_URL="$WORKER_URL" \
-            --dart-define=CONFIG_BASE_URL="$WORKER_URL" \
-            --dart-define=PIN_BACKEND_HOSTS=true \
-            --dart-define=APP_VERSION="$NUJ_APP_VERSION" \
-            --dart-define=RELEASE_CHANNEL=web \
-            --dart-define=E2E_NUJ_TARGET=ephemeral \
-            --dart-define=TURNSTILE_SITE_KEY="$site" \
-            --dart-define=E2E_NUJ_N="$NUJ_N" \
-            --dart-define=E2E_NUJ_DATE="$E2E_NUJ_DATE" \
-            --dart-define=E2E_NUJ_NONCE="$E2E_NUJ_NONCE" \
-            --dart-define=E2E_NUJ_ONBOARDING="$NUJ_ONBOARDING" 2>&1 | tee "${RUNNER_TEMP}/drive.log" || drive_code=$?
-          watch_code=0
-          wait "$watcher" || watch_code=$?
-          cat "${RUNNER_TEMP}/watch.log"
-          if [ "$watch_code" -ne 0 ]; then
-            echo "::error title=New-user journey (ephemeral) n=${NUJ_N}::the watcher exited ${watch_code} (allow-list, mail or link); its NUJ lines above name the leg"
-            exit 1
-          fi
-          node "$journey" grade --n "$NUJ_N" --log "${RUNNER_TEMP}/drive.log"
-          node "$journey" verify --n "$NUJ_N"
-          exit "$drive_code"
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/e2e-leg-email-sign-up-drive.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.email-sign-up.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -3213,6 +3333,7 @@ jobs:
           E2E_WORKERS_TRUST: 'yes'
           E2E_RESPONSE_DATA: apps/${{ matrix.app }}/build/integration_response_data.json
           E2E_DRIVE_LOG: ${{ runner.temp }}/drive.log
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3222,6 +3343,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.email-sign-up.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stack and Worker logs
         if: failure()
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3231,6 +3354,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.email-sign-up.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Tear down
         if: always()
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3357,6 +3482,8 @@ jobs:
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: The session stack's directory, under this job's temp
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3387,6 +3514,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Install the platform Worker
         working-directory: services/platform
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3396,6 +3525,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.session-legs.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install the app Worker
         working-directory: services/${{ matrix.app }}-api
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3408,6 +3539,8 @@ jobs:
         run: echo "every setup step before the first check succeeded"
       - name: Bring up the ephemeral identity stack with 60 s tokens (this stack only)
         timeout-minutes: 8
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3419,6 +3552,7 @@ jobs:
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         env:
           NUJ_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3430,6 +3564,7 @@ jobs:
         id: workers
         env:
           NUJ_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3442,6 +3577,7 @@ jobs:
         timeout-minutes: 5
         env:
           NUJ_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3457,6 +3593,7 @@ jobs:
         timeout-minutes: 3
         env:
           NUJ_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3476,6 +3613,7 @@ jobs:
         timeout-minutes: 5
         env:
           NUJ_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3488,6 +3626,7 @@ jobs:
         timeout-minutes: 5
         env:
           NUJ_APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3504,6 +3643,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.session-legs.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stack and Worker logs
         if: failure()
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3513,6 +3654,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.session-legs.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Tear down
         if: always()
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3652,6 +3795,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
@@ -3661,6 +3806,7 @@ jobs:
         env:
           CELL: ${{ matrix.cell }}
           WORKSPACE_APPS: ${{ needs.prepare.outputs.apps }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3683,6 +3829,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.deployed-web.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install the lockfile Playwright
         working-directory: _playwright
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3721,6 +3869,7 @@ jobs:
       - name: The leg's red controls on this cell's engines (loopback fixture)
         env:
           ENGINES: ${{ steps.apps.outputs.engines }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3734,6 +3883,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           APPS: ${{ steps.apps.outputs.apps }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3751,21 +3901,30 @@ jobs:
           DEPLOYED_WEB_CELL: ${{ matrix.cell }}
           DEPLOYED_WEB_OUT: ${{ runner.temp }}/deployed-web/out
           APPS: ${{ steps.apps.outputs.apps }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -uo pipefail
           status=0
+          exits=()
           for app in $APPS; do
             # why (assert-exit-capture-under-e EC-1): the status is read as `|| code=$?`.
             code=0
             token_url="$(sed -n 's/^token_url=//p' "${RUNNER_TEMP}/deployed-web/${app}.user")"
             DEPLOYED_WEB_APP="$app" DEPLOYED_WEB_SITE_URL="$(cat "${RUNNER_TEMP}/deployed-web/${app}.site")" E2E_TOKEN_URL="$token_url" DEPLOYED_WEB_OUT="${DEPLOYED_WEB_OUT}/${app}" node tooling/e2e/deployed-web/run.mjs || code=$?
+            exits+=(--exit "${app}=${code}")
             if [ "$code" -ne 0 ]; then
               echo "::error title=Deployed web · ${DEPLOYED_WEB_CELL}::${app} exit ${code} (1 a finding, 2 COVERAGE LOST)"
               status=1
             fi
           done
+          # why: lane e2e-web-red-detail-1129. A red cell names its failing step, error, first failing assertion, browser,
+          # page path and private screenshot (red-detail.mjs), in the Playwright list shape the step wrapper lifts to the
+          # head of this step's red detail, which the job's generated hand-off seals for the report job. Green: nothing.
+          if [ "$status" -ne 0 ]; then
+            node tooling/e2e/deployed-web/red-detail.mjs --out "$DEPLOYED_WEB_OUT" --cell "$DEPLOYED_WEB_CELL" "${exits[@]}" || echo "::error title=Deployed web · ${DEPLOYED_WEB_CELL}::red-detail.mjs could not name the failure"
+          fi
           exit "$status"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
@@ -3778,6 +3937,7 @@ jobs:
           NIKATRU_PATHS: ${{ runner.temp }}/deployed-web/out/
           NIKATRU_ARTIFACT_NAME: deployed-web-${{ matrix.cell }}
           NIKATRU_IF_NO_FILES: warn
+          NIKATRU_RETENTION_CLASS: diag
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -3789,6 +3949,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
           APPS: ${{ steps.apps.outputs.apps }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -3936,7 +4097,7 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve the workspace
-        run: flutter pub get --enforce-lockfile
+        run: node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
       - name: Build the web app against the sandbox Workers
         timeout-minutes: 15
         env:
@@ -4055,6 +4216,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
@@ -4192,7 +4355,7 @@ jobs:
 
   verdict:
     name: verdict
-    needs: [prepare, e2e, native, reset-revokes, deployed-web, sandbox-web-build, sandbox-product-legs, apps, journey-prepare, account, reminder-digest, first-sign-in, auth-mail, email-sign-up, session-legs]
+    needs: [prepare, e2e, native, reset-revokes, account-journeys, deployed-web, sandbox-web-build, sandbox-product-legs, apps, journey-prepare, account, reminder-digest, first-sign-in, auth-mail, email-sign-up, session-legs]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -4329,4 +4492,179 @@ jobs:
         with:
           path: .nikatru-detail
           key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-e2e-leg.verdict.${{ strategy.job-index }}
+          enableCrossOsArchive: true
+
+  last-green:
+    name: Write the legs' last green run into the leg register
+    needs: [prepare, verdict]
+    if: inputs.leg == 'e2e' && (needs.verdict.result == 'success' && !cancelled() && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' && (inputs.auth_target || 'production') == 'production')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the private tree (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Name the private commit (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_P_BASE_SHA: ${{ github.event.client_payload.base_sha }}
+          NIKATRU_P_BASE_REF: ${{ github.event.client_payload.base_ref }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_PR_CREATED_AT: ${{ github.event.client_payload.pr_created_at }}
+          NIKATRU_P_DRAFT: ${{ github.event.client_payload.draft }}
+          NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          if [ "$NIKATRU_P_EVENT" = pull_request ]; then
+            set -- $(git cat-file -p HEAD | sed -n '1,/^$/s/^parent //p')
+            if [ "${2:-}" != "$NIKATRU_P_SHA" ]; then
+              echo "::error::the checked-out merge of PR #$NIKATRU_P_PR is not the merge of the dispatched head $NIKATRU_P_SHA (its second parent is ${2:-none}); the nikatru-pin job pins it — re-run the whole workflow, not this job"
+              exit 1
+            fi
+          fi
+          {
+            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
+            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
+            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
+            echo "NIKATRU_REF=$NIKATRU_P_REF"
+            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
+            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
+            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
+            echo "NIKATRU_PR=$NIKATRU_P_PR"
+            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
+            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
+          } >> "$GITHUB_ENV"
+      - name: Check out this shell repository's own step wrapper and reporter (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: .nikatru-shell
+          sparse-checkout: .github/nikatru
+          persist-credentials: false
+      - name: Stage the shell's own copies outside the private checkout (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+        run: |
+          rm -rf ../.nikatru-shell
+          mv .nikatru-shell/.github/nikatru ../.nikatru-shell
+          rm -rf .nikatru-shell
+          py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+          "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" derive
+      - name: Check out private main's composite actions (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: refs/heads/main
+          path: .nikatru-trusted
+          sparse-checkout: .github/actions
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Keep private main's composite actions out of the branch's tree (generated)
+        id: nikatru-trusted-tree
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          NIKATRU_TRUSTED_GIT="$(command -v git)"; case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::git does not resolve to an absolute path ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          main="$(git -C .nikatru-trusted rev-parse HEAD:.github/actions)"
+          if [ -z "$tree" ] || [ "$tree" != "$main" ]; then echo "::error::.nikatru-trusted: the working tree ($tree) is not private main's .github/actions ($main)"; exit 1; fi
+          rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: Verify private main's composite actions are the checked-out tree (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
+          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
+        run: |
+          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
+      - uses: ./.nikatru-trusted/.github/actions/setup-node
+        env:
+          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Stamp the run on every asserted leg e2e.yml runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          STARTED_AT: ${{ needs.prepare.outputs.started_at }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set -uo pipefail
+          as_of="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}" --jq '.run_started_at' 2>/dev/null)" || as_of=''
+          if ! [[ "$as_of" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+            echo "::warning title=lastGreen asOf from prepare's clock::run ${RUN_ID} attempt ${RUN_ATTEMPT}'s run_started_at did not read (got '${as_of}'), so asOf is prepare's date -u (${STARTED_AT}), up to a minute later than the run started."
+            as_of="$STARTED_AT"
+          fi
+          echo "asOf = ${as_of} (run_started_at of run ${RUN_ID} attempt ${RUN_ATTEMPT})"
+          node tooling/e2e/leg-last-green.mjs --workflow .github/workflows/e2e.yml --run-id "$RUN_ID" --as-of "$as_of"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.last-green.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Propose the legs' last green into main (pull request)
+        env:
+          NIKATRU_RECORD_CLASS: e2e-last-green
+          NIKATRU_PROPOSE_PATHS: tooling/e2e-leg-last-green.json
+          NIKATRU_PROPOSE_BRANCH: chore/e2e-last-green-${{ github.run_id }}
+          NIKATRU_PROPOSE_BASE: main
+          NIKATRU_PROPOSE_TITLE: 'e2e: the legs last green run, written by the run itself'
+          NIKATRU_PROPOSE_MESSAGE: |
+            e2e: the legs' last green run, written by the run itself
+
+            Machine-written by e2e.yml run ${{ github.run_id }} on its success, by
+            tooling/e2e/leg-last-green.mjs: lastGreen of every asserted leg e2e.yml runs.
+          NIKATRU_PROPOSE_BODY: |
+            Rows: none - machine-written lastGreen of the asserted e2e legs; checkLegLastGreen grades it.
+
+            Written by `e2e.yml` run `${{ github.run_id }}` on its success (`tooling/e2e/leg-last-green.mjs`). Merge it into main once ci-gate is green.
+          NIKATRU_PROPOSE_ARTIFACT: proposal-e2e.last-green
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+          NIKATRU_BRIDGE_PROPOSE_URL: https://gh-bridge.nikatru.workers.dev/propose
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/bridge-propose.mjs
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.last-green.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Hand this job's red detail to the report job, sealed (generated)
+        id: nikatru-handoff
+        if: always()
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_HANDOFF: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-e2e-leg.last-green.${{ strategy.job-index }}
+        run: |
+          if [ -s "$RUNNER_TEMP/report-detail.md" ]; then
+            py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+            "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" handoff
+          fi
+      - name: Save the hand-off (generated)
+        if: always() && steps.nikatru-handoff.outputs.has == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-e2e-leg.last-green.${{ strategy.job-index }}
           enableCrossOsArchive: true

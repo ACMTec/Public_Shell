@@ -3,7 +3,7 @@
   "bridgeUrl": "https://gh-bridge.nikatru.workers.dev/report",
   "postTimeoutS": 30,
   "prefix": "nikatru-detail-",
-  "slots": 32,
+  "slots": 48,
   "earlySlots": 4,
   "sendBudgetS": 360,
   "redLogBudgetS": 240,
@@ -41,7 +41,7 @@
       "job": "money-sandbox",
       "context": "ci/money-sandbox",
       "members": [
-        "deploy-sandbox-unit."
+        "deploy-sandbox-unit--money-sandbox."
       ]
     },
     {
@@ -55,14 +55,14 @@
       "job": "money-slot-1",
       "context": "ci/money-slot-1",
       "members": [
-        "deploy-sandbox-unit."
+        "deploy-sandbox-unit--money-slot-1."
       ]
     },
     {
       "job": "money-slot-2",
       "context": "ci/money-slot-2",
       "members": [
-        "deploy-sandbox-unit."
+        "deploy-sandbox-unit--money-slot-2."
       ]
     },
     {

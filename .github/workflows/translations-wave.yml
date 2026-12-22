@@ -5,13 +5,13 @@ env:
 
 name: Translations wave
 
-run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Translations wave${{ inputs.families && format(' · families {0}', inputs.families) || '' }}${{ inputs.keys && format(' · keys {0}', inputs.keys) || '' }}${{ inputs.max_units && inputs.max_units != '0' && format(' · max {0} units', inputs.max_units) || '' }}${{ inputs.accounts && format(' · accounts {0}', inputs.accounts) || '' }}${{ inputs.force && ' · forced' || '' }}${{ inputs.dry_run && ' · dry run' || '' }}${{ inputs.import_run && format(' · import run {0}', inputs.import_run) || '' }}${{ inputs.delivered_ref && format(' · delivered {0}', inputs.delivered_ref) || '' }}${{ inputs.qa_feedback_run && format(' · QA feedback from {0}', inputs.qa_feedback_run) || '' }}"
+run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Translations wave${{ inputs.families && format(' · families {0}', inputs.families) || '' }}${{ inputs.keys && format(' · keys {0}', inputs.keys) || '' }}${{ inputs.max_units && inputs.max_units != '0' && format(' · max {0} units', inputs.max_units) || '' }}${{ inputs.accounts && format(' · accounts {0}', inputs.accounts) || '' }}${{ inputs.limits && format(' · limits {0}', inputs.limits) || '' }}${{ inputs.force && ' · forced' || '' }}${{ inputs.dry_run && ' · dry run' || '' }}${{ inputs.import_run && format(' · import run {0}', inputs.import_run) || '' }}${{ inputs.delivered_ref && format(' · delivered {0}', inputs.delivered_ref) || '' }}${{ inputs.qa_feedback_run && format(' · QA feedback from {0}', inputs.qa_feedback_run) || '' }}"
 
 on:
   workflow_dispatch:
     inputs:
       families:
-        description: 'Families to plan (subscription.mjs groupOf: the script in lower case, e.g. "taml deva"). Empty = every family.'
+        description: 'Families to plan: a register code (tooling/i18n/locales.json) plans under its script in lower case (e.g. "taml deva"), its extension units included; "ext" plans only the extension-only codes. Empty = every family.'
         required: false
         default: ''
       keys:
@@ -19,11 +19,15 @@ on:
         required: false
         default: ''
       max_units:
-        description: 'Plan at most this many units in total (a dry run). Empty or 0 = everything owed.'
+        description: 'Plan at most this much WEIGHT in total (a dry run): a string unit weighs 1, a page unit its source bytes / UNIT_BYTES (tooling/i18n/wave/weight.mjs), so this is not a count of keys. Empty or 0 = everything owed.'
         required: false
         default: ''
       accounts:
         description: 'The accounts to run on, lowest weekly usage first: only the unattended accounts of tooling/ci/claude-accounts.json (unattended.accounts). Job i translates on the i-th and is QA''d on the next. Empty = every live unattended account; naming any other account, or one past its endedOn, is refused.'
+        required: false
+        default: ''
+      limits:
+        description: 'Accounts at a usage limit, as JSON {"<account id>": "<limitedUntil ISO-Z>"}, the until e.g. 2026-12-20T22:00:00Z. The plan drops each account whose until is still ahead from translate, QA and fallback (and says so); every account limited, an unknown account or a malformed value is refused. Empty = no account is limited.'
         required: false
         default: ''
       force:
@@ -173,6 +177,7 @@ jobs:
       max_parallel: ${{ steps.plan.outputs.max_parallel }}
       import_run: ${{ steps.plan.outputs.import_run }}
       delivered_ref: ${{ steps.plan.outputs.delivered_ref }}
+      expired_planned: ${{ steps.plan.outputs.expired_planned }}
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -275,6 +280,7 @@ jobs:
           WAVE_KEYS: ${{ inputs.keys }}
           WAVE_MAX_UNITS: ${{ inputs.max_units }}
           WAVE_ACCOUNTS: ${{ inputs.accounts }}
+          WAVE_LIMITS: ${{ inputs.limits }}
           WAVE_FORCE: ${{ inputs.force }}
           WAVE_DRY_RUN: ${{ inputs.dry_run }}
           WAVE_IMPORT_RUN: ${{ inputs.import_run }}
@@ -302,8 +308,9 @@ jobs:
         run: node tooling/ops/bridge-artifact.mjs upload
 
   expiry-page:
-    needs: [nikatru-pin]
     name: Page on an expired auto english-by-ruling entry
+    needs: [nikatru-pin, plan]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -404,6 +411,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Page when an auto entry has expired
         timeout-minutes: 3
+        env:
+          WAVE_EXPIRED_PLANNED: ${{ needs.plan.outputs.expired_planned }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -546,6 +555,7 @@ jobs:
           WAVE_DELIVERED_REF: ${{ needs.plan.outputs.delivered_ref }}
           WAVE_SKIP: ${{ matrix.skip }}
           WAVE_FEEDBACK: ${{ matrix.feedback }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -559,10 +569,13 @@ jobs:
         env:
           NIKATRU_WAVE_MODE: translate
           NIKATRU_WAVE_ACCOUNT: ${{ matrix.translator }}
+          NIKATRU_WAVE_FALLBACK_ACCOUNT: ${{ matrix.fallback }}
           NIKATRU_WAVE_DIR: ${{ runner.temp }}/wave
           NIKATRU_WAVE_LANE: gha-t-${{ github.run_id }}-${{ matrix.id }}
           NIKATRU_WAVE_MODEL: ${{ needs.plan.outputs.translate_model }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ (matrix.translator == 'acct1' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT1) || (matrix.translator == 'acct2' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT2) || (matrix.translator == 'acct3' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT3) || (matrix.translator == 'acct4' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT4) || '' }}
+          NIKATRU_WAVE_FALLBACK_TOKEN: ${{ (matrix.fallback == 'acct1' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT1) || (matrix.fallback == 'acct2' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT2) || (matrix.fallback == 'acct3' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT3) || (matrix.fallback == 'acct4' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT4) || '' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -612,7 +625,7 @@ jobs:
         run: node tooling/ops/bridge-artifact.mjs upload
 
   qa:
-    name: QA ${{ matrix.id }} (another session, another account)
+    name: QA ${{ matrix.id }} (another session; another account when the plan offers two)
     needs: [nikatru-pin, plan, translate]
     if: ${{ !cancelled() && needs.plan.outputs.fire == 'true' }}
     runs-on: ubuntu-24.04
@@ -754,10 +767,13 @@ jobs:
         env:
           NIKATRU_WAVE_MODE: qa
           NIKATRU_WAVE_ACCOUNT: ${{ matrix.qa }}
+          NIKATRU_WAVE_FALLBACK_ACCOUNT: ${{ matrix.fallback }}
           NIKATRU_WAVE_DIR: ${{ runner.temp }}/wave
           NIKATRU_WAVE_LANE: gha-q-${{ github.run_id }}-${{ matrix.id }}
           NIKATRU_WAVE_MODEL: ${{ needs.plan.outputs.qa_model }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ (matrix.qa == 'acct1' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT1) || (matrix.qa == 'acct2' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT2) || (matrix.qa == 'acct3' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT3) || (matrix.qa == 'acct4' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT4) || '' }}
+          NIKATRU_WAVE_FALLBACK_TOKEN: ${{ (matrix.fallback == 'acct1' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT1) || (matrix.fallback == 'acct2' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT2) || (matrix.fallback == 'acct3' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT3) || (matrix.fallback == 'acct4' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT4) || '' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -768,6 +784,8 @@ jobs:
       - name: Bind each verdict to the answer it reviewed (no secret)
         if: ${{ !cancelled() }}
         timeout-minutes: 5
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -821,7 +839,7 @@ jobs:
     needs: [nikatru-pin, plan, qa]
     if: ${{ !cancelled() && (needs.plan.outputs.fire == 'true' || needs.plan.outputs.import_run != '') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 105
+    timeout-minutes: 121
     concurrency:
       group: translations-wave-import
       cancel-in-progress: false

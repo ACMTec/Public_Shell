@@ -32,6 +32,11 @@ on:
         required: false
         default: ''
         type: string
+      restores_trace:
+        description: 'The JSON array apple-sitting-trace printed from the sitting''s sandbox tail (account and purchase TAGS only). Empty: no restore answers.'
+        required: false
+        default: ''
+        type: string
 
 concurrency:
   group: apple-sitting-record
@@ -136,7 +141,14 @@ jobs:
           BUYER_ACCOUNT: ${{ inputs.buyer_account }}
           CHANNEL: ${{ inputs.channel }}
           DEVICE: ${{ inputs.device }}
-        run: node tooling/ops/apple-sitting-export.mjs --since "$SINCE" --out "$RUNNER_TEMP/apple-sitting-export.json"
+          RESTORES_TRACE: ${{ inputs.restores_trace }}
+        run: |
+          set -euo pipefail
+          if [ -n "${RESTORES_TRACE}" ]; then
+            printf '%s' "${RESTORES_TRACE}" > "${RUNNER_TEMP}/restores-trace.json"
+            export RESTORES_FILE="${RUNNER_TEMP}/restores-trace.json"
+          fi
+          node tooling/ops/apple-sitting-export.mjs --since "$SINCE" --out "$RUNNER_TEMP/apple-sitting-export.json"
       - name: Judge the sitting and write the evidence record
         env:
           SINCE: ${{ inputs.since }}

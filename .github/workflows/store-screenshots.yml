@@ -5,7 +5,7 @@ env:
 
 name: Store screenshots
 
-run-name: "${{ !(inputs.private_pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ') || !(inputs.private_ref) && '[pr] ' || startsWith(inputs.private_ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(inputs.private_ref, 'refs/heads/club/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/train/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/integ/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/land/club-') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(inputs.private_ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Store screenshots · ${{ inputs.app }}${{ inputs.channel && format(' · {0}', inputs.channel) || '' }}${{ inputs.channel == 'android-play' && ' (Google Play)' || inputs.channel == 'linux-snap' && ' (Snap Store)' || inputs.channel == 'windows-store' && ' (Microsoft Store)' || inputs.channel == 'macos-appstore' && ' (Apple App Store (macOS))' || inputs.channel == 'ios-appstore' && ' (Apple App Store (iOS))' || '' }}${{ inputs.dry_run && ' · dry run' || '' }}${{ inputs.locales && inputs.locales != 'en' && format(' · locales {0}', inputs.locales) || '' }}${{ inputs.video && ' · promo video' || '' }}${{ inputs.private_pr && format(' — branch proof {0} (PR #{1})', inputs.private_ref, inputs.private_pr) || '' }}"
+run-name: "${{ !(inputs.private_pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ') || !(inputs.private_ref) && '[pr] ' || startsWith(inputs.private_ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(inputs.private_ref, 'refs/heads/club/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/train/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/integ/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/land/club-') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/land/') && '[land] ' || startsWith(inputs.private_ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(inputs.private_ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Store screenshots · ${{ inputs.app }}${{ inputs.channel && format(' · {0}', inputs.channel) || '' }}${{ inputs.channel == 'android-play' && ' (Google Play)' || inputs.channel == 'linux-snap' && ' (Snap Store)' || inputs.channel == 'windows-store' && ' (Microsoft Store)' || inputs.channel == 'macos-appstore' && ' (Apple App Store (macOS))' || inputs.channel == 'ios-appstore' && ' (Apple App Store (iOS))' || '' }}${{ inputs.dry_run && ' · dry run' || '' }}${{ inputs.locales && inputs.locales != 'en' && format(' · locales {0}', inputs.locales) || '' }}${{ inputs.video && ' · promo video' || '' }}${{ inputs.private_pr && format(' — branch proof {0} (PR #{1})', inputs.private_ref, inputs.private_pr) || '' }}"
 
 on:
   workflow_dispatch:
@@ -299,6 +299,7 @@ jobs:
           path: .gate-main
           sparse-checkout: |
             tooling/ci
+            tooling/lib
             tooling/ops
             tooling/generated
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
@@ -495,6 +496,8 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: The committed Play graphics are what their generator renders
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -615,6 +618,8 @@ jobs:
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: Precheck — this app has the suite, the driver and the listing directory the capture needs
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -627,6 +632,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -647,12 +653,16 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve this app's sandbox databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -661,6 +671,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Preflight — both sandbox Workers answer healthy
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -723,6 +735,8 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Bound the Gradle and Kotlin daemons' memory (two emulators share this runner)
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -737,6 +751,7 @@ jobs:
         timeout-minutes: 16
         env:
           BOOT_EMULATOR_MEMORY_MB: "3072"
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -759,6 +774,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Publish the red step's FINDING line (red run only)
         if: failure()
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -767,6 +784,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.12 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: List the booted Play emulators (the pinned adb boot-emulator.sh exported)
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -776,10 +795,12 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: flutter pub get
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -788,6 +809,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -804,6 +826,7 @@ jobs:
           E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -812,6 +835,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No string overflowed its box in a captured frame
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -821,6 +846,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The captured set satisfies the listing-asset guard
         id: listing
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -830,18 +857,21 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Re-derive every set the register derives from this capture
         id: finish
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
-          node --single-threaded tooling/store/finish-capture.mjs --app "$APP" --channel android-play > "${RUNNER_TEMP}/finish-capture.txt"
-          cat "${RUNNER_TEMP}/finish-capture.txt"
+          node --single-threaded tooling/store/finish-capture.mjs --app "$APP" --channel android-play | tee "${RUNNER_TEMP}/finish-capture.txt"
           echo "paths=$(tr '\n' ' ' < "${RUNNER_TEMP}/finish-capture.txt")" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every derived set was derived from the files in this tree
         id: first_done
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -851,6 +881,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Re-derive the site copies of the Play phone frames (tooling/site-shots.json)
         id: site
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -869,13 +901,14 @@ jobs:
           fi
           convert -version | sed -n 1p
           echo "ImageMagick that cut the site copies: $(dpkg-query -W -f='${Version}' imagemagick 2>/dev/null || echo 'not a dpkg install') (pin ${IMAGEMAGICK_VERSION})" >> "$GITHUB_STEP_SUMMARY"
-          node tooling/sites/derive-site-shots.mjs > "${RUNNER_TEMP}/site-shots.txt"
-          cat "${RUNNER_TEMP}/site-shots.txt"
+          node tooling/sites/derive-site-shots.mjs | tee "${RUNNER_TEMP}/site-shots.txt"
           echo "paths=$(tr '\n' ' ' < "${RUNNER_TEMP}/site-shots.txt")" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every site copy is derived from the frame on disk
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -885,6 +918,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install the fleet Playwright (lockfile)
         working-directory: _playwright
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -894,18 +929,21 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Re-render the social cards drawn from a re-captured frame (tooling/sites/nikatru-og-cards.json)
         id: og
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           chrome="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium-browser)"
-          node tooling/sites/render-og-card.mjs --site nikatru --changed --chromium "$chrome" > "${RUNNER_TEMP}/og-cards.txt"
-          cat "${RUNNER_TEMP}/og-cards.txt"
+          node tooling/sites/render-og-card.mjs --site nikatru --changed --chromium "$chrome" | tee "${RUNNER_TEMP}/og-cards.txt"
           echo "paths=$(tr '\n' ' ' < "${RUNNER_TEMP}/og-cards.txt")" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Site integrity — the frames, the site copies and the social cards agree
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -928,11 +966,14 @@ jobs:
             ${{ runner.temp }}/capture-evidence/
           NIKATRU_ARTIFACT_NAME: FAILED-not-a-listing-set-${{ github.run_id }}-${{ matrix.app }}${{ matrix.suffix }}
           NIKATRU_IF_NO_FILES: ignore
+          NIKATRU_RETENTION_CLASS: diag
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
       - name: Print the ink reading of a FAILED run, for diagnosis only
         if: failure() && steps.listing.outcome == 'failure'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -971,6 +1012,7 @@ jobs:
             tooling/sites/nikatru-og-cards.json
           NIKATRU_ARTIFACT_NAME: dry-run-android-play-${{ matrix.app }}${{ matrix.suffix }}
           NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -1015,6 +1057,7 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "150"
           MORE_LOCALE: ${{ matrix.more_1 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1050,6 +1093,20 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-android-play-${{ matrix.app }}-${{ matrix.more_1 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more1.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/store/android-play/${{ matrix.more_1 }}/screenshots/
+            apps/${{ matrix.app }}/store/android-play/${{ matrix.more_1 }}/screenshots-tablet/
+          NIKATRU_ARTIFACT_NAME: dry-run-android-play-${{ matrix.app }}-${{ matrix.more_1 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 3 — capture and check it on this leg's build
         id: more2
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_2 }}
@@ -1063,13 +1120,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "150"
           MORE_LOCALE: ${{ matrix.more_2 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel android-play --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.33 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.34 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_2 }} for this run's later jobs (generated)
         id: nikatru-stage-3
         if: ${{ !cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -1098,6 +1156,20 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-android-play-${{ matrix.app }}-${{ matrix.more_2 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more2.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/store/android-play/${{ matrix.more_2 }}/screenshots/
+            apps/${{ matrix.app }}/store/android-play/${{ matrix.more_2 }}/screenshots-tablet/
+          NIKATRU_ARTIFACT_NAME: dry-run-android-play-${{ matrix.app }}-${{ matrix.more_2 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 4 — capture and check it on this leg's build
         id: more3
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_3 }}
@@ -1111,13 +1183,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "150"
           MORE_LOCALE: ${{ matrix.more_3 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel android-play --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.35 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.37 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_3 }} for this run's later jobs (generated)
         id: nikatru-stage-4
         if: ${{ !cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -1146,6 +1219,20 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-android-play-${{ matrix.app }}-${{ matrix.more_3 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more3.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/store/android-play/${{ matrix.more_3 }}/screenshots/
+            apps/${{ matrix.app }}/store/android-play/${{ matrix.more_3 }}/screenshots-tablet/
+          NIKATRU_ARTIFACT_NAME: dry-run-android-play-${{ matrix.app }}-${{ matrix.more_3 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 5 — capture and check it on this leg's build
         id: more4
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_4 }}
@@ -1159,13 +1246,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "150"
           MORE_LOCALE: ${{ matrix.more_4 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel android-play --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.37 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.40 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_4 }} for this run's later jobs (generated)
         id: nikatru-stage-5
         if: ${{ !cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -1194,6 +1282,20 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-android-play-${{ matrix.app }}-${{ matrix.more_4 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more4.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/store/android-play/${{ matrix.more_4 }}/screenshots/
+            apps/${{ matrix.app }}/store/android-play/${{ matrix.more_4 }}/screenshots-tablet/
+          NIKATRU_ARTIFACT_NAME: dry-run-android-play-${{ matrix.app }}-${{ matrix.more_4 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Name every language of this leg that failed (a retry asks for exactly these)
         if: ${{ always() }}
         env:
@@ -1202,13 +1304,14 @@ jobs:
           HANDOFF_EXPECTED: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
           FIRST_HANDOFF: ${{ matrix.dir != '' && steps.handoff0.outcome || '' }}
           HANDOFFS: ${{ steps.handoff1.outcome }},${{ steps.handoff2.outcome }},${{ steps.handoff3.outcome }},${{ steps.handoff4.outcome }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs report --first "$LOCALE" --first-outcome "$FIRST_OUTCOME" --more "$MORE_LOCALES" --handoff-expected "$HANDOFF_EXPECTED" --first-handoff "$FIRST_HANDOFF" --handoffs "$HANDOFFS"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.39 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.43 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Propose the set for human review (pull request)
         if: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir == '' }}
         env:
@@ -1238,13 +1341,14 @@ jobs:
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
           NIKATRU_BRIDGE_PROPOSE_URL: https://gh-bridge.nikatru.workers.dev/propose
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.40 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.44 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Purge the throwaway user
         if: always()
         env:
@@ -1256,13 +1360,14 @@ jobs:
           E2E_APP_ID: ${{ matrix.app }}
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-account.mjs purge
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.41 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.45 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -1370,6 +1475,8 @@ jobs:
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: Precheck — this app has the suite, the driver and the listing directory the capture needs
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1382,6 +1489,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1408,6 +1516,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve this app's sandbox databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1416,6 +1526,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-linux.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Preflight — both sandbox Workers answer healthy
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1444,6 +1556,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Linux build deps
         timeout-minutes: 9
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1468,6 +1582,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-linux.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Enable the Linux desktop target
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1477,15 +1593,19 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-linux.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: flutter pub get
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-linux.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Where the register says this channel's frames go
         id: reg
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1509,6 +1629,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1527,6 +1648,7 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           GDK_SCALE: '2'
           GDK_DPI_SCALE: '1'
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1545,6 +1667,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-linux.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The captured set satisfies the listing-asset guard
         id: listing
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1553,6 +1677,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-linux.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The captured set satisfies the device-coverage guard
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1562,17 +1688,20 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-linux.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Re-derive every set the register derives from this capture
         id: finish
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
-          node --single-threaded tooling/store/finish-capture.mjs --app "$APP" --channel linux-snap > "${RUNNER_TEMP}/finish-capture.txt"
-          cat "${RUNNER_TEMP}/finish-capture.txt"
+          node --single-threaded tooling/store/finish-capture.mjs --app "$APP" --channel linux-snap | tee "${RUNNER_TEMP}/finish-capture.txt"
           echo "paths=$(tr '\n' ' ' < "${RUNNER_TEMP}/finish-capture.txt")" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-linux.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every derived set was derived from the files in this tree
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1590,6 +1719,7 @@ jobs:
             ${{ runner.temp }}/capture-evidence/
           NIKATRU_ARTIFACT_NAME: FAILED-not-a-listing-set-${{ github.run_id }}-${{ matrix.app }}${{ matrix.suffix }}
           NIKATRU_IF_NO_FILES: ignore
+          NIKATRU_RETENTION_CLASS: diag
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -1597,6 +1727,7 @@ jobs:
         if: failure() && steps.listing.outcome == 'failure'
         env:
           FRAMES_DIR: ${{ steps.reg.outputs.dir }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1623,6 +1754,7 @@ jobs:
           NIKATRU_PATHS: ${{ steps.reg.outputs.dir }}/
           NIKATRU_ARTIFACT_NAME: dry-run-linux-snap-${{ matrix.app }}${{ matrix.suffix }}
           NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -1656,6 +1788,7 @@ jobs:
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
           NIKATRU_BRIDGE_PROPOSE_URL: https://gh-bridge.nikatru.workers.dev/propose
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1674,6 +1807,7 @@ jobs:
           E2E_APP_ID: ${{ matrix.app }}
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1797,6 +1931,8 @@ jobs:
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: Precheck — this app has the suite, the driver and the listing directory the capture needs
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1809,6 +1945,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1835,6 +1972,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve this app's sandbox databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1843,6 +1982,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.5 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Preflight — both sandbox Workers answer healthy
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1880,7 +2021,10 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.8 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
         env:
           RUNNER_LABEL: ${{ inputs.channel == 'windows-store' && 'windows-2025' || 'macos-26' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
       - name: Enable the desktop target the register names
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1890,10 +2034,12 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.9 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: flutter pub get
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.10 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
@@ -1902,6 +2048,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1918,6 +2065,7 @@ jobs:
           E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1926,6 +2074,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.12 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: No string overflowed its box in a captured frame
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1935,6 +2085,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.13 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: The captured set satisfies the listing-asset guard
         id: listing
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1943,6 +2095,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.14 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: The captured set satisfies the device-coverage guard
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1952,18 +2106,21 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.15 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Re-derive every set the register derives from this capture
         id: finish
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
-          node --single-threaded tooling/store/finish-capture.mjs --app "$APP" --channel "$STORE_CHANNEL" > "${RUNNER_TEMP}/finish-capture.txt"
-          cat "${RUNNER_TEMP}/finish-capture.txt"
+          node --single-threaded tooling/store/finish-capture.mjs --app "$APP" --channel "$STORE_CHANNEL" | tee "${RUNNER_TEMP}/finish-capture.txt"
           echo "paths=$(tr '\n' ' ' < "${RUNNER_TEMP}/finish-capture.txt")" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.16 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Every derived set was derived from the files in this tree
         id: first_done
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1981,6 +2138,7 @@ jobs:
             ${{ runner.temp }}/capture-evidence/
           NIKATRU_ARTIFACT_NAME: FAILED-not-a-listing-set-${{ github.run_id }}-${{ matrix.app }}${{ matrix.suffix }}
           NIKATRU_IF_NO_FILES: ignore
+          NIKATRU_RETENTION_CLASS: diag
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -1988,6 +2146,7 @@ jobs:
         if: failure() && steps.listing.outcome == 'failure'
         env:
           FRAMES_DIR: ${{ steps.reg.outputs.dir }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2014,6 +2173,7 @@ jobs:
           NIKATRU_PATHS: ${{ steps.reg.outputs.dir }}/
           NIKATRU_ARTIFACT_NAME: dry-run-${{ inputs.channel }}-${{ matrix.app }}${{ matrix.suffix }}
           NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -2058,6 +2218,7 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "120"
           MORE_LOCALE: ${{ matrix.more_1 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2093,6 +2254,18 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_1 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more1.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_1 }}/
+          NIKATRU_ARTIFACT_NAME: dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_1 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 3 — capture and check it on this leg's build
         id: more2
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_2 }}
@@ -2106,13 +2279,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "120"
           MORE_LOCALE: ${{ matrix.more_2 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.25 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.26 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_2 }} for this run's later jobs (generated)
         id: nikatru-stage-8
         if: ${{ !cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -2141,6 +2315,18 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_2 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more2.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_2 }}/
+          NIKATRU_ARTIFACT_NAME: dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_2 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 4 — capture and check it on this leg's build
         id: more3
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_3 }}
@@ -2154,13 +2340,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "120"
           MORE_LOCALE: ${{ matrix.more_3 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.27 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.29 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_3 }} for this run's later jobs (generated)
         id: nikatru-stage-9
         if: ${{ !cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -2189,6 +2376,18 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_3 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more3.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_3 }}/
+          NIKATRU_ARTIFACT_NAME: dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_3 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 5 — capture and check it on this leg's build
         id: more4
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_4 }}
@@ -2202,13 +2401,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "120"
           MORE_LOCALE: ${{ matrix.more_4 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.29 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.32 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_4 }} for this run's later jobs (generated)
         id: nikatru-stage-10
         if: ${{ !cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -2237,6 +2437,18 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_4 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more4.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_4 }}/
+          NIKATRU_ARTIFACT_NAME: dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_4 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 6 — capture and check it on this leg's build
         id: more5
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_5 }}
@@ -2250,13 +2462,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "120"
           MORE_LOCALE: ${{ matrix.more_5 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.31 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.35 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_5 }} for this run's later jobs (generated)
         id: nikatru-stage-11
         if: ${{ !cancelled() && steps.more5.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -2285,6 +2498,18 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_5 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more5.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_5 }}/
+          NIKATRU_ARTIFACT_NAME: dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_5 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 7 — capture and check it on this leg's build
         id: more6
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_6 }}
@@ -2298,13 +2523,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "120"
           MORE_LOCALE: ${{ matrix.more_6 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.33 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.38 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_6 }} for this run's later jobs (generated)
         id: nikatru-stage-12
         if: ${{ !cancelled() && steps.more6.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -2333,6 +2559,18 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_6 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more6.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_6 }}/
+          NIKATRU_ARTIFACT_NAME: dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_6 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 8 — capture and check it on this leg's build
         id: more7
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_7 }}
@@ -2346,13 +2584,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "120"
           MORE_LOCALE: ${{ matrix.more_7 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.35 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.41 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_7 }} for this run's later jobs (generated)
         id: nikatru-stage-13
         if: ${{ !cancelled() && steps.more7.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -2381,6 +2620,18 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_7 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more7.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_7 }}/
+          NIKATRU_ARTIFACT_NAME: dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_7 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 9 — capture and check it on this leg's build
         id: more8
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_8 }}
@@ -2394,13 +2645,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "120"
           MORE_LOCALE: ${{ matrix.more_8 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.37 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.44 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_8 }} for this run's later jobs (generated)
         id: nikatru-stage-14
         if: ${{ !cancelled() && steps.more8.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -2429,6 +2681,18 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_8 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more8.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_8 }}/
+          NIKATRU_ARTIFACT_NAME: dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_8 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 10 — capture and check it on this leg's build
         id: more9
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_9 }}
@@ -2442,13 +2706,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "120"
           MORE_LOCALE: ${{ matrix.more_9 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.39 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.47 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_9 }} for this run's later jobs (generated)
         id: nikatru-stage-15
         if: ${{ !cancelled() && steps.more9.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -2477,6 +2742,18 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_9 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more9.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_9 }}/
+          NIKATRU_ARTIFACT_NAME: dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_9 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 11 — capture and check it on this leg's build
         id: more10
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_10 }}
@@ -2490,13 +2767,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "120"
           MORE_LOCALE: ${{ matrix.more_10 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.41 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.50 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_10 }} for this run's later jobs (generated)
         id: nikatru-stage-16
         if: ${{ !cancelled() && steps.more10.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -2525,6 +2803,18 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_10 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more10.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_10 }}/
+          NIKATRU_ARTIFACT_NAME: dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_10 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 12 — capture and check it on this leg's build
         id: more11
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_11 }}
@@ -2538,13 +2828,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "120"
           MORE_LOCALE: ${{ matrix.more_11 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel "$STORE_CHANNEL" --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.43 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.53 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_11 }} for this run's later jobs (generated)
         id: nikatru-stage-17
         if: ${{ !cancelled() && steps.more11.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -2573,6 +2864,18 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_11 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more11.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: apps/${{ matrix.app }}/store/${{ inputs.channel }}/${{ matrix.more_11 }}/
+          NIKATRU_ARTIFACT_NAME: dry-run-${{ inputs.channel }}-${{ matrix.app }}-${{ matrix.more_11 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Name every language of this leg that failed (a retry asks for exactly these)
         if: ${{ always() }}
         env:
@@ -2581,13 +2884,14 @@ jobs:
           HANDOFF_EXPECTED: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
           FIRST_HANDOFF: ${{ matrix.dir != '' && steps.handoff0.outcome || '' }}
           HANDOFFS: ${{ steps.handoff1.outcome }},${{ steps.handoff2.outcome }},${{ steps.handoff3.outcome }},${{ steps.handoff4.outcome }},${{ steps.handoff5.outcome }},${{ steps.handoff6.outcome }},${{ steps.handoff7.outcome }},${{ steps.handoff8.outcome }},${{ steps.handoff9.outcome }},${{ steps.handoff10.outcome }},${{ steps.handoff11.outcome }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs report --first "$LOCALE" --first-outcome "$FIRST_OUTCOME" --more "$MORE_LOCALES" --handoff-expected "$HANDOFF_EXPECTED" --first-handoff "$FIRST_HANDOFF" --handoffs "$HANDOFFS"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.45 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.56 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Propose the set for human review (pull request)
         if: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir == '' }}
         env:
@@ -2618,13 +2922,14 @@ jobs:
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
           NIKATRU_BRIDGE_PROPOSE_URL: https://gh-bridge.nikatru.workers.dev/propose
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.46 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.57 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Purge the throwaway user
         if: always()
         env:
@@ -2636,13 +2941,14 @@ jobs:
           E2E_APP_ID: ${{ matrix.app }}
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-account.mjs purge
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.47 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.58 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -2755,6 +3061,8 @@ jobs:
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: Precheck — this app has the suite, the driver and the listing directory the capture needs
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2767,6 +3075,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2793,6 +3102,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve this app's sandbox databases from its Worker's wrangler file
         id: backend
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2801,6 +3112,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Preflight — both sandbox Workers answer healthy
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2829,15 +3142,19 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: flutter pub get
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: What the register says this channel captures
         id: reg
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2849,6 +3166,7 @@ jobs:
         id: boot
         env:
           DEVICES: ${{ steps.reg.outputs.devices }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2873,6 +3191,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2885,6 +3204,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2901,6 +3221,7 @@ jobs:
           E2E_TOKEN_HASH: ${{ steps.user.outputs.token_hash }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2914,6 +3235,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Publish the red step's FINDING line (red run only)
         if: failure()
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2922,6 +3245,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.14 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No string overflowed its box in a captured frame
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2931,6 +3256,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The captured sets satisfy the listing-asset guard
         id: listing
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2939,6 +3266,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The captured sets satisfy the device-coverage guard
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2948,18 +3277,21 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Re-derive every set the register derives from this capture
         id: finish
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
-          node --single-threaded tooling/store/finish-capture.mjs --app "$APP" --channel ios-appstore > "${RUNNER_TEMP}/finish-capture.txt"
-          cat "${RUNNER_TEMP}/finish-capture.txt"
+          node --single-threaded tooling/store/finish-capture.mjs --app "$APP" --channel ios-appstore | tee "${RUNNER_TEMP}/finish-capture.txt"
           echo "paths=$(tr '\n' ' ' < "${RUNNER_TEMP}/finish-capture.txt")" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every derived set was derived from the files in this tree
         id: first_done
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2967,47 +3299,81 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Capture the IAP review screenshots (one per auto-renewable product)
-        id: iap
+      - name: Build the IAP review app once (bounded, before its capture)
+        id: iap_build
         if: ${{ !cancelled() && steps.boot.outcome == 'success' && steps.warm.outcome == 'success' && matrix.dir == '' }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/capture-deadline.mjs --minutes 15 --evidence-dir "${RUNNER_TEMP}/capture-evidence/iap-build" -- node tooling/store/capture-iap-review.mjs --app "$APP" --build
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Capture the IAP review screenshots (one per iOS IAP product sold, subscriptions and packs)
+        id: iap
+        if: ${{ !cancelled() && steps.iap_build.outcome == 'success' && matrix.dir == '' }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-deadline.mjs --minutes 15 --evidence-dir "${RUNNER_TEMP}/capture-evidence/iap" -- node tooling/store/capture-iap-review.mjs --app "$APP"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The review screenshots satisfy their guard (--for-submission)
         if: ${{ !cancelled() && steps.iap.outcome == 'success' && matrix.dir == '' }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-iap-review-screenshots.mjs --for-submission
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Gather the frames this run wrote, for diagnosis only
+        if: failure()
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set -euo pipefail
+          out="$RUNNER_TEMP/capture-evidence/written"
+          mkdir -p "$out"
+          git ls-files -m -o --exclude-standard -z -- "apps/${APP}/store/ios-appstore" | tar --null -T - -cf - | tar -xf - -C "$out"
+          du -sh "$out" || true
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store FAILED-not-a-listing-set-${{ github.run_id }}-${{ matrix.app }}${{ matrix.suffix }} in the bridge's private home (generated)
         if: failure()
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
           NIKATRU_PATHS: |
-            apps/${{ matrix.app }}/store/ios-appstore/
             ${{ runner.temp }}/capture-evidence/
           NIKATRU_ARTIFACT_NAME: FAILED-not-a-listing-set-${{ github.run_id }}-${{ matrix.app }}${{ matrix.suffix }}
           NIKATRU_IF_NO_FILES: ignore
+          NIKATRU_RETENTION_CLASS: diag
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
       - name: Print the ink reading of a FAILED run, for diagnosis only
         if: failure() && steps.listing.outcome == 'failure'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node --single-threaded tooling/store/measure-frame-ink.mjs "apps/${APP}/store/ios-appstore/${LOCALE_DIR}screenshots" "apps/${APP}/store/ios-appstore/${LOCALE_DIR}screenshots-ipad"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.25 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store ios-screenshots-${{ matrix.app }}${{ matrix.suffix }} in the bridge's private home (generated)
         if: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
         shell: bash
@@ -3033,6 +3399,7 @@ jobs:
             apps/${{ matrix.app }}/store/ios-appstore/iap-review/
           NIKATRU_ARTIFACT_NAME: dry-run-ios-appstore-${{ matrix.app }}${{ matrix.suffix }}
           NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -3077,13 +3444,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "180"
           MORE_LOCALE: ${{ matrix.more_1 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.27 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.29 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_1 }} for this run's later jobs (generated)
         id: nikatru-stage-19
         if: ${{ !cancelled() && steps.more1.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -3112,6 +3480,20 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_1 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more1.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_1 }}/screenshots/
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_1 }}/screenshots-ipad/
+          NIKATRU_ARTIFACT_NAME: dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_1 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 3 — capture and check it on this leg's build
         id: more2
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_2 }}
@@ -3125,13 +3507,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "180"
           MORE_LOCALE: ${{ matrix.more_2 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.29 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.32 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_2 }} for this run's later jobs (generated)
         id: nikatru-stage-20
         if: ${{ !cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -3160,6 +3543,20 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_2 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more2.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_2 }}/screenshots/
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_2 }}/screenshots-ipad/
+          NIKATRU_ARTIFACT_NAME: dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_2 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 4 — capture and check it on this leg's build
         id: more3
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_3 }}
@@ -3173,13 +3570,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "180"
           MORE_LOCALE: ${{ matrix.more_3 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.31 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.35 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_3 }} for this run's later jobs (generated)
         id: nikatru-stage-21
         if: ${{ !cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -3208,6 +3606,20 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_3 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more3.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_3 }}/screenshots/
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_3 }}/screenshots-ipad/
+          NIKATRU_ARTIFACT_NAME: dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_3 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 5 — capture and check it on this leg's build
         id: more4
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_4 }}
@@ -3221,13 +3633,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "180"
           MORE_LOCALE: ${{ matrix.more_4 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.33 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.38 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_4 }} for this run's later jobs (generated)
         id: nikatru-stage-22
         if: ${{ !cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -3256,6 +3669,20 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_4 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more4.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_4 }}/screenshots/
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_4 }}/screenshots-ipad/
+          NIKATRU_ARTIFACT_NAME: dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_4 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 6 — capture and check it on this leg's build
         id: more5
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_5 }}
@@ -3269,13 +3696,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "180"
           MORE_LOCALE: ${{ matrix.more_5 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.35 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.41 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_5 }} for this run's later jobs (generated)
         id: nikatru-stage-23
         if: ${{ !cancelled() && steps.more5.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -3304,6 +3732,20 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_5 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more5.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_5 }}/screenshots/
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_5 }}/screenshots-ipad/
+          NIKATRU_ARTIFACT_NAME: dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_5 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 7 — capture and check it on this leg's build
         id: more6
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_6 }}
@@ -3317,13 +3759,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "180"
           MORE_LOCALE: ${{ matrix.more_6 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.37 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.44 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_6 }} for this run's later jobs (generated)
         id: nikatru-stage-24
         if: ${{ !cancelled() && steps.more6.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -3352,6 +3795,20 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_6 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more6.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_6 }}/screenshots/
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_6 }}/screenshots-ipad/
+          NIKATRU_ARTIFACT_NAME: dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_6 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 8 — capture and check it on this leg's build
         id: more7
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_7 }}
@@ -3365,13 +3822,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "180"
           MORE_LOCALE: ${{ matrix.more_7 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.39 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.47 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_7 }} for this run's later jobs (generated)
         id: nikatru-stage-25
         if: ${{ !cancelled() && steps.more7.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -3400,6 +3858,20 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_7 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more7.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_7 }}/screenshots/
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_7 }}/screenshots-ipad/
+          NIKATRU_ARTIFACT_NAME: dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_7 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Batch language 9 — capture and check it on this leg's build
         id: more8
         if: ${{ !cancelled() && steps.user.outcome == 'success' && matrix.more_8 }}
@@ -3413,13 +3885,14 @@ jobs:
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           LEG_TIMEOUT_MINUTES: "180"
           MORE_LOCALE: ${{ matrix.more_8 }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs run --channel ios-appstore --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.41 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.50 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_8 }} for this run's later jobs (generated)
         id: nikatru-stage-26
         if: ${{ !cancelled() && steps.more8.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -3448,6 +3921,20 @@ jobs:
           retention-days: 1
           include-hidden-files: true
           overwrite: true
+      - name: Store dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_8 }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.more8.outcome == 'success' && (inputs.dry_run || (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_8 }}/screenshots/
+            apps/${{ matrix.app }}/store/ios-appstore/${{ matrix.more_8 }}/screenshots-ipad/
+          NIKATRU_ARTIFACT_NAME: dry-run-ios-appstore-${{ matrix.app }}-${{ matrix.more_8 }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Name every language of this leg that failed (a retry asks for exactly these)
         if: ${{ always() }}
         env:
@@ -3456,13 +3943,14 @@ jobs:
           HANDOFF_EXPECTED: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
           FIRST_HANDOFF: ${{ matrix.dir != '' && steps.handoff0.outcome || '' }}
           HANDOFFS: ${{ steps.handoff1.outcome }},${{ steps.handoff2.outcome }},${{ steps.handoff3.outcome }},${{ steps.handoff4.outcome }},${{ steps.handoff5.outcome }},${{ steps.handoff6.outcome }},${{ steps.handoff7.outcome }},${{ steps.handoff8.outcome }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-batch.mjs report --first "$LOCALE" --first-outcome "$FIRST_OUTCOME" --more "$MORE_LOCALES" --handoff-expected "$HANDOFF_EXPECTED" --first-handoff "$FIRST_HANDOFF" --handoffs "$HANDOFFS"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.43 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.53 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Propose the sets for human review (pull request)
         if: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir == '' }}
         env:
@@ -3496,13 +3984,14 @@ jobs:
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
           NIKATRU_BRIDGE_PROPOSE_URL: https://gh-bridge.nikatru.workers.dev/propose
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.44 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.54 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Purge the throwaway user
         if: always()
         env:
@@ -3514,13 +4003,14 @@ jobs:
           E2E_APP_ID: ${{ matrix.app }}
           E2E_CONSENT_LEDGER: ${{ runner.temp }}/store-capture-consent.json
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/store/capture-account.mjs purge
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.45 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.55 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -3539,7 +4029,7 @@ jobs:
     needs: [nikatru-pin, nikatru-approve, gate, capture, capture-desktop-native, capture-ios]
     if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && (always() && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && needs.gate.result == 'success' && needs.gate.outputs.locale_legs != '0')
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 41
     permissions:
       contents: read
       id-token: write
@@ -3555,6 +4045,7 @@ jobs:
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+        timeout-minutes: 2
       - name: Name the private commit (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -3640,6 +4131,7 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        timeout-minutes: 2
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
@@ -4018,6 +4510,7 @@ jobs:
         run: node tooling/ci/shell-handoff.mjs unseal-legs
       - name: Place every locale leg's set in the tree
         id: restore
+        timeout-minutes: 2
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -4029,6 +4522,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.propose-locales.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every placed locale set satisfies the listing-asset guard
+        timeout-minutes: 3
         env:
           LOCALES: ${{ steps.restore.outputs.locales }}
         run: |
@@ -4199,6 +4693,8 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Linux build deps and the film tools
         timeout-minutes: 9
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -4223,6 +4719,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.promo-video.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Enable the Linux desktop target
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -4232,14 +4730,18 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.promo-video.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: flutter pub get
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.promo-video.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Film and encode the promo video
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'

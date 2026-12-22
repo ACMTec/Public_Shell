@@ -5,13 +5,18 @@ env:
 
 name: Mutation proofs
 
-run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Mutation proofs${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}${{ inputs.private_ref && format(' — branch proof {0}', inputs.private_ref) || '' }}"
+run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Mutation proofs${{ inputs.only && format(' · only {0}', inputs.only) || '' }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}${{ inputs.private_ref && format(' — branch proof {0}', inputs.private_ref) || '' }}"
 
 on:
   workflow_dispatch:
     inputs:
       worker_slot:
         description: 'Set by the platform Worker cron only: the slot of record it fired for. Empty on a hand dispatch.'
+        required: false
+        default: ''
+        type: string
+      only:
+        description: 'Branch runs only: the one dod.json row name to re-earn (--refresh --only). Empty re-earns every row the branch moved.'
         required: false
         default: ''
         type: string
@@ -274,7 +279,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name mutation-proofs.execute.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -611,7 +616,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name mutation-proofs.refresh.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -624,40 +629,12 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name mutation-proofs.refresh.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Re-earn the proven rows this branch moved (--refresh), green control first
+        env:
+          NIKATRU_ONLY: ${{ inputs.only }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          export PATH="$PATH:$HOME/.pub-cache/bin"
-          out="$RUNNER_TEMP/mutation-proofs-refresh"
-          mkdir -p "$out"
-          set +e
-          (
-            base=$(git merge-base origin/main HEAD) || { echo "::error title=No merge-base with main::COVERAGE LOST: the branch shares no history with origin/main in this clone."; exit 2; }
-            echo "merge-base with main: $base"
-            node tooling/ci/assert-mutation-proofs.mjs . --refresh --base "$base" || exit $?
-            node tooling/ci/assert-mutation-proofs.mjs . --refresh --check --base "$base"
-          ) > "$out/full.log" 2>&1
-          code=$?
-          set -e
-          cat "$out/full.log"
-          tail -c 262144 "$out/full.log" > "$out/refresh.log"
-          rm -f "$out/full.log"
-          git diff --no-color -- '*dod.json' > "$out/refresh.patch"
-          size=$(wc -c < "$out/refresh.patch")
-          if [ "$size" -gt 262144 ]; then
-            echo "::error title=The re-earned patch is too large to hand over::$size bytes, above 262144; re-earn in parts with --only."
-            # The patch is withheld (an EMPTY refresh.patch), never cut, so the seal and upload still carry the log.
-            echo "REFRESH WITHHELD: the patch was $size bytes, above 262144; nothing to apply from this run." >> "$out/refresh.log"
-            : > "$out/refresh.patch"
-            exit 1
-          fi
-          if [ -s "$out/refresh.patch" ]; then
-            git diff --stat -- '*dod.json'
-          else
-            echo "::notice title=Nothing to re-earn::no proven row's effect file moved on this branch, or every record already describes its code."
-          fi
-          if [ "$code" -ne 0 ]; then echo "REFRESH RED (exit $code): do not apply this patch; the lines above say why." >> "$out/refresh.log"; fi
-          exit "$code"
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/mutation-proofs-refresh.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name mutation-proofs.refresh.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"

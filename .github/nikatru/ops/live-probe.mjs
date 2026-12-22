@@ -160,8 +160,41 @@ export function validateProbes(doc) {
       if (!l.page || !l.src || !l.attr || typeof l.requireFilled !== 'boolean') errors.push(`${id}: expect.launcher needs page, src, attr and requireFilled`);
       try { new RegExp(l.shape); } catch { errors.push(`${id}: expect.launcher.shape is not a regular expression`); }
     }
+    if (e.freshness !== undefined) errors.push(...freshnessErrors(id, r.method, e.freshness));
   }
   return errors;
+}
+
+/** PURE. The structural rules of an `expect.freshness` judge (O-R52-WEB-021: the status page's outside freshness probe). */
+function freshnessErrors(id, method, f) {
+  const out = [];
+  if (method !== 'GET') out.push(`${id}: a freshness is a GET judge (the document is read, never posted)`);
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return [...out, `${id}: expect.freshness must be an object`];
+  if (typeof f.field !== 'string' || !/^[A-Za-z][A-Za-z0-9_]*$/.test(f.field)) out.push(`${id}: expect.freshness.field must name one top-level key of the JSON body`);
+  if (typeof f.maxAgeHours !== 'number' || !Number.isFinite(f.maxAgeHours) || f.maxAgeHours <= 0) out.push(`${id}: expect.freshness.maxAgeHours must be a positive number`);
+  return out;
+}
+
+/** A timestamp this far AHEAD of the runner's clock is no reading: a clock skew of minutes is tolerated, an hour is not. */
+export const FRESHNESS_FUTURE_SKEW_MS = 15 * MIN;
+
+/**
+ * PURE. The freshness verdict of a JSON body: `{ok, why}`. ⏱ 84104c94 · O-R52-WEB-021 (lane bl-web-1-mnmD1126): the
+ * status page's republisher can die with every slot unseen (a dead dispatcher runs no slot, so nothing reds), and the
+ * page keeps answering 200 with an old verdict. A body that is not JSON, a field that is absent or not a parseable time,
+ * or a time well in the future is UNKNOWN, and UNKNOWN is a failure here — never a pass (review52 class 8).
+ */
+export function freshnessVerdict(body, f, nowMs) {
+  let doc;
+  try { doc = JSON.parse(body); } catch { return { ok: false, why: 'the body is not JSON, so its age is unknown' }; }
+  const raw = doc !== null && typeof doc === 'object' && !Array.isArray(doc) ? doc[f.field] : undefined;
+  const at = typeof raw === 'string' ? Date.parse(raw) : NaN;
+  if (Number.isNaN(at)) return { ok: false, why: `the body carries no parseable \`${f.field}\`, so its age is unknown` };
+  const ageMs = nowMs - at;
+  if (ageMs < -FRESHNESS_FUTURE_SKEW_MS) return { ok: false, why: `\`${f.field}\` ${raw} is ahead of this clock by ${Math.round(-ageMs / MIN)} min, so its age is unknown` };
+  const ageH = Math.max(0, ageMs) / 3_600_000;
+  if (ageH > f.maxAgeHours) return { ok: false, why: `\`${f.field}\` ${raw} is ${ageH.toFixed(1)}h old, past ${f.maxAgeHours}h: the document has stopped being republished` };
+  return { ok: true, why: `\`${f.field}\` ${ageH.toFixed(1)}h old` };
 }
 
 /** PURE. The structural rules of an `expect.marketBook` judge (O-PROD-PROBES-ONE-VANTAGE-1121). */
@@ -266,7 +299,8 @@ export function launcherFindings(html, l) {
 }
 
 /** PURE. One probe's verdict from one answer: `{ok, why}`. `answer` is {status, body} or {error}; `ctx.loc` is the
- *  run's trace country (a marketBook row judges by it; absent = UNKNOWN, not judged). */
+ *  run's trace country (a marketBook row judges by it; absent = UNKNOWN, not judged); `ctx.nowMs` is the run's clock
+ *  (a freshness row judges by it; absent = the wall clock). */
 export function judge(row, answer, ctx = {}) {
   if (!answer || answer.error) return { ok: false, why: `no answer (${answer?.error ?? 'none'})` };
   const e = row.expect;
@@ -298,6 +332,10 @@ export function judge(row, answer, ctx = {}) {
   if (e.launcher) {
     const f = launcherFindings(body, e.launcher);
     if (f.length) return { ok: false, why: `HTTP ${answer.status} but the page ${f.join('; ')}` };
+  }
+  if (e.freshness) {
+    const v = freshnessVerdict(body, e.freshness, ctx.nowMs ?? Date.now());
+    return { ok: v.ok, why: v.ok ? `HTTP ${answer.status}, ${v.why}` : `HTTP ${answer.status} but ${v.why}` };
   }
   return { ok: true, why: `HTTP ${answer.status}` };
 }
@@ -516,7 +554,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   ]);
   const trace = parseTrace(traceAnswer);
   console.log(vantageLine(trace, vantage));
-  const results = doc.rows.map((row, i) => ({ id: row.id, ...judge(row, answers[i], trace), ...(row.alert === 'once-per-state' ? { oncePerState: true } : {}) }));
+  const results = doc.rows.map((row, i) => ({ id: row.id, ...judge(row, answers[i], { ...trace, nowMs }), ...(row.alert === 'once-per-state' ? { oncePerState: true } : {}) }));
   for (const r of results) console.log(`  ${r.ok ? 'ok  ' : 'FAIL'} ${r.id} — ${r.why}`);
 
   const { state, alerts } = decide(prev, results, nowMs, doc.alerting);

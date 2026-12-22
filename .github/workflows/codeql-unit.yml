@@ -142,11 +142,13 @@ jobs:
           PR_NUMBER: ${{ github.event.client_payload.pr }}
           PRIVATE_REPO: ${{ env.NIKATRU_PRIVATE_REPO }}
           BASE_SHA: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_sha || '') }}
+          PR_HEAD: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.sha || '') }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           if [ -n "$PRIVATE_REPO" ]; then
+            BASE_SHA="$(node tooling/ci/pr-range-base.mjs --base "$BASE_SHA" --pr-head "$PR_HEAD")"
             git diff --name-status -M "$BASE_SHA...HEAD" | awk -F'\t' '{ if ($1 ~ /^[RC]/) print $3 "\t" $2; else print $2 "\t" }' > "$RUNNER_TEMP/files.tsv"
             wc -l < "$RUNNER_TEMP/files.tsv" | tr -d ' ' > "$RUNNER_TEMP/changed-files.txt"
           else

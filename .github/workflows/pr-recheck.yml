@@ -3,7 +3,7 @@
 
 name: PR re-check (gate-only re-judge of the PR head)
 
-run-name: "${{ github.event.client_payload.ref && (startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(github.event.client_payload.ref, 'refs/heads/club/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/train/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/integ/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/club-') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(github.event.client_payload.ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ') || '[pr] ' }}PR recheck · ${{ github.event.client_payload.head_sha }} (PR #${{ github.event.client_payload.pr }})"
+run-name: "${{ github.event.client_payload.ref && (startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(github.event.client_payload.ref, 'refs/heads/club/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/train/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/integ/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/club-') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/') && '[land] ' || startsWith(github.event.client_payload.ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(github.event.client_payload.ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ') || '[pr] ' }}PR recheck · ${{ github.event.client_payload.head_sha }} (PR #${{ github.event.client_payload.pr }})"
 
 on:
   repository_dispatch:
@@ -137,8 +137,11 @@ jobs:
           # The command is passed whole, so `gh api --paginate …per_page=50` stays on the line assert-run-jobs-reader reads.
           RETRY_GAPS_S="1 2"
           read_attempts=3
-          gh_read() {
-            local what="$1" out errf gap why attempt=0
+          # gh_try <what failed> gh <args…>: gh_read's attempts without its UNKNOWN. Prints gh's stdout and returns 0; past the
+          # last attempt of a retryable answer returns 1, on any other failure 2, with GH_TRY_WHY = gh's first error line.
+          gh_try() {
+            local what="$1" out errf gap attempt=0
+            GH_TRY_WHY=""
             shift
             errf=$(mktemp)
             for gap in $RETRY_GAPS_S -; do
@@ -148,17 +151,27 @@ jobs:
                 printf '%s' "$out"
                 return 0
               fi
-              why=$(head -n 1 "$errf" | tr -cd '[:print:]' | cut -c1-160)
-              if [ "$gap" = - ] || [ "$attempt" -ge "$read_attempts" ] || ! grep -Eqi 'HTTP (5[0-9]{2}|429)|connection reset|connection refused|i/o timeout|TLS handshake timeout|unexpected EOF|context deadline exceeded' "$errf"; then
-                echo "$what: the read failed (attempt $attempt of $read_attempts): ${why:-gh failed}" >&2
-                break
+              GH_TRY_WHY=$(head -n 1 "$errf" | tr -cd '[:print:]' | cut -c1-160)
+              if ! grep -Eqi 'HTTP (5[0-9]{2}|429)|connection reset|connection refused|i/o timeout|TLS handshake timeout|unexpected EOF|context deadline exceeded' "$errf"; then
+                echo "$what: the read failed (attempt $attempt of $read_attempts): ${GH_TRY_WHY:-gh failed}" >&2
+                rm -f "$errf"
+                return 2
+              fi
+              if [ "$gap" = - ] || [ "$attempt" -ge "$read_attempts" ]; then
+                echo "$what: the read failed (attempt $attempt of $read_attempts): ${GH_TRY_WHY:-gh failed}" >&2
+                rm -f "$errf"
+                return 1
               fi
               gap=$(( gap * retry_base_s ))
-              echo "$what: GitHub answered ${why:-an error}, a retryable answer (attempt $attempt of $read_attempts): asking again in ${gap}s" >&2
+              echo "$what: GitHub answered ${GH_TRY_WHY:-an error}, a retryable answer (attempt $attempt of $read_attempts): asking again in ${gap}s" >&2
               sleep "$gap"
             done
             rm -f "$errf"
-            unknown "$what (${why:-gh failed})"
+            return 1
+          }
+          gh_read() {
+            local what="$1"
+            gh_try "$@" || unknown "$what (${GH_TRY_WHY:-gh failed})"
           }
 
           # Run $1 as {status, jobs:[{name, databaseId, status, startedAt}]} (the shape `gh run view --json status,jobs` had).
@@ -167,17 +180,40 @@ jobs:
           # run is read alone, then its latest jobs in pages of 50 (tooling/ops/run-jobs.mjs JOB_PAGE_SIZE), each read
           # bounded-retried by gh_read. The pages must add up to the run's total_count: a short read is UNKNOWN, never judged on
           # the jobs it happened to see (a missing gate job would read as "absent", which exits 0).
+          # ci-reliability-1128 (O-PR-RECHECK-502-ON-BIG-RUNS, its ALSO limb): a run-level list that still answers
+          # a retryable answer (a 5xx, a 429, a dropped connection) past the retry is read again as its attempt's list, actions/runs/<id>/attempts/<run_attempt>/jobs, in pages of
+          # 30 (run-jobs.mjs FALLBACK_JOB_PAGE_SIZE), bounded-retried the same way, after the same run-level list in pages of 30. CI run 43919246308 (111 jobs, attempt 2)
+          # answered jobs?per_page=100 with 502 on every read 18:13Z-18:19Z on 11-16 while per_page=30 and the attempt list
+          # answered 200. Only a retryable answer past the plan falls back (a 4xx, a malformed page, a short list are answers), only with the run's own
+          # run_attempt (a run read without one stays UNKNOWN), and the attempt's pages must add up to ITS total_count as well.
+          # The run-level page stays JOB_PAGE_SIZE (50): the shared constant moves with the money readers, in their own round.
           run_view() {
-            local run="$1" meta status body n jobs
+            local run="$1" meta status attempt body n jobs
             meta=$(gh_read "run $run could not be read" gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run") || exit 1
             status=$(jq -r 'try (if (.status | type) == "string" then .status else "" end) catch ""' <<<"$meta") || status=""
             [ -n "$status" ] || unknown "run $run is not a run"
-            body=$(gh_read "the jobs of run $run could not be read" gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=50") || exit 1
-            jobs=$(jq -cs --arg s "$GATE_READ_STEP" 'try (if length > 0 and all(.[]; (.jobs | type) == "array" and (.total_count | type) == "number") then {total: ([.[].total_count] | max), jobs: [.[].jobs[] | {name, databaseId: .id, status, startedAt: .started_at, readAt: ([.steps[]? | select(.name == $s) | .started_at] | if length == 1 and (.[0] | type) == "string" and (.[0] | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$")) then (.[0] | sub("\\.[0-9]+Z$"; "Z")) else "-" end)}]} else "" end) catch ""' <<<"$body") || jobs=""
+            local rc=0 attempt path prev=""
+            attempt=$(jq -r 'try (if (.run_attempt | type) == "number" and .run_attempt >= 1 and .run_attempt == (.run_attempt | floor) then (.run_attempt | tostring) else "" end) catch ""' <<<"$meta") || attempt=""
+            # The run-level latest list in pages of 50, then, ONLY when it kept answering a retryable error past the plan, the
+            # same list in pages of 30 (run-jobs.mjs FALLBACK_JOB_PAGE_SIZE), then the latest attempt's own list, which is what
+            # filter=latest reads (run-jobs.mjs collectRunJobsOrAttempt's fallback, with one more page size first). ONE read site for all three, as one
+            # continued command: the raw `gh api` ratchet (gh-one-client.test.mjs) counts sites, and assert-run-jobs-reader G2
+            # reads each path's whole command for `gh api --paginate`.
+            for path in "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=50" \
+                "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=30" \
+                ${attempt:+"repos/$GITHUB_REPOSITORY/actions/runs/$run/attempts/$attempt/jobs?per_page=30"}; do [ "$rc" != 1 ] || echo "the jobs of run $run kept answering a retryable error past the plan (${prev#*/actions/runs/}): reading ${path#*/actions/runs/}" >&2; rc=0; prev="$path"; \
+              body=$(gh_try "the jobs of run $run could not be read (${path#*/actions/runs/})" gh api --paginate "$path") || rc=$?; \
+              [ "$rc" = 1 ] || break; done
+            if [ "$rc" != 0 ]; then
+              if [ "$rc" = 1 ] && [ -n "$attempt" ]; then unknown "the jobs of run $run could not be read in pages of 50 or 30, nor attempt $attempt's own list"; fi
+              unknown "the jobs of run $run could not be read (the read's first error line is above)"
+            fi
+            jobs=$(jq -cs --arg s "$GATE_READ_STEP" 'try (if length > 0 and all(.[]; (.jobs | type) == "array" and (.total_count | type) == "number") then {total: ([.[].total_count] | max), jobs: [.[].jobs[] | {name, databaseId: .id, status, conclusion: (if (.conclusion | type) == "string" then .conclusion else null end), attempt: (if (.run_attempt | type) == "number" then .run_attempt else null end), startedAt: .started_at, readAt: ([.steps[]? | select(.name == $s) | .started_at] | if length == 1 and (.[0] | type) == "string" and (.[0] | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$")) then (.[0] | sub("\\.[0-9]+Z$"; "Z")) else "-" end)}]} else "" end) catch ""' <<<"$body") || jobs=""
             [ -n "$jobs" ] && [ "$jobs" != '""' ] || unknown "run $run has no single $NIKATRU_GATE_JOB job: its jobs are not a job list"
             n=$(jq -r 'if (.jobs | length) == .total then "ok" else "\(.jobs | length) of \(.total)" end' <<<"$jobs")
             [ "$n" = ok ] || unknown "the jobs of run $run read short ($n): run $run listed fewer jobs than its total_count"
-            jq -c --arg s "$status" '{status: $s, jobs: .jobs}' <<<"$jobs"
+            # A re-run run can list a gate job per attempt, so per job name only its highest run_attempt is kept (two in one attempt stay UNKNOWN).
+            jq -c --arg s "$status" --arg a "${attempt:--}" '{status: $s, attempt: $a, jobs: ((reduce .jobs[] as $j ({}; .[$j.name] = ([.[$j.name] // 0, ($j.attempt // 0)] | max))) as $m | [.jobs[] | select((.attempt // 0) == $m[.name])])}' <<<"$jobs"
           }
 
           # (d) when no status names a run and none is running: THIS PR's newest root run of the head, of any status, from
@@ -210,6 +246,17 @@ jobs:
             st=$(jq -r --arg n "$NIKATRU_GATE_JOB" 'try ([.jobs[] | select(.name == $n)] as $g | if ($g | length) == 0 then "absent" elif ($g | length) == 1 and ($g[0].status | type) == "string" then $g[0].status else "" end) catch ""' <<<"$view") || st=""
             [ -n "$st" ] || unknown "run $run has more than one $NIKATRU_GATE_JOB job, or is not a run"
             printf '%s' "$st"
+          }
+
+          # (h) true when attempt $1 of a run is a positive integer HIGHER than attempt $2 of the gate job read: a new attempt.
+          # Anything unreadable ("-") is not proof of one.
+          # The lead's re-run attempt-cap item (lane r3-code-1221): the ONE re-run ceiling every re-runner reads, from the run's own run_attempt:
+          # at or past it nothing re-runs the run (tooling/boxes/boxa/rerun-gate.mjs SHARED_ATTEMPT_CAP; this script runs inline in
+          # the shell with no checkout, so the value is written here and pr-recheck.test.mjs holds it equal to that constant).
+          RERUN_ATTEMPT_CAP=4
+
+          is_new_attempt() {
+            [[ "$1" =~ ^[1-9][0-9]{0,4}$ ]] && [[ "$2" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$1" -gt "$2" ]
           }
 
           prefix="${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY/actions/runs/"
@@ -268,15 +315,47 @@ jobs:
             # (e) named a newer run of this PR's head whose gate may hold the old body's verdict: act on it.
             if [ -n "$pinned" ] && [ "$pinned" -gt "$id" ]; then id="$pinned"; fi
             view=$(run_view "$id") || exit 1
-            gate=$(jq -r --arg n "$NIKATRU_GATE_JOB" 'try ([.jobs[] | select(.name == $n)] as $g | if ($g | length) == 1 then "\(.status) \($g[0].databaseId) \($g[0].status) \(if ($g[0].startedAt | type) == "string" and ($g[0].startedAt | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")) then $g[0].startedAt else "-" end) \($g[0].readAt // "-")" else "" end) catch ""' <<<"$view") || gate=""
-            [ -n "$gate" ] || unknown "run $id has no single $NIKATRU_GATE_JOB job"
-            read -r run_status job_id job_status job_started read_at <<<"$gate"
+            gate=$(jq -r --arg n "$NIKATRU_GATE_JOB" 'try ([.jobs[] | select(.name == $n)] as $g | if ($g | length) == 1 then "\(.status) \($g[0].databaseId) \($g[0].status) \(if ($g[0].startedAt | type) == "string" and ($g[0].startedAt | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")) then $g[0].startedAt else "-" end) \($g[0].readAt // "-") \(.attempt // "-") \($g[0].attempt // "-") \($g[0].conclusion // "-")" else "" end) catch ""' <<<"$view") || gate=""
+            if [ -z "$gate" ]; then
+              # IMP-L219: a re-run attempt that has not created its gate job yet holds none in its LATEST jobs (filter=latest): that
+              # run's own gate judges this head when it gets there, so it is skipped, never UNKNOWN. A completed run still needs one.
+              run_now=$(jq -r 'try (if (.status | type) == "string" and ([.jobs[] | select(.name == $n)] | length) == 0 then .status else "" end) catch ""' --arg n "$NIKATRU_GATE_JOB" <<<"$view") || run_now=""
+              case "$run_now" in
+                queued | in_progress | waiting | pending | requested)
+                  echo "::notice title=pr-recheck skipped::run $id is $run_now and has not created its $NIKATRU_GATE_JOB job yet (a re-run attempt): its own $NIKATRU_GATE_JOB judges this head; nothing re-run"
+                  exit 0
+                  ;;
+              esac
+              unknown "run $id has no single $NIKATRU_GATE_JOB job"
+            fi
+            read -r run_status job_id job_status job_started read_at run_attempt job_attempt job_conclusion <<<"$gate"
             case "$job_status" in
               queued | waiting | pending | requested)
                 echo "$NIKATRU_GATE_JOB of run $id is $job_status: it has not read the body yet, and reads it live; nothing re-run"
                 exit 0
                 ;;
             esac
+            # (h) IMP-Q09: the RUN is queued again AND its run_attempt is HIGHER than the attempt of the gate job filter=latest
+            # lists: a new attempt (a re-run) was requested and its jobs are not created yet. Waiting on it raced a saturated
+            # queue to the deadline and went red; re-running the gate now would collide with that attempt, whose own gate job
+            # reads the body live: a notice, exit 0. The status alone is not proof (review item 4): an attempt that is not
+            # higher, or one that cannot be read, waits as (b) does. Nor is a higher attempt proof that the GATE re-runs
+            # (rr1895-1cf98254-c3): "Re-run failed jobs" keeps a gate job that SUCCEEDED, whose verdict is the old body's. Only
+            # a gate that ended red (failure, cancelled, timed_out) is re-run by every kind of re-run; anything else waits.
+            gate_red=""
+            case "$job_conclusion" in
+              failure | cancelled | timed_out | startup_failure)
+                gate_red=1
+                ;;
+            esac
+            if is_new_attempt "$run_attempt" "$job_attempt" && [ -n "$gate_red" ]; then
+              case "$run_status" in
+                queued | waiting | pending | requested)
+                  echo "::notice::run $id is $run_status again at attempt $run_attempt (its $NIKATRU_GATE_JOB read is attempt $job_attempt): that attempt's own $NIKATRU_GATE_JOB reads the body live when it runs; nothing re-run"
+                  exit 0
+                  ;;
+              esac
+            fi
             if [ "$run_status" = completed ] && [ "$job_status" = completed ]; then
               read_live
               still_ours
@@ -311,7 +390,27 @@ jobs:
                   exit 0
                 fi
               fi
-              gh run rerun "$id" --job "$job_id" --repo "$GITHUB_REPOSITORY"
+              # the shared re-run cap, read from the run's own attempt BEFORE any re-run: an unreadable attempt is never attempt 1.
+              if ! [[ "${run_attempt:-}" =~ ^[1-9][0-9]{0,4}$ ]]; then
+                echo "::error::run $id's run_attempt could not be read (${run_attempt:--}): the shared re-run cap cannot be judged; nothing re-run"
+                exit 1
+              fi
+              if [ "$run_attempt" -ge "$RERUN_ATTEMPT_CAP" ]; then
+                echo "::error::run $id is at attempt $run_attempt, at or past the shared re-run cap of $RERUN_ATTEMPT_CAP: refused, nothing re-run (re-run it by hand once the reason it keeps failing is read)"
+                exit 1
+              fi
+              if ! gh run rerun "$id" --job "$job_id" --repo "$GITHUB_REPOSITORY"; then
+                # (h) IMP-Q09: refused because another re-run of run $id started between the read above and this call. Read
+                # it once: an attempt above the RUN's read (not its gate's, which an earlier partial re-run may leave behind) is new.
+                now=$(run_view "$id" 2>/dev/null | jq -r 'try "\(.status) \(.attempt)" catch ""') || now=""
+                read -r now_status now_attempt <<<"$now"
+                if is_new_attempt "${now_attempt:--}" "$run_attempt"; then
+                  echo "::notice::run $id was re-run by another caller first (now ${now_status:-?} at attempt $now_attempt; the gate this recheck read is attempt $job_attempt): that attempt's $NIKATRU_GATE_JOB reads the body live; nothing re-run"
+                  exit 0
+                fi
+                echo "::error::the re-run of $NIKATRU_GATE_JOB of run $id was refused, and the run reads ${now_status:-unreadable} at attempt ${now_attempt:--}, not a new attempt over $run_attempt"
+                exit 1
+              fi
               echo "re-ran $NIKATRU_GATE_JOB of run $id for $NIKATRU_P_HEAD_SHA: it reads the body as it is now"
               exit 0
             fi

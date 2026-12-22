@@ -395,6 +395,7 @@ jobs:
         env:
           MACHINERY: ${{ inputs.machinery_sha }}
           PEER: ${{ matrix.peer }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -418,6 +419,7 @@ jobs:
         id: dart
         env:
           PEER: ${{ matrix.peer }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -450,6 +452,8 @@ jobs:
       - name: Activate melos
         timeout-minutes: 2
         if: steps.dart.outputs.dart == 'true'
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -462,6 +466,7 @@ jobs:
         env:
           PINNED_TOOL_GITHUB_TOKEN: ${{ github.token }}
           PEER: ${{ matrix.peer }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -475,6 +480,7 @@ jobs:
           PINNED_TOOL_GITHUB_TOKEN: ${{ github.token }}
           MACHINERY: ${{ inputs.machinery_sha }}
           PEER: ${{ matrix.peer }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -487,6 +493,7 @@ jobs:
         id: verdict
         env:
           PEER: ${{ matrix.peer }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -497,6 +504,8 @@ jobs:
       - name: Put the tree back at main
         timeout-minutes: 1
         if: always()
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -513,6 +522,7 @@ jobs:
           OUTCOME: ${{ steps.verdict.outcome }}
           INDEX: ${{ strategy.job-index }}
           PEER: ${{ matrix.peer }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'

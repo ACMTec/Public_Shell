@@ -3,7 +3,7 @@
   "bridgeUrl": "https://gh-bridge.nikatru.workers.dev/report",
   "postTimeoutS": 30,
   "prefix": "nikatru-detail-",
-  "slots": 32,
+  "slots": 48,
   "earlySlots": 4,
   "sendBudgetS": 360,
   "redLogBudgetS": 240,
@@ -20,13 +20,6 @@
       "context": "e2e/live-slot",
       "members": [
         "e2e.live-slot."
-      ]
-    },
-    {
-      "job": "last-green",
-      "context": "e2e/last-green",
-      "members": [
-        "e2e.last-green."
       ]
     },
     {

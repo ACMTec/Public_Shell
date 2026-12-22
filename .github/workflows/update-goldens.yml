@@ -5,7 +5,7 @@ env:
 
 name: Update goldens
 
-run-name: "${{ !(github.event.client_payload.pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || !(github.event.client_payload.sha) && '[hand] ' || startsWith(github.event.client_payload.ref, 'refs/tags/') && '[tag] ' || '[main] ') || !(github.event.client_payload.ref) && '[pr] ' || startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(github.event.client_payload.ref, 'refs/heads/club/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/train/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/integ/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/club-') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(github.event.client_payload.ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Update goldens [${{ (inputs.ref) }}] · ${{ github.event.client_payload.sha }}"
+run-name: "${{ !(github.event.client_payload.pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || !(github.event.client_payload.sha) && '[hand] ' || startsWith(github.event.client_payload.ref, 'refs/tags/') && '[tag] ' || '[main] ') || !(github.event.client_payload.ref) && '[pr] ' || startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(github.event.client_payload.ref, 'refs/heads/club/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/train/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/integ/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/club-') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/') && '[land] ' || startsWith(github.event.client_payload.ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(github.event.client_payload.ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Update goldens [${{ (inputs.ref) }}] · ${{ github.event.client_payload.sha }}"
 
 on:
   workflow_dispatch:
@@ -157,54 +157,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          # The ref must be a BRANCH at exactly what was checked out: the tip the
-          # checkout fetched for refs/heads/$REF, on a local branch of that name.
-          # apply-goldens.mjs re-reads the live tip before it pushes, so a branch
-          # that moves after this point is refused there, never overwritten.
-          tip="$(git rev-parse --verify --quiet "refs/remotes/origin/$REF^{commit}" || true)"
-          head="$(git rev-parse HEAD)"
-          branch="$(git symbolic-ref --quiet --short HEAD || true)"
-          if [ -z "$tip" ] || [ "$tip" != "$head" ] || [ "$branch" != "$REF" ]; then
-            echo "::error title=Refused::'$REF' is not a branch checked out at its fetched tip (HEAD $head on '${branch:-a detached HEAD}'; origin/$REF is '${tip:-nothing}')."
-            exit 1
-          fi
-          # The shell's private upload runs the BRANCH's tooling/ops/bridge-artifact.mjs
-          # (gen-public-shell.mjs); a branch cut before it existed is refused now,
-          # not after thirty minutes of Flutter.
-          if [ -n "${NIKATRU_PRIVATE_REPO:-}" ] && [ ! -f tooling/ops/bridge-artifact.mjs ]; then
-            echo "::error title=Refused::'$REF' has no tooling/ops/bridge-artifact.mjs, which stores the PNGs in the bridge's private home. Merge main into the branch, then dispatch again."
-            exit 1
-          fi
-          # commit mode runs the BRANCH's tooling/ops/bridge-propose.mjs (the proposal step below).
-          # It must be one that sends the job's OIDC token (the bridge proposes for the caller's own run only) and reads
-          # the paths one per line (propose-door-followups); an older branch's client is refused here, not at the door.
-          if [ "$MODE" = "commit" ] && { [ ! -f tooling/ops/bridge-propose.mjs ] || ! grep -q 'NIKATRU_PROPOSE_PATH_LINES' tooling/ops/bridge-propose.mjs || ! grep -q 'x-bridge-oidc' tooling/ops/bridge-propose.mjs; }; then
-            echo "::error title=Refused::'$REF' has no tooling/ops/bridge-propose.mjs that sends the job's OIDC token and reads NIKATRU_PROPOSE_PATH_LINES, which the bridge needs to open the pull request. Merge main into the branch, or dispatch with mode=artifact."
-            exit 1
-          fi
-          read -r -a tests <<< "$TESTS"
-          if [ "${#tests[@]}" -eq 0 ]; then
-            echo "::error title=Refused::tests is empty."
-            exit 1
-          fi
-          : > "$RUNNER_TEMP/plan.tsv"
-          for t in "${tests[@]}"; do
-            if ! grep -Eq '^(apps|packages)/[a-z][a-z0-9_]*/test/([A-Za-z0-9_]+/)*[A-Za-z0-9_]+_test\.dart$' <<<"$t"; then
-              echo "::error title=Refused::'$t' is not apps/<id>/test/..._test.dart or packages/<name>/test/..._test.dart."
-              exit 1
-            fi
-            if [ ! -f "$t" ]; then
-              echo "::error title=Refused::'$t' does not exist on $REF."
-              exit 1
-            fi
-            pkg="$(printf '%s' "$t" | cut -d/ -f1,2)"
-            printf '%s\t%s\n' "$pkg" "${t#"$pkg"/}" >> "$RUNNER_TEMP/plan.tsv"
-          done
-          cut -f1 "$RUNNER_TEMP/plan.tsv" | sort -u > "$RUNNER_TEMP/packages.txt"
-          echo "Packages:"
-          cat "$RUNNER_TEMP/packages.txt"
-          echo "sha=$head" >> "$GITHUB_OUTPUT"
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/update-goldens-regenerate-plan.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name update-goldens.regenerate.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -233,7 +186,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name update-goldens.regenerate.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -270,41 +223,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          git ls-files -z --modified --others --exclude-standard | sort -zu | while IFS= read -r -d '' f; do
-            if [ -e "$f" ]; then printf '%s %s\n' "$(sha256sum < "$f" | cut -c1-64)" "$f"; else printf 'deleted %s\n' "$f"; fi
-          done > "$RUNNER_TEMP/after.txt"
-          comm -13 <(sort "$RUNNER_TEMP/before.txt") <(sort "$RUNNER_TEMP/after.txt") | cut -d' ' -f2- | sort -u > "$RUNNER_TEMP/changed.txt"
-          bad=0
-          while IFS= read -r f; do
-            ok=0
-            if [ -f "$f" ]; then
-              while IFS= read -r pkg; do
-                case "$f" in
-                  "$pkg"/test/*goldens/*.png)
-                    if grep -Eq '^([A-Za-z0-9_]+/)*goldens/[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*\.png$' <<<"${f#"$pkg"/test/}"; then ok=1; fi ;;
-                esac
-              done < "$RUNNER_TEMP/packages.txt"
-            fi
-            if [ "$ok" -eq 0 ]; then
-              echo "::error title=Refused: not a golden PNG of a tested package::$f"
-              bad=1
-            fi
-          done < "$RUNNER_TEMP/changed.txt"
-          if [ "$bad" -ne 0 ]; then
-            exit 1
-          fi
-          count="$(grep -c . "$RUNNER_TEMP/changed.txt" || true)"
-          echo "Changed golden PNGs: $count"
-          cat "$RUNNER_TEMP/changed.txt"
-          echo "count=$count" >> "$GITHUB_OUTPUT"
-          # One path per line (the proposal reads NIKATRU_PROPOSE_PATH_LINES): the regex above admits no whitespace,
-          # so no name is split, and none can end the multi-line output early.
-          {
-            echo 'paths<<NIKATRU_PATHS_EOF'
-            cat "$RUNNER_TEMP/changed.txt"
-            echo 'NIKATRU_PATHS_EOF'
-          } >> "$GITHUB_OUTPUT"
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/update-goldens-regenerate-delta.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name update-goldens.regenerate.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -334,37 +253,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/goldens"
-          while IFS= read -r f; do
-            mkdir -p "$RUNNER_TEMP/goldens/$(dirname "$f")"
-            cp -- "$f" "$RUNNER_TEMP/goldens/$f"
-          done < "$RUNNER_TEMP/changed.txt"
-          read -r -a tests <<< "$TESTS"
-          {
-            printf 'run %s\n' "$GITHUB_RUN_ID"
-            printf 'attempt %s\n' "$GITHUB_RUN_ATTEMPT"
-            printf 'ref %s\n' "$REF"
-            printf 'sha %s\n' "$SHA"
-            for t in "${tests[@]}"; do printf 'test %s\n' "$t"; done
-            while IFS= read -r f; do printf 'file %s %s\n' "$(sha256sum < "$f" | cut -c1-64)" "$f"; done < "$RUNNER_TEMP/changed.txt"
-          } > "$RUNNER_TEMP/goldens/goldens-run.txt"
-          : > "$RUNNER_TEMP/deltas.txt"
-          while IFS= read -r f; do
-            after="$(wc -c < "$f" | tr -d ' ')"
-            if git cat-file -e "${SHA}:${f}" 2>/dev/null; then
-              printf 'delta modified %s %s %s\n' "$(git cat-file -s "${SHA}:${f}")" "$after" "$f"
-            else
-              printf 'delta new %s %s\n' "$after" "$f"
-            fi
-          done < "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/deltas.txt"
-          cat "$RUNNER_TEMP/deltas.txt" >> "$RUNNER_TEMP/goldens/goldens-run.txt"
-          cat "$RUNNER_TEMP/deltas.txt"
-          {
-            echo 'deltas<<NIKATRU_DELTAS_EOF'
-            cat "$RUNNER_TEMP/deltas.txt"
-            echo 'NIKATRU_DELTAS_EOF'
-          } >> "$GITHUB_OUTPUT"
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/update-goldens-regenerate-stage.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name update-goldens.regenerate.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"

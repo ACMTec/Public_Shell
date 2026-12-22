@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: d5c92aef5c28e658abdee69e949d5c1ff05f50de55d80ad52d85c3545c40efcf
+  NIKATRU_SHELL_FINGERPRINT: 4757e05018ae6e07422f56f35d8c639a91b17bd052ad8f8391ea20fae0e6aa77
 
 name: Part of CI · Deploy web
 
@@ -150,7 +150,7 @@ jobs:
   deploy-web:
     name: Build & deploy web to Cloudflare Pages
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 110
     needs: prepare
     environment: production
     permissions:
@@ -241,7 +241,8 @@ jobs:
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node tooling/ci/plan-deploy.mjs ${{ matrix.app }}-web --recipe deploy-web.yml
+          APP: ${{ matrix.app }}
+        run: node tooling/ci/plan-deploy.mjs "${APP}"-web --recipe deploy-web.yml
       - name: The web waits for the Workers when the API request contract changed
         if: steps.plan.outputs.deploy == 'true'
         working-directory: .
@@ -256,7 +257,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
-        run: node tooling/web/connect-origins.mjs --app ${{ matrix.app }} --check --emit-connect >> "$GITHUB_OUTPUT"
+          APP: ${{ matrix.app }}
+        run: node tooling/web/connect-origins.mjs --app "${APP}" --check --emit-connect >> "$GITHUB_OUTPUT"
       - name: Verify private main's composite actions are the checked-out tree (generated)
         if: steps.plan.outputs.deploy == 'true'
         shell: bash
@@ -278,22 +280,28 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
-      - run: flutter pub get --enforce-lockfile
+      - run: node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
         if: steps.plan.outputs.deploy == 'true'
       - name: Derive the release line from pubspec
         if: steps.plan.outputs.deploy == 'true'
         id: ver
         working-directory: .
-        run: node tooling/ci/assert-app-versioning.mjs --emit apps/${{ matrix.app }} >> "$GITHUB_OUTPUT"
+        env:
+          APP: ${{ matrix.app }}
+        run: node tooling/ci/assert-app-versioning.mjs --emit apps/"${APP}" >> "$GITHUB_OUTPUT"
       - name: Resolve this app's base href from the catalogue
         if: steps.plan.outputs.deploy == 'true'
         id: base
         working-directory: .
-        run: node tooling/ci/assert-catalog-reachable.mjs --emit-base-href ${{ matrix.app }} >> "$GITHUB_OUTPUT"
+        env:
+          APP: ${{ matrix.app }}
+        run: node tooling/ci/assert-catalog-reachable.mjs --emit-base-href "${APP}" >> "$GITHUB_OUTPUT"
       - name: The API base the build composes, into the job's environment before the build
         if: steps.plan.outputs.deploy == 'true'
         working-directory: .
-        run: node tooling/ci/flutter-release-build.mjs --emit-env API_BASE_URL ${{ matrix.app }} >> "$GITHUB_ENV"
+        env:
+          APP: ${{ matrix.app }}
+        run: node tooling/ci/flutter-release-build.mjs --emit-env API_BASE_URL "${APP}" >> "$GITHUB_ENV"
       - name: Build web (release, no service worker)
         if: steps.plan.outputs.deploy == 'true'
         working-directory: .
@@ -304,7 +312,8 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
           TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
-        run: node tooling/ci/flutter-release-build.mjs ${{ matrix.app }} web web
+          APP: ${{ matrix.app }}
+        run: node tooling/ci/flutter-release-build.mjs "${APP}" web web
       - name: Verify private main's composite actions are the checked-out tree (generated)
         if: steps.plan.outputs.deploy == 'true'
         shell: bash
@@ -319,6 +328,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         if: steps.plan.outputs.deploy == 'true'
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
@@ -330,10 +341,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP: ${{ matrix.app }}
         run: |
           set -uo pipefail
           node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --prefix tooling/wrangler || { echo "::error title=Font mirror::the tooling/wrangler island did not install from its lockfile."; exit 1; }
-          node tooling/web/self-host-fallback-fonts.mjs apps/${{ matrix.app }}/build/web --mirror "$RUNNER_TEMP/font-mirror" --mirror-r2
+          node tooling/web/self-host-fallback-fonts.mjs apps/"${APP}"/build/web --mirror "$RUNNER_TEMP/font-mirror" --mirror-r2
       - name: Install glitchtip-cli (pinned by version AND by digest)
         if: steps.plan.outputs.deploy == 'true'
         working-directory: .
@@ -346,12 +358,16 @@ jobs:
       - name: Fingerprint the heavy assets (content-hashed names, cached for a year)
         if: steps.plan.outputs.deploy == 'true'
         working-directory: .
-        run: node tooling/web/fingerprint-web-build.mjs apps/${{ matrix.app }}/build/web
+        env:
+          APP: ${{ matrix.app }}
+        run: node tooling/web/fingerprint-web-build.mjs apps/"${APP}"/build/web
       - name: Launch the built bundle once, before it is published
         if: steps.plan.outputs.deploy == 'true'
         working-directory: .
+        env:
+          APP: ${{ matrix.app }}
         run: >
-          node tooling/smoke/smoke-web-artifact.mjs apps/${{ matrix.app }}/build/web
+          node tooling/smoke/smoke-web-artifact.mjs apps/"${APP}"/build/web
           --build-name ${{ steps.ver.outputs.release_line }}.${{ github.run_number }}
           ${{ steps.connect.outputs.connect }}
       - name: Create and finalize the GlitchTip release
@@ -425,12 +441,15 @@ jobs:
         working-directory: .
         env:
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
-        run: node tooling/web/write-crash-dsn.mjs apps/${{ matrix.app }}/build/web --release "$release"
+          APP: ${{ matrix.app }}
+        run: node tooling/web/write-crash-dsn.mjs apps/"${APP}"/build/web --release "$release"
       - name: Hold the bundle to its byte budget
         if: steps.plan.outputs.deploy == 'true'
         working-directory: .
+        env:
+          APP: ${{ matrix.app }}
         run: |
-          PERF_BUDGET_BASE="$(git rev-parse --verify HEAD^1)" node tooling/web/perf-budget.mjs --measure apps/${{ matrix.app }}/build/web --app ${{ matrix.app }}
+          PERF_BUDGET_BASE="$(git rev-parse --verify HEAD^1)" node tooling/web/perf-budget.mjs --measure apps/"${APP}"/build/web --app "${APP}"
       - name: Ensure the Pages project exists (Direct Upload, idempotent)
         if: steps.plan.outputs.deploy == 'true'
         working-directory: .
@@ -454,7 +473,9 @@ jobs:
         if: steps.plan.outputs.deploy == 'true'
         id: target
         working-directory: .
-        run: node tooling/ci/assert-catalog-reachable.mjs --emit-url ${{ matrix.app }} >> "$GITHUB_OUTPUT"
+        env:
+          APP: ${{ matrix.app }}
+        run: node tooling/ci/assert-catalog-reachable.mjs --emit-url "${APP}" >> "$GITHUB_OUTPUT"
       - name: Read the platform API's origin from the register
         if: steps.plan.outputs.deploy == 'true'
         id: platform
@@ -481,12 +502,14 @@ jobs:
         id: smoke
         if: steps.plan.outputs.deploy == 'true'
         working-directory: .
+        env:
+          APP: ${{ matrix.app }}
         run: >
           node tooling/ops/post-deploy-smoke.mjs
           --url ${{ steps.target.outputs.site_url }}/version.json
           --field build_number
           --expect ${{ github.run_number }}
-          --bundle-dir apps/${{ matrix.app }}/build/web
+          --bundle-dir apps/"${APP}"/build/web
       - name: The bytes the CDN serves are within the wire budget
         id: wire
         if: steps.plan.outputs.deploy == 'true'
@@ -501,7 +524,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PAGES_DEPLOYMENT_ID: ${{ steps.deploy.outputs.pages-deployment-id }}
-        run: node tooling/ci/record-deployment.mjs ${{ matrix.app }}-web ${{ steps.target.outputs.site_url }} --pages-deployment-id "$PAGES_DEPLOYMENT_ID" --recipe deploy-web.yml --smoke-outcome "${{ steps.smoke.outcome }}"
+          APP: ${{ matrix.app }}
+        run: node tooling/ci/record-deployment.mjs "${APP}"-web ${{ steps.target.outputs.site_url }} --pages-deployment-id "$PAGES_DEPLOYMENT_ID" --recipe deploy-web.yml --smoke-outcome "${{ steps.smoke.outcome }}"
       - name: Page the owner — this build is live and its smoke failed
         if: failure() && steps.deploy.outcome == 'success' && steps.smoke.outcome == 'failure'
         working-directory: .
@@ -609,6 +633,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
@@ -633,6 +659,9 @@ jobs:
           cp -R sites/nikatru/. build/nikatru-apex/
           printf '{"sha":"%s","build_number":%s}\n' "$NIKATRU_SHA" "$RUN_NUMBER" > build/nikatru-apex/version.json
           cat build/nikatru-apex/version.json
+      - name: Count the apex files this deploy carries
+        if: steps.plan.outputs.deploy == 'true'
+        run: node tooling/sites/legal-cold-archive-plan.mjs --site build/nikatru-apex
       - name: Fill the checkout pages' provider values into the staged copy
         if: steps.plan.outputs.deploy == 'true'
         env:
@@ -842,6 +871,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         if: steps.plan.outputs.deploy == 'true'
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
@@ -1019,6 +1050,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         if: steps.live.outputs.go == 'true'
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}

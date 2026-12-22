@@ -3,7 +3,7 @@
   "bridgeUrl": "https://gh-bridge.nikatru.workers.dev/report",
   "postTimeoutS": 30,
   "prefix": "nikatru-detail-",
-  "slots": 32,
+  "slots": 48,
   "earlySlots": 4,
   "sendBudgetS": 360,
   "redLogBudgetS": 240,

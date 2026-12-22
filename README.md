@@ -59,13 +59,14 @@ verdict back to that repository. It is generated: a pull request here is not how
   `BRIDGE_ARTIFACT_SECRET` (signs a private artifact upload; held only by the private-artifact
   steps), plus what each workflow reads.
 
-## Workflows (68)
+## Workflows (71)
 
 - `apple-expiry-write.yml`
 - `apple-sitting-record.yml`
 - `appstore-listing-sync.yml`
 - `artifact-drill.yml`
 - `autopilot-watch.yml`
+- `browserstack-web-nightly.yml`
 - `build-platforms.yml` — reports `all-platforms`
 - `catalog-sync.yml` — reports `catalog-sync`
 - `ci.yml` — reports `ci-gate`
@@ -109,6 +110,7 @@ verdict back to that repository. It is generated: a pull request here is not how
 - `regen-gradle-verify.yml`
 - `rehearsal.yml`
 - `rehearse-app2.yml`
+- `release-guards-nightly.yml`
 - `renovate.yml` — reports `renovate`
 - `replay.yml` — reports `replay`
 - `review-crawl.yml`
@@ -128,4 +130,5 @@ verdict back to that repository. It is generated: a pull request here is not how
 - `translations-wave.yml`
 - `trufflehog.yml`
 - `update-goldens.yml`
+- `web-crash-drill.yml`
 - `web-preview.yml` — reports `web-preview`

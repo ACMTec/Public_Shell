@@ -28,6 +28,10 @@ import { CouldNotLook, fetchWithBoundedRetry } from './bounded-retry.mjs';
 export const BRIDGE_OIDC_AUDIENCE = 'nikatru-gh-bridge-propose';
 /** The header a bound door reads the token from. */
 export const OIDC_HEADER = 'x-bridge-oidc';
+/** The runner's OIDC request pair: the two variables a job holding `id-token: write` gets, and the only two mintOidc reads.
+ *  ⏱ 25dc4cd8 · lane time-travel-1128 (O-TIME-TRAVEL-TEST-OIDC-ENV-LEAK limb 2): one list, read here, by the test preload
+ *  that scrubs them from every test process (tooling/scripts/spawn-ceiling.mjs) and by tooling/ci/test/fixtures/child-env.mjs. */
+export const RUNNER_OIDC_VARS = Object.freeze(['ACTIONS_ID_TOKEN_REQUEST_URL', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN']);
 /** A JWT's shape: what an Actions OIDC token is, and nothing that could carry a header break. */
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 

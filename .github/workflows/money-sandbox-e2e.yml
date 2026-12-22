@@ -5,7 +5,7 @@ env:
 
 name: Money sandbox E2E
 
-run-name: "${{ !(inputs.private_pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ') || !(inputs.private_ref) && '[pr] ' || startsWith(inputs.private_ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(inputs.private_ref, 'refs/heads/club/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/train/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/integ/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/land/club-') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(inputs.private_ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Money sandbox E2E${{ inputs.rail && format(' · rail {0}', inputs.rail) || '' }}${{ inputs.gate_mode && format(' · gate {0}', inputs.gate_mode) || '' }}${{ inputs.resume_of && format(' · resume of {0}', inputs.resume_of) || '' }}${{ inputs.fault_inject && format(' · planted fault {0}', inputs.fault_inject) || '' }}${{ inputs.units && format(' · units {0}', inputs.units) || '' }}${{ inputs.paywall_open && format(' · paywall open {0}', inputs.paywall_open) || '' }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}${{ inputs.private_pr && format(' — branch proof {0} (PR #{1})', inputs.private_ref, inputs.private_pr) || '' }}"
+run-name: "${{ !(inputs.private_pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ') || !(inputs.private_ref) && '[pr] ' || startsWith(inputs.private_ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(inputs.private_ref, 'refs/heads/club/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/train/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/integ/') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/land/club-') && '[club] ' || startsWith(inputs.private_ref, 'refs/heads/land/') && '[land] ' || startsWith(inputs.private_ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(inputs.private_ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Money sandbox E2E${{ inputs.rail && format(' · rail {0}', inputs.rail) || '' }}${{ inputs.gate_mode && format(' · gate {0}', inputs.gate_mode) || '' }}${{ inputs.resume_of && format(' · resume of {0}', inputs.resume_of) || '' }}${{ inputs.fault_inject && format(' · planted fault {0}', inputs.fault_inject) || '' }}${{ inputs.units && format(' · units {0}', inputs.units) || '' }}${{ inputs.paywall_open && format(' · paywall open {0}', inputs.paywall_open) || '' }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}${{ inputs.private_pr && format(' — branch proof {0} (PR #{1})', inputs.private_ref, inputs.private_pr) || '' }}"
 
 on:
   workflow_dispatch:
@@ -289,6 +289,7 @@ jobs:
           path: .gate-main
           sparse-checkout: |
             tooling/ci
+            tooling/lib
             tooling/ops
             tooling/generated
             tooling/app-yaml
@@ -310,7 +311,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-gate-passed.mjs ${{ env.NIKATRU_SHA }} --schedule-lookback 20 --event "$EVENT_NAME" --output sha --pr "$PRIVATE_PR" --ref "$REF" --gate-mode "$GATE_MODE" --rule lanes --shell-floor-workflow money-sandbox-e2e.yml
+          node tooling/ci/assert-gate-passed.mjs "${NIKATRU_SHA}" --schedule-lookback 20 --event "$EVENT_NAME" --output sha --pr "$PRIVATE_PR" --ref "$REF" --gate-mode "$GATE_MODE" --rule lanes --shell-floor-workflow money-sandbox-e2e.yml
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.gate.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -743,7 +744,7 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Wait until no main run's money legs hold the sandbox
-        if: needs.walk-slot.outputs.mode != 'slot'
+        if: needs.walk-slot.outputs.mode != 'slot' || inputs.rail != 'paddle'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -760,7 +761,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          echo "walk slots: this run walks slot ${SLOT}; platform-sandbox and main's serial legs are not waited on"
+          echo "walk slots: this run walks slot ${SLOT}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.sandbox-slot.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -982,6 +983,7 @@ jobs:
       walk_stamp: ${{ needs.sandbox-slot.outputs.stamp }}
       paywall_open: ${{ needs.gate.outputs.paywall_open || 'kv' }}
       nikatru_sha: ${{ needs.gate.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+      nikatru_caller: deploy
     permissions:
       contents: read
       checks: read
@@ -1011,6 +1013,7 @@ jobs:
       nikatru_sha: ${{ needs.gate.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
     permissions:
       contents: read
+      actions: read
       id-token: write
     secrets:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -1018,6 +1021,7 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
       MONEY_OPS_SECRET_SANDBOX: ${{ secrets.MONEY_OPS_SECRET_SANDBOX }}
+      PROMO_OPS_SECRET_SANDBOX: ${{ secrets.PROMO_OPS_SECRET_SANDBOX }}
       TEST_ACCOUNT_EMAIL: ${{ secrets.TEST_ACCOUNT_EMAIL }}
       TEST_ACCOUNT_EMAIL_RAZORPAY: ${{ secrets.TEST_ACCOUNT_EMAIL_RAZORPAY }}
       PADDLE_SANDBOX_API_KEY: ${{ secrets.PADDLE_SANDBOX_API_KEY }}
@@ -1196,6 +1200,7 @@ jobs:
       walk_slot: ${{ needs.sandbox-slot.outputs.slot }}
       migrate_after: ${{ needs.ephemeral-db.outputs.id != '' && 'true' || 'false' }}
       nikatru_sha: ${{ needs.main-gate.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+      nikatru_caller: restore
     permissions:
       contents: read
       checks: read

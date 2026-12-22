@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 1be5f64f2cd72c99f1719f41eafe037151a03a48145073449f9bc3f5aa7809f0
+  NIKATRU_SHELL_FINGERPRINT: 9ccdbfcf69f56e01d19e8b9cf63e0fbf18953e68efd01da8acaa99033939abec
 
 name: Part of CI · Deploy workers
 
@@ -14,6 +14,10 @@ on:
         required: false
         default: ''
         type: string
+      money_hold:
+        type: boolean
+        required: false
+        default: false
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: false
@@ -231,7 +235,8 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node tooling/ci/plan-deploy.mjs ${{ matrix.worker.worker }} --recipe deploy-workers.yml
+          WORKER_WORKER: ${{ matrix.worker.worker }}
+        run: node tooling/ci/plan-deploy.mjs "${WORKER_WORKER}" --recipe deploy-workers.yml
       - name: The crash-sink secret this Worker's row names reached this job
         if: steps.plan.outputs.deploy == 'true'
         env:
@@ -256,6 +261,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         if: steps.plan.outputs.deploy == 'true'
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
@@ -266,6 +273,16 @@ jobs:
         working-directory: ${{ matrix.worker.dir }}
       - run: node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --no-audit --no-fund --prefix services/_shared
         if: steps.plan.outputs.deploy == 'true'
+      - name: Bundle this Worker without deploying it
+        if: steps.plan.outputs.deploy == 'true'
+        working-directory: ${{ matrix.worker.dir }}
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/size-bundle"
+      - name: This Worker's bundle is within the Worker size limit
+        if: steps.plan.outputs.deploy == 'true'
+        env:
+          WORKER_WORKER: ${{ matrix.worker.worker }}
+          WORKER_DIR: ${{ matrix.worker.dir }}
+        run: node tooling/ci/assert-artifact-size.mjs --app "${WORKER_WORKER}" --channel "worker:${WORKER_DIR}" "$RUNNER_TEMP/size-bundle/index.js"
       - name: Read the Worker's D1 Time Travel bookmark (the restore point before the apply)
         id: time_travel
         if: steps.plan.outputs.deploy == 'true' && matrix.worker.migrations
@@ -341,16 +358,20 @@ jobs:
       - name: Smoke — the live Worker answers at THIS commit
         id: smoke
         if: steps.plan.outputs.deploy == 'true'
+        env:
+          WORKER_SMOKE_URL: ${{ matrix.worker.smokeUrl }}
         run: >
           node tooling/ops/post-deploy-smoke.mjs
-          --url ${{ matrix.worker.smokeUrl }}
-          --field build --expect ${{ env.NIKATRU_SHA }} --require-ok
+          --url "${WORKER_SMOKE_URL}"
+          --field build --expect "${NIKATRU_SHA}" --require-ok
       - name: Record the deployed SHA
         if: always() && steps.deploy.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_OUTPUT: ${{ steps.deploy.outputs.command-output }}
-        run: node tooling/ci/record-deployment.mjs ${{ matrix.worker.worker }} ${{ matrix.worker.origin }} --wrangler-output-env DEPLOY_OUTPUT --recipe deploy-workers.yml --smoke-outcome "${{ steps.smoke.outcome }}"
+          WORKER_WORKER: ${{ matrix.worker.worker }}
+          WORKER_ORIGIN: ${{ matrix.worker.origin }}
+        run: node tooling/ci/record-deployment.mjs "${WORKER_WORKER}" "${WORKER_ORIGIN}" --wrangler-output-env DEPLOY_OUTPUT --recipe deploy-workers.yml --smoke-outcome "${{ steps.smoke.outcome }}"
       - name: Page the owner — this build is live and its smoke failed
         if: failure() && steps.deploy.outcome == 'success' && steps.smoke.outcome == 'failure'
         env:
@@ -366,7 +387,7 @@ jobs:
     concurrency:
       group: deploy-workers-platform
       cancel-in-progress: false
-    needs: [workers, app-worker]
+    needs: [workers, app-worker, edge-shield]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: production
@@ -440,8 +461,12 @@ jobs:
         run: node tooling/ci/assert-deploy-ref.mjs --allow main
       - name: The shell running this deploy was generated from this commit
         run: node tooling/ci/assert-shell-current.mjs deploy-workers.yml
+      - name: An earlier merge's unwalked money change holds the platform Worker
+        if: inputs.money_hold == true
+        run: echo "::notice title=money-gate::hold - an earlier merge's money change is not live yet; its own walked run publishes the platform Worker"
       - name: Plan from the Deployment ledger
         id: plan
+        if: inputs.money_hold != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tooling/ci/plan-deploy.mjs platform --recipe deploy-workers.yml
@@ -462,6 +487,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         if: steps.plan.outputs.deploy == 'true'
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
@@ -472,6 +499,13 @@ jobs:
         working-directory: services/platform
       - run: node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --no-audit --no-fund --prefix services/_shared
         if: steps.plan.outputs.deploy == 'true'
+      - name: Bundle platform without deploying it
+        if: steps.plan.outputs.deploy == 'true'
+        working-directory: services/platform
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/size-bundle-platform"
+      - name: The platform bundle is within the Worker size limit
+        if: steps.plan.outputs.deploy == 'true'
+        run: node tooling/ci/assert-artifact-size.mjs --app platform --channel worker:platform "$RUNNER_TEMP/size-bundle-platform/index.js"
       - name: The deployed SQL is SQL live D1 will run
         if: steps.plan.outputs.deploy == 'true'
         env:
@@ -501,12 +535,14 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
           UNIT_ORIGIN: ${{ steps.target.outputs.origin }}
+          PREVIOUS_SHA: ${{ steps.plan.outputs.last_success }}
         run: >
           node tooling/ops/gradual-deploy.mjs
           --worker platform --cwd services/platform
-          --origin "$UNIT_ORIGIN" --expect ${{ env.NIKATRU_SHA }}
+          --origin "$UNIT_ORIGIN" --expect "${NIKATRU_SHA}"
+          --previous-sha "$PREVIOUS_SHA"
           --steps 10,100 --window-seconds 120
-          --var GLITCHTIP_DSN:"$GLITCHTIP_DSN" --var RELEASE:${{ env.NIKATRU_SHA }}
+          --var GLITCHTIP_DSN:"$GLITCHTIP_DSN" --var RELEASE:"${NIKATRU_SHA}"
           --secrets-file "$RUNNER_TEMP/platform-secrets.json"
       - name: Delete this version's secrets file
         if: always()
@@ -519,7 +555,13 @@ jobs:
         run: >
           node tooling/ops/post-deploy-smoke.mjs
           --url "$UNIT_ORIGIN/v1/health"
-          --field build --expect ${{ env.NIKATRU_SHA }} --require-ok
+          --field build --expect "${NIKATRU_SHA}" --require-ok
+      - name: Move the rows the old Worker wrote under the former product id (0134, once more)
+        if: steps.plan.outputs.deploy == 'true' && steps.smoke.outcome == 'success'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node tooling/ops/product-id-rename.mjs --after-deploy
       - name: Record the deployed SHA
         if: always() && steps.deploy.outcome == 'success'
         env:
@@ -527,6 +569,15 @@ jobs:
           DEPLOY_OUTPUT: ${{ steps.deploy.outputs.command-output }}
           UNIT_ORIGIN: ${{ steps.target.outputs.origin }}
         run: node tooling/ci/record-deployment.mjs platform "$UNIT_ORIGIN" --wrangler-output-env DEPLOY_OUTPUT --recipe deploy-workers.yml --smoke-outcome "${{ steps.smoke.outcome }}"
+      - name: Page the owner — the canary went red past a rollback floor and was rolled back
+        if: failure() && steps.deploy.outputs.floor_rollback != ''
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
+          FLOOR_ROWS: ${{ steps.deploy.outputs.floor_rollback }}
+        run: node tooling/ci/deploy-smoke-page.mjs --unit platform --floor-rollback "$FLOOR_ROWS"
 
   edge-shield:
     name: Deploy edge-shield
@@ -628,6 +679,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         if: steps.plan.outputs.deploy == 'true'
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
@@ -636,6 +689,13 @@ jobs:
       - run: node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts
         if: steps.plan.outputs.deploy == 'true'
         working-directory: services/edge-shield
+      - name: Bundle edge-shield without deploying it
+        if: steps.plan.outputs.deploy == 'true'
+        working-directory: services/edge-shield
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/size-bundle-edge-shield"
+      - name: The edge-shield bundle is within the Worker size limit
+        if: steps.plan.outputs.deploy == 'true'
+        run: node tooling/ci/assert-artifact-size.mjs --app edge-shield --channel worker:edge-shield "$RUNNER_TEMP/size-bundle-edge-shield/index.js"
       - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
         if: steps.plan.outputs.deploy == 'true'
         id: deploy
@@ -651,7 +711,7 @@ jobs:
         env:
           CF_ACCESS_VAULT_CLIENT_ID: ${{ secrets.CF_ACCESS_VAULT_CLIENT_ID }}
           CF_ACCESS_VAULT_CLIENT_SECRET: ${{ secrets.CF_ACCESS_VAULT_CLIENT_SECRET }}
-        run: node tooling/ops/check-edge-shield.mjs --settle --expect-release ${{ env.NIKATRU_SHA }}
+        run: node tooling/ops/check-edge-shield.mjs --settle --expect-release "${NIKATRU_SHA}"
       - name: Apply the zone's per-IP credential rule (tooling/edge-ratelimit-rule.json)
         id: ratelimit
         if: steps.plan.outputs.deploy == 'true'

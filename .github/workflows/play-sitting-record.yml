@@ -144,7 +144,6 @@ jobs:
         env:
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
           SINCE: ${{ inputs.since }}
-          BUYER_ACCOUNT: ${{ inputs.buyer_account }}
           CLIENT_ACK: ${{ inputs.client_ack }}
           UPLOAD_DIR: ${{ inputs.upload_run != '' && format('{0}/play-upload', runner.temp) || '' }}
         run: node tooling/ops/play-sitting-export.mjs --since "$SINCE" --out "$RUNNER_TEMP/play-sitting-export.json"

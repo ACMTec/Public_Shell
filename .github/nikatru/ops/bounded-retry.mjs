@@ -697,6 +697,21 @@ export function runDeadline(ms) {
   return { signal: ctl.signal, cancel: () => clearTimeout(timer) };
 }
 
+/**
+ * ONE REQUEST'S CEILING, for a caller whose own loop already decides what to ask again (post-deploy-smoke's probes).
+ * The timer is armed here for the reason runDeadline's is (B8: one place arms a timer on this lane); it differs only in
+ * the reason it aborts with, so a timed-out request names its own limit and never "the whole-run ceiling".
+ */
+export function requestDeadline(ms) {
+  const ctl = new AbortController();
+  const timer = setTimeout(
+    () => ctl.abort(new CouldNotLook(`the per-request ceiling of ${ms / 1000}s passed before the request answered`)),
+    ms,
+  );
+  timer.unref?.();
+  return { signal: ctl.signal, cancel: () => clearTimeout(timer) };
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // ⏱ 2026-11-06 — THE SEND CEILING, for ONE-SHOT POSTs (club 1105 run 3, B8 limb 3;
 // lead ruling e5f41654af95 (2)).
@@ -786,10 +801,13 @@ export async function sendWithBoundedRetry(doSend, { describe = (s) => s, ...opt
  * honours `Retry-After`, any other non-OK status is an ANSWER, and the caller
  * still owns what a returned Response means.
  *
+ * `readBody(res)` (optional) turns the Response into the value returned, inside the attempt: a non-transient
+ * status is still the caller's to grade there, and a transient body read is re-asked.
+ *
  * `describe(what)` builds the message, so each reader keeps its own wording —
  * the lines this lane's operators read have not moved.
  */
-export async function fetchWithBoundedRetry(doFetch, { describe = (s) => s, ...opts } = {}) {
+export async function fetchWithBoundedRetry(doFetch, { describe = (s) => s, readBody, ...opts } = {}) {
   return readWithBoundedRetry(async (_attempt, { signal }) => {
     let res;
     try {
@@ -800,7 +818,9 @@ export async function fetchWithBoundedRetry(doFetch, { describe = (s) => s, ...o
     if (isTransientStatus(res.status)) {
       throw transientLook(describe(`the request answered HTTP ${res.status}`), { retryAfterMs: retryAfterMs(res) });
     }
-    return res;
+    // `readBody(res)` reads the body INSIDE the attempt, so a body cut mid-answer (readResponseJson's transientLook) is
+    // asked again under the same plan; without it the caller gets the Response and a cut body is final.
+    return readBody ? readBody(res) : res;
   }, opts);
 }
 

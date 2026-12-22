@@ -3,6 +3,7 @@
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
   MONEY_WALK_PLATFORM_ORIGIN: ${{ inputs.walk_origin }}
+  MONEY_WALK_SLOTS: ${{ vars.MONEY_WALK_SLOTS }}
 
 name: Part of money proof · Sandbox legs
 
@@ -84,6 +85,8 @@ on:
       SANDBOX_ADMIN_ROUTE_SECRET:
         required: false
       MONEY_OPS_SECRET_SANDBOX:
+        required: false
+      PROMO_OPS_SECRET_SANDBOX:
         required: false
       TEST_ACCOUNT_EMAIL:
         required: false
@@ -623,7 +626,7 @@ jobs:
           ref: ${{ inputs.ref || inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
-      - name: "Check out the private history beside it (every branch's commits, no file) (generated: the private tree)"
+      - name: "Check out the private history beside it (every branch's commits, root files only) (generated: the private tree)"
         if: needs.plan.outputs.money == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -690,6 +693,10 @@ jobs:
 
   legs:
     name: Every money leg on ${{ matrix.rail }}${{ matrix.label }} (sandbox)
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
     needs: [plan, preflight, open-paywall]
     strategy:
       fail-fast: false
@@ -725,14 +732,11 @@ jobs:
       result_razorpay_s1: ${{ steps.stamp.outputs.result_razorpay_s1 }}
       result_razorpay_s2: ${{ steps.stamp.outputs.result_razorpay_s2 }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 110
+    timeout-minutes: 129
     environment: sandbox
     concurrency:
       group: ${{ needs.plan.outputs.money == 'true' && format('{0}-run-{1}-{2}{3}', matrix.lock, github.run_id, matrix.rail, matrix.sfx) || format('money-sandbox-noop-legs-{0}-{1}', github.run_id, matrix.rail) }}
       cancel-in-progress: false
-    permissions:
-      contents: read
-      id-token: write
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -823,7 +827,7 @@ jobs:
           ref: ${{ inputs.ref || inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
-      - name: "Check out the private history beside it (every branch's commits, no file) (generated: the private tree)"
+      - name: "Check out the private history beside it (every branch's commits, root files only) (generated: the private tree)"
         if: needs.plan.outputs.money == 'true' && !contains(fromJSON(needs.plan.outputs.held || '[]'), format('{0}-web', matrix.rail))
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -849,6 +853,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         if: needs.plan.outputs.money == 'true' && !contains(fromJSON(needs.plan.outputs.held || '[]'), format('{0}-web', matrix.rail))
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
@@ -891,7 +897,7 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve the workspace
         if: needs.plan.outputs.money == 'true' && !contains(fromJSON(needs.plan.outputs.held || '[]'), format('{0}-web', matrix.rail))
-        run: flutter pub get --enforce-lockfile
+        run: node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
       - name: Build the web app against the sandbox Workers
         if: needs.plan.outputs.money == 'true' && !contains(fromJSON(needs.plan.outputs.held || '[]'), format('{0}-web', matrix.rail))
         env:
@@ -914,6 +920,13 @@ jobs:
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
         timeout-minutes: 15
         run: node tooling/e2e/money/sandbox-paywall.mjs --ensure-open --unless-superseded --history .money-history --by "$GITHUB_RUN_ID" --path "${PAYWALL_OPEN:-kv}"
+      - name: Read the legs this shard's attempt before proved (a re-run only)
+        if: needs.plan.outputs.money == 'true' && !contains(fromJSON(needs.plan.outputs.held || '[]'), format('{0}-web', matrix.rail))
+        env:
+          RAIL: ${{ matrix.rail }}
+          GH_TOKEN: ${{ github.token }}
+          KEPT: ${{ runner.temp }}/money-kept.json
+        run: node tooling/e2e/money/kept-legs.mjs --fetch --out "$KEPT"
       - name: The harness, the sandbox Worker and the pinned commit are one commit
         if: needs.plan.outputs.money == 'true' && !contains(fromJSON(needs.plan.outputs.held || '[]'), format('{0}-web', matrix.rail))
         run: node tooling/e2e/money/preflight.mjs --one-commit "$NIKATRU_SHA"
@@ -927,9 +940,11 @@ jobs:
           RAIL_ACCOUNT: ${{ matrix.account }}
           APP: ${{ needs.preflight.outputs.app }}
           MONEY_EVIDENCE_DIR: ${{ runner.temp }}/money-evidence
+          MONEY_KEPT_FILE: ${{ runner.temp }}/money-kept.json
           MONEY_FAULT_INJECT: ${{ inputs.gate != true && inputs.evidence == 'false' && inputs.fault_inject || '' }}
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
           MONEY_OPS_SECRET_SANDBOX: ${{ secrets.MONEY_OPS_SECRET_SANDBOX }}
+          PROMO_OPS_SECRET_SANDBOX: ${{ secrets.PROMO_OPS_SECRET_SANDBOX }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -1037,6 +1052,25 @@ jobs:
             done
           fi
           exit "$status"
+      - name: End the concurrent-buyers burst's subscriptions and purge its throwaways (always)
+        if: ${{ (always()) && needs.plan.outputs.money == 'true' && !contains(fromJSON(needs.plan.outputs.held || '[]'), format('{0}-web', matrix.rail)) }}
+        timeout-minutes: 19
+        env:
+          SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          PADDLE_SANDBOX_API_KEY: ${{ secrets.PADDLE_SANDBOX_API_KEY }}
+          RAZORPAY_TEST_KEY_ID: ${{ secrets.RAZORPAY_TEST_KEY_ID }}
+          RAZORPAY_TEST_KEY_SECRET: ${{ secrets.RAZORPAY_TEST_KEY_SECRET }}
+        run: |
+          set -uo pipefail
+          app="$(node tooling/e2e/money/preflight.mjs --print-app)"
+          reg="$RUNNER_TEMP/concurrent-buyers.ids"
+          if [ ! -s "$reg" ]; then
+            echo "no concurrent-buyers register on this rail: the burst made no throwaway, none to remove."
+            exit 0
+          fi
+          node tooling/e2e/money/concurrency-live.mjs --purge-registered "$reg" --app "$app"
       - name: "Money walk fallbacks: ${{ steps.walk.outputs.fallbacks || 'none' }}"
         if: ${{ (always()) && needs.plan.outputs.money == 'true' && !contains(fromJSON(needs.plan.outputs.held || '[]'), format('{0}-web', matrix.rail)) }}
         env:
@@ -1206,7 +1240,7 @@ jobs:
           ref: ${{ inputs.ref || inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
-      - name: "Check out the private history beside it (every branch's commits, no file) (generated: the private tree)"
+      - name: "Check out the private history beside it (every branch's commits, root files only) (generated: the private tree)"
         if: success() && !cancelled() && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'desktop-linux')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1232,6 +1266,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         if: success() && !cancelled() && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'desktop-linux')
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
@@ -1298,7 +1334,7 @@ jobs:
         run: flutter config --enable-linux-desktop
       - name: Resolve the workspace
         if: success() && !cancelled() && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'desktop-linux')
-        run: flutter pub get --enforce-lockfile
+        run: node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
       - name: Install the fleet Playwright (lockfile)
         if: success() && !cancelled() && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'desktop-linux')
         working-directory: _playwright
@@ -1326,9 +1362,12 @@ jobs:
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
           PADDLE_SANDBOX_CLIENT_TOKEN: ${{ secrets.PADDLE_SANDBOX_CLIENT_TOKEN }}
           RAZORPAY_TEST_KEY_ID: ${{ secrets.RAZORPAY_TEST_KEY_ID }}
+          RAZORPAY_TEST_KEY_SECRET: ${{ secrets.RAZORPAY_TEST_KEY_SECRET }}
+          RAZORPAY_TEST_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_TEST_WEBHOOK_SECRET }}
           NK_KEYRING_PROBE: required
         run: |
           set -euo pipefail
+          trap 'echo "minutes=$(( ($(date +%s) - ${T0:-$(date +%s)}) / 60 ))" >> "$GITHUB_OUTPUT"' EXIT
           # why ITS OWN BUYER (⏱ 2026-11-18 · bl-walkpar-1-1118, lead ruling: every proof job walks with its own accounts):
           # a fresh throwaway (tooling/e2e/provision_user.mjs, as each web rail's account B), made by THIS job on every
           # attempt, so no other job — and no earlier attempt — can touch it; desktop.mjs desktopBuyer refuses any other
@@ -1361,7 +1400,6 @@ jobs:
             xvfb-run -a -s "-screen 0 1920x1200x24" node tooling/e2e/money/desktop.mjs --target linux --log "$RUNNER_TEMP/money-desktop.log"
           '
           echo "walked=true" >> "$GITHUB_OUTPUT"
-          echo "minutes=$(( ($(date +%s) - ${T0:-$(date +%s)}) / 60 ))" >> "$GITHUB_OUTPUT"
           [ "$sweep" -eq 0 ] || { echo "::error title=Money orphaned plans::the orphan sweep before this walk exited ${sweep} (1 = an orphaned plan not ended or the sweep's limit hit, 2 = the plan list unread, UNKNOWN; named above): the legs ran on this job's own fresh buyer, and this job is RED until those plans are ended or read"; exit 1; }
       - name: Remove this job's own buyer
         if: ${{ (always()) && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'desktop-linux') }}
@@ -1371,6 +1409,8 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           PADDLE_SANDBOX_API_KEY: ${{ secrets.PADDLE_SANDBOX_API_KEY }}
+          RAZORPAY_TEST_KEY_ID: ${{ secrets.RAZORPAY_TEST_KEY_ID }}
+          RAZORPAY_TEST_KEY_SECRET: ${{ secrets.RAZORPAY_TEST_KEY_SECRET }}
         run: |
           out="$RUNNER_TEMP/desktop-buyer.out"
           uid=""
@@ -1491,7 +1531,7 @@ jobs:
           ref: ${{ inputs.ref || inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
-      - name: "Check out the private history beside it (every branch's commits, no file) (generated: the private tree)"
+      - name: "Check out the private history beside it (every branch's commits, root files only) (generated: the private tree)"
         if: success() && !cancelled() && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'desktop-windows')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1517,6 +1557,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         if: success() && !cancelled() && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'desktop-windows')
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
@@ -1567,7 +1609,7 @@ jobs:
         run: flutter config --enable-windows-desktop
       - name: Resolve the workspace
         if: success() && !cancelled() && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'desktop-windows')
-        run: flutter pub get --enforce-lockfile
+        run: node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
       - name: Install the fleet Playwright (lockfile)
         if: success() && !cancelled() && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'desktop-windows')
         working-directory: _playwright
@@ -1595,8 +1637,11 @@ jobs:
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
           PADDLE_SANDBOX_CLIENT_TOKEN: ${{ secrets.PADDLE_SANDBOX_CLIENT_TOKEN }}
           RAZORPAY_TEST_KEY_ID: ${{ secrets.RAZORPAY_TEST_KEY_ID }}
+          RAZORPAY_TEST_KEY_SECRET: ${{ secrets.RAZORPAY_TEST_KEY_SECRET }}
+          RAZORPAY_TEST_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_TEST_WEBHOOK_SECRET }}
         run: |
           set -euo pipefail
+          trap 'echo "minutes=$(( ($(date +%s) - ${T0:-$(date +%s)}) / 60 ))" >> "$GITHUB_OUTPUT"' EXIT
           # why ITS OWN BUYER (⏱ 2026-11-18 · bl-walkpar-1-1118, lead ruling: every proof job walks with its own accounts):
           # a fresh throwaway (tooling/e2e/provision_user.mjs, as each web rail's account B), made by THIS job on every
           # attempt, so no other job — and no earlier attempt — can touch it; desktop.mjs desktopBuyer refuses any other
@@ -1624,7 +1669,6 @@ jobs:
           export MONEY_DESKTOP_EMAIL MONEY_DESKTOP_PASSWORD
           node tooling/e2e/money/desktop.mjs --target windows --log "$RUNNER_TEMP/money-desktop.log"
           echo "walked=true" >> "$GITHUB_OUTPUT"
-          echo "minutes=$(( ($(date +%s) - ${T0:-$(date +%s)}) / 60 ))" >> "$GITHUB_OUTPUT"
           [ "$sweep" -eq 0 ] || { echo "::error title=Money orphaned plans::the orphan sweep before this walk exited ${sweep} (1 = an orphaned plan not ended or the sweep's limit hit, 2 = the plan list unread, UNKNOWN; named above): the legs ran on this job's own fresh buyer, and this job is RED until those plans are ended or read"; exit 1; }
       - name: Remove this job's own buyer
         if: ${{ (always()) && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'desktop-windows') }}
@@ -1634,6 +1678,8 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           PADDLE_SANDBOX_API_KEY: ${{ secrets.PADDLE_SANDBOX_API_KEY }}
+          RAZORPAY_TEST_KEY_ID: ${{ secrets.RAZORPAY_TEST_KEY_ID }}
+          RAZORPAY_TEST_KEY_SECRET: ${{ secrets.RAZORPAY_TEST_KEY_SECRET }}
         run: |
           out="$RUNNER_TEMP/desktop-buyer.out"
           uid=""
@@ -1748,7 +1794,7 @@ jobs:
           ref: ${{ inputs.ref || inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
-      - name: "Check out the private history beside it (every branch's commits, no file) (generated: the private tree)"
+      - name: "Check out the private history beside it (every branch's commits, root files only) (generated: the private tree)"
         if: success() && !cancelled() && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'apk-android')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1774,6 +1820,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         if: success() && !cancelled() && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'apk-android')
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
@@ -1817,7 +1865,7 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve the workspace
         if: success() && !cancelled() && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'apk-android')
-        run: flutter pub get --enforce-lockfile
+        run: node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
       - name: Install the fleet Playwright (lockfile)
         if: success() && !cancelled() && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'apk-android')
         working-directory: _playwright
@@ -1873,6 +1921,7 @@ jobs:
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
         run: |
           set -euo pipefail
+          trap 'echo "minutes=$(( ($(date +%s) - ${T0:-$(date +%s)}) / 60 ))" >> "$GITHUB_OUTPUT"' EXIT
           # why ITS OWN BUYER (lead ruling 2026-11-18: every proof job walks with its own accounts): a fresh throwaway made
           # by THIS job on every attempt; apk.mjs (desktop.mjs desktopBuyer, APK_BUYER) refuses any other address. Removed
           # by this job's always() step below, its Razorpay plans first.
@@ -1889,7 +1938,6 @@ jobs:
           export MONEY_APK_EMAIL MONEY_APK_PASSWORD
           node tooling/e2e/money/apk.mjs --device emulator-5554 --log "$RUNNER_TEMP/money-apk.log"
           echo "walked=true" >> "$GITHUB_OUTPUT"
-          echo "minutes=$(( ($(date +%s) - ${T0:-$(date +%s)}) / 60 ))" >> "$GITHUB_OUTPUT"
       - name: Remove this job's own APK buyer
         if: ${{ (always()) && needs.plan.outputs.money == 'true' && needs.preflight.result == 'success' && needs.open-paywall.result == 'success' && !contains(fromJSON(needs.plan.outputs.held || '[]'), 'apk-android') }}
         timeout-minutes: 10
@@ -1989,7 +2037,7 @@ jobs:
           ref: ${{ inputs.ref || inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
-      - name: "Check out the private history beside it (every branch's commits, no file) (generated: the private tree)"
+      - name: "Check out the private history beside it (every branch's commits, root files only) (generated: the private tree)"
         if: needs.plan.outputs.money == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -2151,75 +2199,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          if [ "$MONEY" != "true" ]; then
-            echo "money=${MONEY}: this push touches no money path; nothing was to be proven."
-            exit 0
-          fi
-          missing=""
-          kept() { printf '%s' "${RESUMED:-[]}" | jq -e --arg u "$1" 'index($u) != null' > /dev/null; }
-          notasked() { printf '%s' "${UNREQUESTED:-[]}" | jq -e --arg u "$1" 'index($u) != null' > /dev/null; }
-          table="| unit | run id | attempt | result |"$'\n'"|---|---|---|---|"
-          row() {
-            if kept "$1"; then
-              table="${table}"$'\n'"$(printf '%s' "${RESUME:-}" | jq -r --arg u "$1" '"| \($u) | \(.units[$u].run) | \(.units[$u].attempt) | \(.units[$u].result) (resumed) |"')"
-            else
-              table="${table}"$'\n'"| $1 | ${GITHUB_RUN_ID:-this run} | ${GITHUB_RUN_ATTEMPT:-1} | $2 |"
-            fi
-          }
-          rails="$(printf '%s' "$RAILS" | tr -d '[]"' | tr ',' ' ')"
-          legs_result="$(printf '%s' "$NEEDS" | jq -r '.legs.result // ""')"
-          wrote="$(printf '%s' "$NEEDS" | jq -r '[(.legs.outputs // {}) | to_entries[] | select((.key | startswith("walked_")) and .value == "true")] | length')"
-          [ "$legs_result" = "success" ] || missing="$missing web (the legs concluded ${legs_result:-nothing})"
-          for rail in $rails; do
-            if notasked "${rail}-web"; then row "${rail}-web" "not requested (units input)"; continue; fi
-            if kept "${rail}-web"; then row "${rail}-web" ""; continue; fi
-            keys="$(printf '%s' "${MATRIX:-[]}" | jq -r --arg r "$rail" '[.[] | select(.rail == $r) | "walked_\($r)\(.sfx // "")"] | if length == 0 then ["walked_\($r)"] else . end | join(" ")')"
-            walked="true"
-            for k in $keys; do
-              v="$(printf '%s' "$NEEDS" | jq -r --arg k "$k" '.legs.outputs[$k] // ""')"
-              [ -z "$v" ] && [ "$legs_result" = "success" ] && [ "$wrote" -gt 0 ] && v="true"
-              [ "$v" = "true" ] || { walked="false"; missing="$missing web-${rail}${k#walked_${rail}}"; }
-            done
-            row "${rail}-web" "$([ "$walked" = "true" ] && echo success || echo 'not walked')"
-          done
-          [ -n "$(printf '%s' "$rails" | tr -d ' ')" ] || missing="$missing web (no rail was planned)"
-          if notasked desktop-linux; then row desktop-linux "not requested (units input)"; else
-          if kept desktop-linux; then row desktop-linux ""; else
-            [ "$LINUX" = "true" ] || missing="$missing linux"
-            row desktop-linux "$([ "$LINUX" = "true" ] && echo success || echo 'not walked')"
-          fi
-          fi
-          if notasked desktop-windows; then row desktop-windows "not requested (units input)"; else
-          if kept desktop-windows; then row desktop-windows ""; else
-            [ "$WINDOWS" = "true" ] || missing="$missing windows"
-            row desktop-windows "$([ "$WINDOWS" = "true" ] && echo success || echo 'not walked')"
-          fi
-          fi
-          if notasked apk-android; then row apk-android "not requested (units input)"; else
-          if kept apk-android; then row apk-android ""; else
-            [ "$ANDROID" = "true" ] || missing="$missing apk-android"
-            row apk-android "$([ "$ANDROID" = "true" ] && echo success || echo 'not walked')"
-          fi
-          fi
-          echo "$table"
-          printf '### Money proof units\n\n%s\n' "$table" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
-          if [ -n "$missing" ]; then
-            echo "::error title=Money proof did not run::the plan says money, and these proof jobs never walked their legs:${missing}. Green here would mean nothing was proven."
-            exit 1
-          fi
-          # decision pr:1427 05:54:17Z: a walk that leaned on a lost-event fallback is AMBER, never a plain green (still a pass).
-          fb="$(printf '%s' "$NEEDS" | jq -r '[(.legs.outputs // {}) | to_entries[] | select((.key | startswith("fallbacks_")) and .value != "") | "\(.key | ltrimstr("fallbacks_")): \(.value)"] | join("; ")')"
-          # club mu1116 fix round (review #6/#7): a unit a resume KEPT was walked in its earlier run, so its fallbacks come from
-          # plan's resume record (walked.mjs judgeResume `fallbacks`), never from this run's outputs: AMBER there is AMBER here.
-          kfb="$(printf '%s' "${RESUME:-}" | jq -r '[(.units // {}) | to_entries[] | .key as $u | .value as $k | ($k.fallbacks // [])[] | "\($u) (kept from run \($k.run)): \(.)"] | join("; ")')"
-          if [ -n "$kfb" ]; then fb="${fb:+${fb}; }${kfb}"; fi
-          if [ -n "$fb" ]; then
-            echo "::warning title=Money proof AMBER::PASS with fallbacks — ${fb}"
-            echo "money proof: PASS with fallbacks (AMBER, never a plain green) — ${fb}"
-            exit 0
-          fi
-          echo "every proof job walked its legs."
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/money-sandbox-legs-verdict.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-legs.verdict.2 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"

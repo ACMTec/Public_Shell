@@ -216,7 +216,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-gate-passed.mjs ${{ env.NIKATRU_SHA }} --schedule-lookback 20 --event "$EVENT_NAME" --output sha --gate-mode "$GATE_MODE"
+          node tooling/ci/assert-gate-passed.mjs "${NIKATRU_SHA}" --schedule-lookback 20 --event "$EVENT_NAME" --output sha --gate-mode "$GATE_MODE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name symbolication-proof.gate.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -330,6 +330,7 @@ jobs:
         env:
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
           GLITCHTIP_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -381,15 +382,19 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Resolve the workspace
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter pub get --enforce-lockfile
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name symbolication-proof.prove.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The expected crash site, read from the probe source
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -402,10 +407,11 @@ jobs:
         working-directory: apps/${{ matrix.app }}
         env:
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          flutter build apk --release --obfuscate --split-debug-info="$SYMBOLS_DIR" --target-platform android-x64 -t "$PROBE_SOURCE" --dart-define=GLITCHTIP_DSN="$GLITCHTIP_DSN"
+          node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter build apk --release --obfuscate --split-debug-info="$SYMBOLS_DIR" --target-platform android-x64 -t "$PROBE_SOURCE" --dart-define=GLITCHTIP_DSN="$GLITCHTIP_DSN"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name symbolication-proof.prove.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -438,6 +444,7 @@ jobs:
         working-directory: apps/${{ matrix.app }}
         env:
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -446,6 +453,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name symbolication-proof.prove.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install glitchtip-cli (pinned by version AND by digest)
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -458,6 +467,7 @@ jobs:
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -494,120 +504,30 @@ jobs:
         if: ${{ matrix.target == 'android-x64' }}
         env:
           API_LEVEL: '34'
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          bash tooling/ci/boot-emulator.sh --avd probe --api "$API_LEVEL"
-          # The pinned adb the script installed (it reaches $GITHUB_PATH only from the next step on).
-          adb="$(sed -n 's/^BOOT_EMULATOR_ADB=//p' "$GITHUB_ENV" | tail -n 1)"
-          [ -x "$adb" ] || { echo "::error title=Emulator::boot-emulator.sh exported no BOOT_EMULATOR_ADB"; exit 1; }
-          pkg="com.nikatru.${APP}"
-          # Each sub-phase is ASSERTED, in order, and a failure prints the logcat
-          # slice that says why (run 35458257697 reached SENT and nothing before
-          # it, and the next step could only say "the probe did not run").
-          probe_why() {
-            "$adb" logcat -d > "${RUNNER_TEMP}/logcat.txt" 2>/dev/null || true
-            echo "::error title=Probe::$1"
-            echo "── logcat: flutter, crashes, and the app's own pid (tail) ──"
-            pid="$("$adb" shell pidof "$pkg" 2>/dev/null | tr -d '\r' || true)"
-            grep -E " flutter *:|AndroidRuntime|FATAL|SYMPROBE| Sentry|sentry|${pid:-NO_PID} " "${RUNNER_TEMP}/logcat.txt" | tail -n 120 || true
-            exit 1
-          }
-          timeout 120 "$adb" install -r "apps/${APP}/build/app/outputs/flutter-apk/app-release.apk"
-          "$adb" shell pm path "$pkg" | awk '/^package:/ { hit = 1 } END { exit !hit }' || probe_why "INSTALLED: pm has no path for $pkg after install"
-          echo "phase ok: installed"
-          "$adb" logcat -c
-          timeout 120 "$adb" shell am start -W -n "$pkg/.MainActivity"
-          # Poll the whole log to a file, never `logcat | grep -q`: under pipefail
-          # an early grep exit SIGPIPEs logcat and a match reads as a miss.
-          poll() { "$adb" logcat -d -s flutter:I > "${RUNNER_TEMP}/logcat-poll.txt" 2>/dev/null || true; }
-          wait_for() {
-            local what="$1" needle="$2" ceiling="$3" until_s=$((SECONDS + $3))
-            while :; do
-              poll
-              if grep -qF "$needle" "${RUNNER_TEMP}/logcat-poll.txt"; then
-                echo "phase ok: ${what} (${SECONDS}s)"
-                return 0
-              fi
-              if [ -z "$("$adb" shell pidof "$pkg" 2>/dev/null | tr -d '\r' || true)" ]; then
-                poll
-                grep -qF "$needle" "${RUNNER_TEMP}/logcat-poll.txt" && { echo "phase ok: ${what} (${SECONDS}s)"; return 0; }
-                probe_why "${what}: the app process is gone before \"${needle}\" appeared"
-              fi
-              [ "$SECONDS" -gt "$until_s" ] && probe_why "${what}: \"${needle}\" not in logcat within ${ceiling}s"
-              sleep 3
-            done
-          }
-          [ -n "$("$adb" shell pidof "$pkg" 2>/dev/null | tr -d '\r' || true)" ] \
-            || probe_why "LAUNCHED: am start returned but no $pkg process is running"
-          echo "phase ok: launched"
-          wait_for "BEGIN (probe main ran)" "SYMPROBE|BEGIN " 60
-          wait_for "TRACE (the throw was caught and printed)" "SYMPROBE|TRACE-END" 60
-          wait_for "SENT (captureException returned)" "SYMPROBE|SENT " 120
-          # The native transport sends the envelope it was handed asynchronously.
-          sleep 20
-          "$adb" logcat -d > "${RUNNER_TEMP}/logcat.txt"
-          grep -F 'SYMPROBE|' "${RUNNER_TEMP}/logcat.txt"
-          # The SDK's own transport lines, and the app's sockets, printed on every
-          # run so a send that never lands is diagnosable from this log alone.
-          # Release builds log little here (the SDK's debug flag is off, as in
-          # every shipped app); what does appear is kept.
-          echo "── SDK / network lines from ${pkg} ──"
-          app_pid="$(grep -m1 -F 'SYMPROBE|BEGIN ' "${RUNNER_TEMP}/logcat.txt" | awk '{print $3}')"
-          grep -E "^[0-9-]+ [0-9:.]+ +${app_pid:-NO_PID} .*(Sentry|sentry|TrafficStats|okhttp|SSL|Unknown[Hh]ost|[Cc]onnect)" \
-            "${RUNNER_TEMP}/logcat.txt" | tail -n 40 || echo "(none)"
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/symbolication-proof-prove-android.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name symbolication-proof.prove.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Run the probe under xvfb, capture its output
         if: ${{ matrix.target == 'linux-x64' }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          out="${RUNNER_TEMP}/logcat.txt"
-          bundle="apps/${APP}/build/linux/x64/release/bundle"
-          bin="$(find "$bundle" -maxdepth 1 -type f -perm -u+x | sed -n 1p)"
-          if [ -z "$bin" ]; then
-            ls -la "$bundle" || true
-            echo "::error title=Probe::no executable in ${bundle}"
-            exit 1
-          fi
-          xvfb-run -a -s "-screen 0 1280x800x24" "$bin" > "$out" 2>&1 &
-          probe_pid=$!
-          probe_why() {
-            echo "::error title=Probe::$1"
-            echo "── probe output (tail) ──"
-            tail -n 120 "$out" || true
-            kill "$probe_pid" 2>/dev/null || true
-            exit 1
-          }
-          wait_for() {
-            local what="$1" needle="$2" until_s=$((SECONDS + $3))
-            while :; do
-              if grep -qF "$needle" "$out"; then
-                echo "phase ok: ${what} (${SECONDS}s)"
-                return 0
-              fi
-              kill -0 "$probe_pid" 2>/dev/null || { grep -qF "$needle" "$out" && return 0; probe_why "${what}: the probe exited before \"${needle}\" appeared"; }
-              [ "$SECONDS" -gt "$until_s" ] && probe_why "${what}: \"${needle}\" not in the output within ${3}s"
-              sleep 3
-            done
-          }
-          wait_for "BEGIN (probe main ran)" "SYMPROBE|BEGIN " 60
-          wait_for "TRACE (the throw was caught and printed)" "SYMPROBE|TRACE-END" 60
-          wait_for "SENT (captureException returned)" "SYMPROBE|SENT " 120
-          # The Dart HTTP transport sends the envelope asynchronously; the bundle is still running.
-          sleep 20
-          kill "$probe_pid" 2>/dev/null || true
-          grep -F 'SYMPROBE|' "$out"
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/symbolication-proof-prove-linux.sh"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name symbolication-proof.prove.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Extract the raw trace and this run's marker from logcat
         id: extract
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -618,6 +538,8 @@ jobs:
       - name: Ground truth — decode the raw trace offline against the build's own symbols
         id: truth
         working-directory: apps/${{ matrix.app }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -636,6 +558,7 @@ jobs:
         env:
           GLITCHTIP_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
           VERDICT_WAIT_SECONDS: ${{ matrix.target == 'android-x64' && '900' || '300' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -663,6 +586,8 @@ jobs:
         run: node tooling/ops/bridge-artifact.mjs upload
       - name: Stop the emulator
         if: ${{ always() && matrix.target == 'android-x64' }}
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'

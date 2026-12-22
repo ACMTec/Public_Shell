@@ -152,8 +152,16 @@ export const RED_DRILL_BANNER = 'RED DRILL: forced red by the dispatch input red
  *  binds RED_DRILL_ENV to its lead dispatch's client_payload.inputs.red_drill, so `repository_dispatch` is one; every
  *  other root binds `inputs.red_drill`, which is EMPTY on a repository_dispatch, so its bridge dispatches stay untouched. */
 export const RED_DRILL_EVENTS = Object.freeze(['workflow_dispatch', 'repository_dispatch']);
-/** PURE. Whether this step is the one a drill forces red: a RED_DRILL_EVENTS run whose RED_DRILL_ENV is exactly `name`. */
-export const isRedDrill = (env, name) => RED_DRILL_EVENTS.includes(env.GITHUB_EVENT_NAME) && typeof env[RED_DRILL_ENV] === 'string' && env[RED_DRILL_ENV].trim() !== '' && env[RED_DRILL_ENV].trim() === name;
+/** O-CI-COLLECT-OUTPUTS-OVER-JOB-CAP-1121-LIVE: a run with at least 12 RED JOBS needs a drill of several steps. RED_DRILL_ENV names
+ *  several steps, separated by commas (spaces around each name are ignored): each named step is drilled, every other
+ *  step is untouched, and a name still matches EXACTLY (a prefix, a glob or a near-spelling never does). The probe's
+ *  names are declared in tooling/ci/live-events-plan.json and checked against the workflow there. */
+export const RED_DRILL_SEPARATOR = ',';
+/** PURE. The step names a drill value names: trimmed, empty pieces dropped. */
+export const redDrillNames = (value) => (typeof value === 'string' ? value.split(RED_DRILL_SEPARATOR).map((n) => n.trim()).filter((n) => n !== '') : []);
+/** PURE. Whether this step is one a drill forces red: a RED_DRILL_EVENTS run whose RED_DRILL_ENV names `name` exactly
+ *  (alone, or as one piece of a comma list). */
+export const isRedDrill = (env, name) => RED_DRILL_EVENTS.includes(env.GITHUB_EVENT_NAME) && typeof name === 'string' && name !== '' && redDrillNames(env[RED_DRILL_ENV]).includes(name);
 /** An environment variable whose value is a credential by its name. */
 export const SECRET_NAME = /(TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE|CREDENTIAL|_KEY$|^KEY$|DSN|SALT|AUTH|COOKIE|SIGNING|P12|KEYSTORE)/i;
 const MIN_MASK = 6;
@@ -534,11 +542,14 @@ export function failuresBlock(found) {
 // red section is ever without the line that most likely says why.
 /**
  * What a finding line is: a guard's ✗/✖/❌, a FINDING or FAIL/FAILED verdict, a TAP `not ok`, an `Error:` (any case
- * before the colon, at a word start), a TypeScript `error TS1234`, a runner `##[error]` / `::error`, and an `exit N`
- * (N ≥ 1) verdict line. Literal alternatives, no nested quantifier: linear on a long line, and only the first
+ * before the colon, at a word start), a TypeScript `error TS1234`, a runner `##[error]` / `::error`, an `exit N`
+ * (N ≥ 1) verdict line, and the crash shapes that name no verdict word (improvement IMP-Q08: a red step whose only
+ * line was one of these reached the report as LOST DETAIL): a thrown class (`TypeError:`, `SyntaxError:`,
+ * `Error [ERR_MODULE_NOT_FOUND]:`, Python's `KeyError:` / `ValueError:`), git's `fatal:`, Go's `panic:`, a Python
+ * `Traceback`, `npm ERR!`, a line that STARTS with 🔴 (a passing `✔ 🔴 <red control>` test name is not one) and a `COVERAGE LOST` verdict. Literal alternatives, no nested quantifier: linear on a long line, and only the first
  * FINDING_SCAN_CHARS of a line are read.
  */
-export const FINDING = /(?:[✗✖❌]|\bFINDINGS?\b|\bFAIL(?:ED|URE)?\b|^\s*not ok\b|(?:^|[\s:(\[])(?:error|Error|ERROR):|\berror TS\d|##\[error\]|::error\b|\bexit(?:ed)?(?: with)?(?: code)? [1-9])/;
+export const FINDING = /(?:[✗✖❌]|^\s*🔴|\bFINDINGS?\b|\bFAIL(?:ED|URE)?\b|^\s*not ok\b|(?:^|[\s:(\[])(?:error|Error|ERROR):|\berror TS\d|##\[error\]|::error\b|\bexit(?:ed)?(?: with)?(?: code)? [1-9]|\b(?:[A-Z][A-Za-z]{0,40})?(?:Error|Exception)(?: \[[A-Z0-9_]{1,60}\])?:|^\s*(?:fatal|panic):|^Traceback \(most recent call last\)|\bnpm ERR!|\bCOVERAGE LOST\b)/;
 const FINDING_SCAN_CHARS = 2000;
 /** The finding lines block stays within this; the rest are counted. */
 export const FINDINGS_MAX_BYTES = 6 * 1024;
@@ -550,6 +561,8 @@ export const FINDING_MARK = '» ';
  * has_detail counts only FINDING_MARK lines (and a stored full log) as detail.
  */
 export const LAST_LINE_MARK = '(last line) ';
+/** IMP-Q08: the fallback's one line when the red step printed nothing at all, so its section is never a bare header. */
+export const NO_OUTPUT_LINE = `${LAST_LINE_MARK}the step printed nothing on stdout or stderr before it exited`;
 
 /** PURE. Every finding line of `text`: [{n (1-based line number), text}], in output order. */
 export function findingLines(text) {
@@ -564,13 +577,14 @@ export function findingLines(text) {
       const s = lines[i].replace(/\r$/, '').trim();
       if (s) return { lines: [{ n: i + 1, text: s }], fallback: true };
     }
+    return { lines: [], fallback: true };
   }
   return { lines: out, fallback: false };
 }
 
 /** The finding lines block of a red section: within FINDINGS_MAX_BYTES, the rest counted ("N more finding lines"). */
 export function findingsBlock(found) {
-  if (found.lines.length === 0) return [];
+  if (found.lines.length === 0) return ['#### finding lines (none: the step printed nothing)', '', NO_OUTPUT_LINE, ''];
   const head = found.fallback ? '#### finding lines (none matched a finding pattern; the last output line)' : `#### finding lines (${found.lines.length})`;
   const out = [head, ''];
   let bytes = 0;
@@ -598,6 +612,19 @@ export function findingsBlock(found) {
 export const RED_LOG_DIR = 'nikatru-red-logs';
 /** The section line a red step's full log is named on until the hand-off says where it went. */
 export const RED_LOG_PENDING = 'full log: pending upload (red-log ';
+
+/** The env a generated quiet step of a MATRIX job carries its leg in (gen-public-shell.mjs stepLegEnv: `strategy.job-index`).
+ *  Every leg of a matrix runs the same step under the same `--name`, so without it N red shards each leave a log of the
+ *  SAME file name, and the report job, which answers each detail's `full log:` line by that file name
+ *  (tooling/ci/shell-report.py store_red_logs), gives every shard the answer of the last one it stored. */
+export const STEP_LEG_ENV = 'NIKATRU_STEP_LEG';
+/** PURE. The base a red step's full log is written under: `<name>(<leg>)` in a matrix leg, else `<name>`. A leg that is not
+ *  a small decimal (unset, empty, text) adds nothing. The public `RED <name> exit N` line keeps `<name>` as it is, so
+ *  tooling/ops/guard-yield.mjs SEALED_RED still parses it. `(` `)` are in STEP_NAME and in shell-report.py RED_LOG_FILE. */
+export function redLogBase(name, env = {}) {
+  const leg = String(env?.[STEP_LEG_ENV] ?? '');
+  return /^(0|[1-9][0-9]{0,2})$/.test(leg) ? `${name}(${leg})` : name;
+}
 
 /**
  * Writes the masked full log of a red step, exclusively (`wx`: a name already taken by an earlier step of the job is
@@ -813,7 +840,7 @@ function redStep({ opts, code, logPath, summaryPath, runnerTemp, work, env, adde
   if (drill && notes.length) appendFileSync(join(runnerTemp ?? work, DETAIL_FILE), noteSection(opts.name, notes, maskValues(env, added)));
   const values = maskValues(env, added);
   // fix1110b #2: the whole output, masked, for the job's red-log upload (only on a runner: off one nothing uploads).
-  const redLog = runnerTemp ? writeRedLog(join(runnerTemp, RED_LOG_DIR), opts.name, mask(captured, values)) : null;
+  const redLog = runnerTemp ? writeRedLog(join(runnerTemp, RED_LOG_DIR), redLogBase(opts.name, env), mask(captured, values)) : null;
   appendFileSync(join(runnerTemp ?? work, DETAIL_FILE), detailSection(opts.name, code, captured, summary, values, resultFiles(resultsDir), drill, redLog));
   const line = `RED ${opts.name} exit ${code}${drill ? ' (drill)' : ''}`;
   say(`${line}\n`);

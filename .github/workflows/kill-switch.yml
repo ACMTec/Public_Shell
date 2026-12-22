@@ -5,7 +5,7 @@ env:
 
 name: Kill switch
 
-run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Kill switch · ${{ inputs.switch }} · ${{ inputs.reason }} · ${{ inputs.environment }} · ${{ inputs.execute }}${{ inputs.rail && format(' · rail {0}', inputs.rail) || '' }}${{ inputs.app && format(' · app {0}', inputs.app) || '' }}"
+run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Kill switch · ${{ inputs.switch }} · ${{ inputs.reason }} · ${{ inputs.environment }} · ${{ inputs.execute }}${{ inputs.rail && format(' · rail {0}', inputs.rail) || '' }}${{ inputs.app && format(' · app {0}', inputs.app) || '' }}${{ inputs.channel && format(' · channel {0}', inputs.channel) || '' }}"
 
 on:
   workflow_dispatch:
@@ -21,6 +21,10 @@ on:
           - paywall-restore
           - ai-off
           - ai-restore
+          - native-exchanges-off
+          - native-exchanges-restore
+          - iap-hold
+          - iap-own
       rail:
         description: 'pause-rail / resume-rail only: paddle (everywhere but India) or razorpay (India).'
         required: false
@@ -28,6 +32,11 @@ on:
         default: ''
       app:
         description: 'paywall-off / paywall-restore only: the app id. Empty means the writer''s own default (the workspace app).'
+        required: false
+        type: string
+        default: ''
+      channel:
+        description: 'iap-hold / iap-own only: the IAP channel (android-play, ios-appstore or macos-appstore). iap-hold puts its engine in shadow (the store decides); iap-own cuts back over.'
         required: false
         type: string
         default: ''
@@ -144,6 +153,8 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
@@ -157,6 +168,7 @@ jobs:
           SWITCH: ${{ inputs.switch }}
           RAIL: ${{ inputs.rail }}
           APP: ${{ inputs.app }}
+          CHANNEL: ${{ inputs.channel }}
           REASON: ${{ inputs.reason }}
           INCIDENT: ${{ inputs.incident }}
           TARGET_ENV: ${{ inputs.environment }}

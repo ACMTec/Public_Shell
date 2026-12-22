@@ -449,6 +449,7 @@ jobs:
         timeout-minutes: 30
         env:
           SLICE: ${{ matrix.slice }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -462,6 +463,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name names-render.render.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The drill on the rendered slice
         timeout-minutes: 15
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -471,6 +474,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name names-render.render.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The entity render is current
         timeout-minutes: 15
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -883,6 +888,8 @@ jobs:
           rm -rf .nikatru-handoff/x
       - name: Apply the rendered slices
         timeout-minutes: 10
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -897,6 +904,7 @@ jobs:
           NIKATRU_NAMES_ACCOUNT: ${{ env.NAMES_ACCOUNT }}
           NIKATRU_NAMES_MIN_PER_FILE: '6'
           CLAUDE_CODE_OAUTH_TOKEN: ${{ (env.NAMES_ACCOUNT == 'acct1' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT1) || (env.NAMES_ACCOUNT == 'acct2' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT2) || (env.NAMES_ACCOUNT == 'acct3' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT3) || (env.NAMES_ACCOUNT == 'acct4' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT4) || '' }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -909,6 +917,7 @@ jobs:
         timeout-minutes: 5
         env:
           BATCH: ${{ matrix.index }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'

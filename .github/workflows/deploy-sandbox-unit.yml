@@ -13,6 +13,10 @@ on:
         required: false
         default: ''
         type: string
+      nikatru_caller:
+        description: The calling job's id, which keys this run's hand-offs per caller (generated).
+        required: true
+        type: string
       worker:
         description: "Which sandbox Worker to deploy (as the dispatch input)."
         required: false
@@ -178,6 +182,7 @@ jobs:
             tooling/e2e
             tooling/app-yaml
             tooling/lib
+            tooling/kit
             tooling/sites
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
@@ -236,7 +241,7 @@ jobs:
       - name: Every migration this deploy carries is private main's
         if: inputs.when != 'skip'
         env:
-          NK_EPHEMERAL_PLATFORM_DB: ${{ inputs.platform_db }}
+          NIKATRU_EPHEMERAL_PLATFORM_DB: ${{ inputs.platform_db }}
         working-directory: .sandbox-main
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -276,7 +281,7 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
-          NIKATRU_HANDOFF: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-deploy-sandbox-unit.workers.${{ strategy.job-index }}
+          NIKATRU_HANDOFF: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-deploy-sandbox-unit--${{ inputs.nikatru_caller }}.workers.${{ strategy.job-index }}
         run: |
           if [ -s "$RUNNER_TEMP/report-detail.md" ]; then
             py=python3; python3 -c '' >/dev/null 2>&1 || py=python
@@ -287,7 +292,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
-          key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-deploy-sandbox-unit.workers.${{ strategy.job-index }}
+          key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-deploy-sandbox-unit--${{ inputs.nikatru_caller }}.workers.${{ strategy.job-index }}
           enableCrossOsArchive: true
 
   platform:
@@ -338,6 +343,24 @@ jobs:
             echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
             echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
           } >> "$GITHUB_ENV"
+      - name: Check out this shell repository's own step wrapper and reporter (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: .nikatru-shell
+          sparse-checkout: .github/nikatru
+          persist-credentials: false
+      - name: Stage the shell's own copies outside the private checkout (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+        run: |
+          rm -rf ../.nikatru-shell
+          mv .nikatru-shell/.github/nikatru ../.nikatru-shell
+          rm -rf .nikatru-shell
+          py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+          "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" derive
       - name: Check out private main's composite actions (generated)
         if: needs.workers.outputs.platform == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -371,6 +394,7 @@ jobs:
           fetch-depth: 0
           filter: tree:0
           sparse-checkout: |
+            tooling/ai-eval
             tooling/ci
             tooling/ops
             tooling/generated
@@ -382,6 +406,7 @@ jobs:
             tooling/catalog
             tooling/legal
             tooling/lib
+            tooling/i18n
             services
             contracts/entitlement
             tooling/sites
@@ -394,6 +419,7 @@ jobs:
       - name: Refuse any ref but main
         working-directory: .sandbox-main
         run: node tooling/ci/assert-deploy-ref.mjs --allow sandbox
+        id: nikatru-step-4
       - name: ci-gate passed for the commit checked out
         if: inputs.ref != ''
         working-directory: .sandbox-main
@@ -404,7 +430,8 @@ jobs:
           RULE: ${{ inputs.gate_rule || 'gate' }}
           PR: ${{ inputs.pr }}
         run: node tooling/ci/assert-gate-passed.mjs "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" --pr "$PR" --rule "$RULE"
-      - name: The sandbox credentials are set and platform-sandbox accepts the admin bearer (main's copy, before any deploy)
+        id: nikatru-step-5
+      - name: The sandbox credentials are set and platform-sandbox accepts the admin bearer (the main checkout, before any workspace install)
         if: inputs.when != 'skip'
         working-directory: .sandbox-main
         env:
@@ -412,14 +439,16 @@ jobs:
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node tooling/ci/sandbox-deploy-preflight.mjs --probe-route --main .
-      - name: A branch proof's deploy token cannot reach production (main's copy, before any deploy)
+        id: nikatru-step-6
+      - name: A branch proof's deploy token cannot reach production (the main checkout, before any workspace install)
         if: inputs.when != 'skip' && (inputs.pr != '' || (github.event.client_payload.ref || 'refs/heads/main') != 'refs/heads/main')
         working-directory: .sandbox-main
         env:
           CLOUDFLARE_SANDBOX_WORKERS_TOKEN: ${{ secrets.CLOUDFLARE_SANDBOX_WORKERS_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node tooling/ci/sandbox-deploy-preflight.mjs --probe-token --main .
-      - name: The walk slot's scripts answer the sandbox token (limb S for a slot, main's copy)
+        id: nikatru-step-7
+      - name: The walk slot's scripts answer the sandbox token (limb S for a slot, the main checkout, before any workspace install)
         if: inputs.walk_slot != '' && needs.workers.outputs.platform == 'true'
         working-directory: .sandbox-main
         env:
@@ -430,15 +459,12 @@ jobs:
           set -euo pipefail
           scripts="$(node tooling/ci/sandbox-walk-version.mjs --slot-scripts --slot "$SLOT")"
           node tooling/ci/sandbox-deploy-preflight.mjs --probe-slots --slot-scripts "$scripts" --main .
-      - name: A slot walk's branch moves no app Worker (main's copy)
-        if: inputs.walk_slot != '' && needs.workers.outputs.platform == 'true'
+        id: nikatru-step-8
+      - name: A slot walk's branch moves no app Worker (the main checkout, before any workspace install)
+        if: inputs.walk_slot != ''
         working-directory: .sandbox-main
         run: node tooling/ci/sandbox-walk-version.mjs --app-moved --main . --tree "$GITHUB_WORKSPACE"
-      - name: A slot walk with its own platform database waits on the admin route's slot host
-        if: inputs.walk_slot != '' && inputs.platform_db != ''
-        run: |
-          echo "::error title=Money walk slot refused::this branch carries a platform migration (its own database), and sandbox-admin.mjs migrates only through platform-sandbox's host: a slot walk cannot migrate its database yet. Walk it serially (the MONEY_WALK_SLOTS variable off) until sandbox-admin.mjs takes the slot's host."
-          exit 1
+        id: nikatru-step-9
       - name: A branch deploy never runs while a main-only secret is live on platform-sandbox
         if: inputs.pr != '' && needs.workers.outputs.platform == 'true' && inputs.walk_slot == ''
         working-directory: .sandbox-main
@@ -447,6 +473,30 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PR: ${{ inputs.pr }}
         run: node tooling/ci/assert-sandbox-branch-secrets.mjs --worker platform-sandbox --pr "$PR" --root .
+        id: nikatru-step-10
+      - name: The deployed tree's migrations are private main's, in THIS job, before the pre-deploy migrate
+        if: needs.workers.outputs.platform == 'true'
+        env:
+          NIKATRU_EPHEMERAL_PLATFORM_DB: ${{ inputs.platform_db }}
+        working-directory: .sandbox-main
+        run: node tooling/ci/assert-sandbox-migrations.mjs --main . --tree ..
+        id: nikatru-step-11
+      - name: Apply PLATFORM_DB migrations to the sandbox BEFORE the deploy, through the serving platform-sandbox
+        id: premigrate
+        if: needs.workers.outputs.platform == 'true' && inputs.platform_db == '' && inputs.migrate_after != 'true'
+        env:
+          SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
+        working-directory: .sandbox-main
+        run: node tooling/ci/sandbox-admin.mjs --migrate --worker platform --binding PLATFORM_DB --bootstrap-ok --root "$GITHUB_WORKSPACE"
+      - name: The walk slot holds no main-only secret (the main checkout, before any workspace install; names only)
+        if: needs.workers.outputs.platform == 'true' && inputs.walk_slot != ''
+        working-directory: .sandbox-main
+        env:
+          CLOUDFLARE_SANDBOX_WORKERS_TOKEN: ${{ secrets.CLOUDFLARE_SANDBOX_WORKERS_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SLOT: ${{ inputs.walk_slot }}
+        run: node tooling/ci/assert-sandbox-branch-secrets.mjs --walk-script --worker platform-sandbox --run "0-$SLOT" --root .
+        id: nikatru-step-13
       - name: Verify private main's composite actions are the checked-out tree (generated)
         if: needs.workers.outputs.platform == 'true'
         shell: bash
@@ -461,26 +511,33 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
         if: needs.workers.outputs.platform == 'true'
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+        id: nikatru-step-15
       - run: node "$GITHUB_WORKSPACE/.sandbox-main/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts
         if: needs.workers.outputs.platform == 'true'
         working-directory: services/platform
+        id: nikatru-step-16
       - run: node "$GITHUB_WORKSPACE/.sandbox-main/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --no-audit --no-fund --prefix services/_shared
         if: needs.workers.outputs.platform == 'true'
+        id: nikatru-step-17
       - name: The deployed tree is still main's, in THIS job (limb T and the migrations), before any secret step
         if: needs.workers.outputs.platform == 'true'
         env:
-          NK_EPHEMERAL_PLATFORM_DB: ${{ inputs.platform_db }}
+          NIKATRU_EPHEMERAL_PLATFORM_DB: ${{ inputs.platform_db }}
         working-directory: .sandbox-main
         run: node tooling/ci/sandbox-deploy-preflight.mjs --tree .. --main . --history . --triggers-pinned && node tooling/ci/assert-sandbox-migrations.mjs --main . --tree ..
-      - name: Build the committed paywall variant into the sandbox bundle (main's copy, sandbox only)
+        id: nikatru-step-18
+      - name: Build the committed paywall variant into the sandbox bundle (the main checkout, sandbox only)
         if: needs.workers.outputs.platform == 'true' && inputs.paywall_open == 'committed'
         working-directory: .sandbox-main
         run: node tooling/ci/sandbox-committed-paywall.mjs --write --tree "$GITHUB_WORKSPACE" --env sandbox
+        id: nikatru-step-19
       - name: A paywall open path is kv or committed
         if: needs.workers.outputs.platform == 'true' && inputs.paywall_open != 'committed' && inputs.paywall_open != 'kv' && inputs.paywall_open != ''
         env:
@@ -488,37 +545,33 @@ jobs:
         run: |
           echo "::error title=Sandbox deploy refused::paywall_open is '$PAYWALL_OPEN', not kv or committed; nothing was built or deployed."
           exit 1
+        id: nikatru-step-20
       - name: Bundle platform-sandbox with no token in the environment
         if: needs.workers.outputs.platform == 'true'
         working-directory: services/platform
         run: npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bundle" --config wrangler.jsonc --env sandbox --env-file /dev/null
+        id: nikatru-step-21
       - name: Main's checkout is untouched before the first secret step after the workspace install (HEAD, clean worktree, env)
         if: needs.workers.outputs.platform == 'true'
         env:
           MAIN_COMMIT: ${{ steps.sandbox-main.outputs.commit }}
         run: |
           set -euo pipefail
-          if [ -z "$MAIN_COMMIT" ]; then echo "::error title=Sandbox deploy cannot run::the main checkout named no commit; nothing was migrated or deployed."; exit 2; fi
+          if [ -z "$MAIN_COMMIT" ]; then echo "::error title=Sandbox deploy cannot run::the main checkout named no commit; nothing was deployed, and nothing more was migrated (a pre-deploy migrate, when this run takes one, runs before the workspace install)."; exit 2; fi
           at="$(git -C .sandbox-main rev-parse HEAD)"
-          if [ "$at" != "$MAIN_COMMIT" ]; then echo "::error title=Sandbox deploy refused::.sandbox-main is at $at, not the main commit this job checked out ($MAIN_COMMIT); nothing was migrated or deployed."; exit 1; fi
+          if [ "$at" != "$MAIN_COMMIT" ]; then echo "::error title=Sandbox deploy refused::.sandbox-main is at $at, not the main commit this job checked out ($MAIN_COMMIT); nothing was deployed, and nothing more was migrated (a pre-deploy migrate, when this run takes one, runs before the workspace install)."; exit 1; fi
           dirty="$(git -C .sandbox-main status --porcelain --ignored --untracked-files=all)"
-          if [ -n "$dirty" ]; then echo "::error title=Sandbox deploy refused::.sandbox-main was changed after its checkout (a step before this one wrote into main's copy); nothing was migrated or deployed."; printf '%s\n' "$dirty" | sed -n 1,20p; exit 1; fi
+          if [ -n "$dirty" ]; then echo "::error title=Sandbox deploy refused::.sandbox-main was changed after its checkout (a step before this one wrote into main's copy); nothing was deployed, and nothing more was migrated (a pre-deploy migrate, when this run takes one, runs before the workspace install)."; printf '%s\n' "$dirty" | sed -n 1,20p; exit 1; fi
           bad=0
           IFS=: read -r -a dirs <<< "$PATH"
           for d in "${dirs[@]}"; do
-            case "$d" in "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*|"$RUNNER_TEMP"|"$RUNNER_TEMP"/*|""|.*) echo "::error title=Sandbox deploy refused::PATH carries '$d' (inside the workspace or the runner's temp, or relative) before the secret steps; nothing was migrated or deployed."; bad=1 ;; esac
+            case "$d" in "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*|"$RUNNER_TEMP"|"$RUNNER_TEMP"/*|""|.*) echo "::error title=Sandbox deploy refused::PATH carries '$d' (inside the workspace or the runner's temp, or relative) before the secret steps; nothing was deployed, and nothing more was migrated (a pre-deploy migrate, when this run takes one, runs before the workspace install)."; bad=1 ;; esac
           done
           for n in BASH_ENV LD_PRELOAD LD_AUDIT NODE_OPTIONS GIT_DIR GIT_WORK_TREE GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT; do
-            if [ -n "${!n+x}" ]; then echo "::error title=Sandbox deploy refused::$n is set before the secret steps (a step before this one appended it to \$GITHUB_ENV); nothing was migrated or deployed."; bad=1; fi
+            if [ -n "${!n+x}" ]; then echo "::error title=Sandbox deploy refused::$n is set before the secret steps (a step before this one appended it to \$GITHUB_ENV); nothing was deployed, and nothing more was migrated (a pre-deploy migrate, when this run takes one, runs before the workspace install)."; bad=1; fi
           done
           exit "$bad"
-      - name: Apply PLATFORM_DB migrations to the sandbox BEFORE the deploy, through the serving platform-sandbox
-        id: premigrate
-        if: needs.workers.outputs.platform == 'true' && inputs.platform_db == '' && inputs.migrate_after != 'true'
-        env:
-          SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
-        working-directory: .sandbox-main
-        run: node tooling/ci/sandbox-admin.mjs --migrate --worker platform --binding PLATFORM_DB --bootstrap-ok --root "$GITHUB_WORKSPACE"
+        id: nikatru-step-22
       - name: Bind platform-sandbox to this proof's own platform database (runner copy only)
         if: needs.workers.outputs.platform == 'true' && inputs.platform_db != ''
         env:
@@ -526,21 +579,15 @@ jobs:
           DB_NAME: ${{ inputs.platform_db_name }}
         working-directory: .sandbox-main
         run: node tooling/ci/sandbox-ephemeral-db.mjs --rewrite-binding --config "$GITHUB_WORKSPACE/services/platform/wrangler.jsonc" --id "$DB_ID" --name "$DB_NAME"
+        id: nikatru-step-23
       - name: Point the runner copy at the walk slot's own script (walk-script mode only)
         if: needs.workers.outputs.platform == 'true' && inputs.walk_slot != ''
         working-directory: .sandbox-main
         env:
           SLOT: ${{ inputs.walk_slot }}
         run: node tooling/ci/sandbox-walk-version.mjs --rewrite-slot-config --config "$GITHUB_WORKSPACE/services/platform/wrangler.jsonc" --slot "$SLOT"
-      - name: The walk slot holds no main-only secret (main's copy; names only)
-        if: needs.workers.outputs.platform == 'true' && inputs.walk_slot != ''
-        working-directory: .sandbox-main
-        env:
-          CLOUDFLARE_SANDBOX_WORKERS_TOKEN: ${{ secrets.CLOUDFLARE_SANDBOX_WORKERS_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          SLOT: ${{ inputs.walk_slot }}
-        run: node tooling/ci/assert-sandbox-branch-secrets.mjs --walk-script --worker platform-sandbox --run "0-$SLOT" --root .
-      - name: The walk vars this deploy carries (main's copy)
+        id: nikatru-step-24
+      - name: The walk vars this deploy carries (the main checkout, held clean by the guard above; no secret)
         id: walkvars
         if: needs.workers.outputs.platform == 'true'
         working-directory: .sandbox-main
@@ -562,6 +609,7 @@ jobs:
         if: needs.workers.outputs.platform == 'true'
         working-directory: .sandbox-main
         run: node tooling/ci/sandbox-deploy-preflight.mjs --pin-triggers --config "$GITHUB_WORKSPACE/services/platform/wrangler.jsonc" --main .
+        id: nikatru-step-26
       - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
         if: needs.workers.outputs.platform == 'true'
         with:
@@ -570,12 +618,15 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: services/platform
           command: deploy ${{ runner.temp }}/bundle/index.js --no-bundle --config wrangler.jsonc --env-file /dev/null --env sandbox --var RELEASE:${{ env.NIKATRU_SHA }}${{ steps.walkvars.outputs.args }}
+        id: nikatru-step-27
       - name: Apply PLATFORM_DB migrations after the deploy (BOOTSTRAP only, the serving build had no route)
         if: needs.workers.outputs.platform == 'true' && (steps.premigrate.outputs.bootstrap == 'true' || inputs.platform_db != '' || inputs.migrate_after == 'true')
         env:
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
+          WALK_SLOT: ${{ inputs.walk_slot }}
         working-directory: .sandbox-main
-        run: node tooling/ci/sandbox-admin.mjs --migrate --worker platform --binding PLATFORM_DB --root "$GITHUB_WORKSPACE"
+        run: node tooling/ci/sandbox-admin-slot.mjs --migrate --worker platform --binding PLATFORM_DB --root "$GITHUB_WORKSPACE" --walk-slot "$WALK_SLOT"
+        id: nikatru-step-28
       - name: Smoke — the sandbox Worker answers at THIS commit
         if: needs.workers.outputs.platform == 'true'
         working-directory: .sandbox-main
@@ -586,6 +637,91 @@ jobs:
           node tooling/ops/post-deploy-smoke.mjs --url "$host/v1/health" --field build --expect "$NIKATRU_SHA" --require-ok
         env:
           SLOT_ORIGIN: ${{ steps.walkvars.outputs.origin }}
+        id: nikatru-step-29
+      - name: Write the failed steps' red detail for the hand-off (generated)
+        if: failure()
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DEPLOY_JOB: deploy-sandbox-unit.platform
+          NIKATRU_STEP_1: ${{ steps.nikatru-trusted-tree.outcome }}
+          NIKATRU_STEP_1_NAME: "Keep private main's composite actions out of the branch's tree (generated)"
+          NIKATRU_STEP_2: ${{ steps.sandbox-main.outcome }}
+          NIKATRU_STEP_2_NAME: "Check out private main's gate scripts beside it (the two checks below run these) (generated: the private tree)"
+          NIKATRU_STEP_3: ${{ steps.nikatru-step-4.outcome }}
+          NIKATRU_STEP_3_NAME: "Refuse any ref but main"
+          NIKATRU_STEP_4: ${{ steps.nikatru-step-5.outcome }}
+          NIKATRU_STEP_4_NAME: "ci-gate passed for the commit checked out"
+          NIKATRU_STEP_5: ${{ steps.nikatru-step-6.outcome }}
+          NIKATRU_STEP_5_NAME: "The sandbox credentials are set and platform-sandbox accepts the admin bearer (the main checkout, before any workspace i"
+          NIKATRU_STEP_6: ${{ steps.nikatru-step-7.outcome }}
+          NIKATRU_STEP_6_NAME: "A branch proof's deploy token cannot reach production (the main checkout, before any workspace install)"
+          NIKATRU_STEP_7: ${{ steps.nikatru-step-8.outcome }}
+          NIKATRU_STEP_7_NAME: "The walk slot's scripts answer the sandbox token (limb S for a slot, the main checkout, before any workspace install)"
+          NIKATRU_STEP_8: ${{ steps.nikatru-step-9.outcome }}
+          NIKATRU_STEP_8_NAME: "A slot walk's branch moves no app Worker (the main checkout, before any workspace install)"
+          NIKATRU_STEP_9: ${{ steps.nikatru-step-10.outcome }}
+          NIKATRU_STEP_9_NAME: "A branch deploy never runs while a main-only secret is live on platform-sandbox"
+          NIKATRU_STEP_10: ${{ steps.nikatru-step-11.outcome }}
+          NIKATRU_STEP_10_NAME: "The deployed tree's migrations are private main's, in THIS job, before the pre-deploy migrate"
+          NIKATRU_STEP_11: ${{ steps.premigrate.outcome }}
+          NIKATRU_STEP_11_NAME: "Apply PLATFORM_DB migrations to the sandbox BEFORE the deploy, through the serving platform-sandbox"
+          NIKATRU_STEP_12: ${{ steps.nikatru-step-13.outcome }}
+          NIKATRU_STEP_12_NAME: "The walk slot holds no main-only secret (the main checkout, before any workspace install; names only)"
+          NIKATRU_STEP_13: ${{ steps.nikatru-step-15.outcome }}
+          NIKATRU_STEP_13_NAME: "Run ./.nikatru-trusted/.github/actions/setup-node"
+          NIKATRU_STEP_14: ${{ steps.nikatru-step-16.outcome }}
+          NIKATRU_STEP_14_NAME: "Run node \"$GITHUB_WORKSPACE/.sandbox-main/tooling/ops/npm-ci-retry.mjs\" -- npm ci --ignore-scripts"
+          NIKATRU_STEP_15: ${{ steps.nikatru-step-17.outcome }}
+          NIKATRU_STEP_15_NAME: "Run node \"$GITHUB_WORKSPACE/.sandbox-main/tooling/ops/npm-ci-retry.mjs\" -- npm ci --ignore-scripts --no-audit --no-fund "
+          NIKATRU_STEP_16: ${{ steps.nikatru-step-18.outcome }}
+          NIKATRU_STEP_16_NAME: "The deployed tree is still main's, in THIS job (limb T and the migrations), before any secret step"
+          NIKATRU_STEP_17: ${{ steps.nikatru-step-19.outcome }}
+          NIKATRU_STEP_17_NAME: "Build the committed paywall variant into the sandbox bundle (the main checkout, sandbox only)"
+          NIKATRU_STEP_18: ${{ steps.nikatru-step-20.outcome }}
+          NIKATRU_STEP_18_NAME: "A paywall open path is kv or committed"
+          NIKATRU_STEP_19: ${{ steps.nikatru-step-21.outcome }}
+          NIKATRU_STEP_19_NAME: "Bundle platform-sandbox with no token in the environment"
+          NIKATRU_STEP_20: ${{ steps.nikatru-step-22.outcome }}
+          NIKATRU_STEP_20_NAME: "Main's checkout is untouched before the first secret step after the workspace install (HEAD, clean worktree, env)"
+          NIKATRU_STEP_21: ${{ steps.nikatru-step-23.outcome }}
+          NIKATRU_STEP_21_NAME: "Bind platform-sandbox to this proof's own platform database (runner copy only)"
+          NIKATRU_STEP_22: ${{ steps.nikatru-step-24.outcome }}
+          NIKATRU_STEP_22_NAME: "Point the runner copy at the walk slot's own script (walk-script mode only)"
+          NIKATRU_STEP_23: ${{ steps.walkvars.outcome }}
+          NIKATRU_STEP_23_NAME: "The walk vars this deploy carries (the main checkout, held clean by the guard above; no secret)"
+          NIKATRU_STEP_24: ${{ steps.nikatru-step-26.outcome }}
+          NIKATRU_STEP_24_NAME: "Pin platform-sandbox's cron triggers to main's (runner copy only)"
+          NIKATRU_STEP_25: ${{ steps.nikatru-step-27.outcome }}
+          NIKATRU_STEP_25_NAME: "Run cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0"
+          NIKATRU_STEP_26: ${{ steps.nikatru-step-28.outcome }}
+          NIKATRU_STEP_26_NAME: "Apply PLATFORM_DB migrations after the deploy (BOOTSTRAP only, the serving build had no route)"
+          NIKATRU_STEP_27: ${{ steps.nikatru-step-29.outcome }}
+          NIKATRU_STEP_27_NAME: "Smoke — the sandbox Worker answers at THIS commit"
+        run: |
+          py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+          "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" deploy-red
+      - name: Hand this job's red detail to the report job, sealed (generated)
+        id: nikatru-handoff
+        if: always()
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_HANDOFF: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-deploy-sandbox-unit--${{ inputs.nikatru_caller }}.platform.${{ strategy.job-index }}
+        run: |
+          if [ -s "$RUNNER_TEMP/report-detail.md" ]; then
+            py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+            "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" handoff
+          fi
+      - name: Save the hand-off (generated)
+        if: always() && steps.nikatru-handoff.outputs.has == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-deploy-sandbox-unit--${{ inputs.nikatru_caller }}.platform.${{ strategy.job-index }}
+          enableCrossOsArchive: true
 
   app-worker:
     name: Deploy ${{ matrix.worker.worker }}-sandbox
@@ -677,6 +813,7 @@ jobs:
             tooling/e2e
             tooling/store
             tooling/lib
+            tooling/kit
             services
             contracts/entitlement
             tooling/sites
@@ -696,60 +833,12 @@ jobs:
           RULE: ${{ inputs.gate_rule || 'gate' }}
           PR: ${{ inputs.pr }}
         run: node tooling/ci/assert-gate-passed.mjs "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" --pr "$PR" --rule "$RULE"
-      - name: Verify private main's composite actions are the checked-out tree (generated)
-        if: matrix.worker.worker != 'none'
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
-          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
-        run: |
-          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
-          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
-          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
-          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
-          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
-      - uses: ./.nikatru-trusted/.github/actions/setup-node
+      - name: The deployed tree's migrations are private main's, in THIS job, before the pre-deploy migrate
         if: matrix.worker.worker != 'none'
         env:
-          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
-          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
-          NIKATRU_PR: ${{ github.event.client_payload.pr }}
-      - run: node "$GITHUB_WORKSPACE/.sandbox-main/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts
-        if: matrix.worker.worker != 'none'
-        working-directory: ${{ matrix.worker.dir }}
-      - run: node "$GITHUB_WORKSPACE/.sandbox-main/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --no-audit --no-fund --prefix services/_shared
-        if: matrix.worker.worker != 'none'
-      - name: The deployed tree is still main's, in THIS job (limb T and the migrations), before any secret step
-        if: matrix.worker.worker != 'none'
-        env:
-          NK_EPHEMERAL_PLATFORM_DB: ${{ inputs.platform_db }}
+          NIKATRU_EPHEMERAL_PLATFORM_DB: ${{ inputs.platform_db }}
         working-directory: .sandbox-main
-        run: node tooling/ci/sandbox-deploy-preflight.mjs --tree .. --main . --history . --triggers-pinned && node tooling/ci/assert-sandbox-migrations.mjs --main . --tree ..
-      - name: Bundle the app Worker with no token in the environment
-        if: matrix.worker.worker != 'none'
-        working-directory: ${{ matrix.worker.dir }}
-        run: npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bundle" --config wrangler.jsonc --env sandbox --env-file /dev/null
-      - name: Main's checkout is untouched before the first secret step after the workspace install (HEAD, clean worktree, env)
-        if: matrix.worker.worker != 'none'
-        env:
-          MAIN_COMMIT: ${{ steps.sandbox-main.outputs.commit }}
-        run: |
-          set -euo pipefail
-          if [ -z "$MAIN_COMMIT" ]; then echo "::error title=Sandbox deploy cannot run::the main checkout named no commit; nothing was migrated or deployed."; exit 2; fi
-          at="$(git -C .sandbox-main rev-parse HEAD)"
-          if [ "$at" != "$MAIN_COMMIT" ]; then echo "::error title=Sandbox deploy refused::.sandbox-main is at $at, not the main commit this job checked out ($MAIN_COMMIT); nothing was migrated or deployed."; exit 1; fi
-          dirty="$(git -C .sandbox-main status --porcelain --ignored --untracked-files=all)"
-          if [ -n "$dirty" ]; then echo "::error title=Sandbox deploy refused::.sandbox-main was changed after its checkout (a step before this one wrote into main's copy); nothing was migrated or deployed."; printf '%s\n' "$dirty" | sed -n 1,20p; exit 1; fi
-          bad=0
-          IFS=: read -r -a dirs <<< "$PATH"
-          for d in "${dirs[@]}"; do
-            case "$d" in "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*|"$RUNNER_TEMP"|"$RUNNER_TEMP"/*|""|.*) echo "::error title=Sandbox deploy refused::PATH carries '$d' (inside the workspace or the runner's temp, or relative) before the secret steps; nothing was migrated or deployed."; bad=1 ;; esac
-          done
-          for n in BASH_ENV LD_PRELOAD LD_AUDIT NODE_OPTIONS GIT_DIR GIT_WORK_TREE GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT; do
-            if [ -n "${!n+x}" ]; then echo "::error title=Sandbox deploy refused::$n is set before the secret steps (a step before this one appended it to \$GITHUB_ENV); nothing was migrated or deployed."; bad=1; fi
-          done
-          exit "$bad"
+        run: node tooling/ci/assert-sandbox-migrations.mjs --main . --tree ..
       - name: The sandbox-only credentials are set (named, before any deploy)
         if: matrix.worker.worker != 'none'
         env:
@@ -769,6 +858,62 @@ jobs:
           BINDING: ${{ matrix.worker.migrations }}
         working-directory: .sandbox-main
         run: node tooling/ci/sandbox-admin.mjs --migrate --worker "${DIR#services/}" --binding "$BINDING" --root "$GITHUB_WORKSPACE"
+      - name: Verify private main's composite actions are the checked-out tree (generated)
+        if: matrix.worker.worker != 'none'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
+          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
+        run: |
+          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
+      - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
+        if: matrix.worker.worker != 'none'
+        env:
+          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - run: node "$GITHUB_WORKSPACE/.sandbox-main/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts
+        if: matrix.worker.worker != 'none'
+        working-directory: ${{ matrix.worker.dir }}
+      - run: node "$GITHUB_WORKSPACE/.sandbox-main/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --no-audit --no-fund --prefix services/_shared
+        if: matrix.worker.worker != 'none'
+      - name: The deployed tree is still main's, in THIS job (limb T and the migrations), before any secret step
+        if: matrix.worker.worker != 'none'
+        env:
+          NIKATRU_EPHEMERAL_PLATFORM_DB: ${{ inputs.platform_db }}
+        working-directory: .sandbox-main
+        run: node tooling/ci/sandbox-deploy-preflight.mjs --tree .. --main . --history . --triggers-pinned && node tooling/ci/assert-sandbox-migrations.mjs --main . --tree ..
+      - name: Bundle the app Worker with no token in the environment
+        if: matrix.worker.worker != 'none'
+        working-directory: ${{ matrix.worker.dir }}
+        run: npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bundle" --config wrangler.jsonc --env sandbox --env-file /dev/null
+      - name: Main's checkout is untouched before the first secret step after the workspace install (HEAD, clean worktree, env)
+        if: matrix.worker.worker != 'none'
+        env:
+          MAIN_COMMIT: ${{ steps.sandbox-main.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if [ -z "$MAIN_COMMIT" ]; then echo "::error title=Sandbox deploy cannot run::the main checkout named no commit; nothing was deployed, and nothing more was migrated (a pre-deploy migrate, when this run takes one, runs before the workspace install)."; exit 2; fi
+          at="$(git -C .sandbox-main rev-parse HEAD)"
+          if [ "$at" != "$MAIN_COMMIT" ]; then echo "::error title=Sandbox deploy refused::.sandbox-main is at $at, not the main commit this job checked out ($MAIN_COMMIT); nothing was deployed, and nothing more was migrated (a pre-deploy migrate, when this run takes one, runs before the workspace install)."; exit 1; fi
+          dirty="$(git -C .sandbox-main status --porcelain --ignored --untracked-files=all)"
+          if [ -n "$dirty" ]; then echo "::error title=Sandbox deploy refused::.sandbox-main was changed after its checkout (a step before this one wrote into main's copy); nothing was deployed, and nothing more was migrated (a pre-deploy migrate, when this run takes one, runs before the workspace install)."; printf '%s\n' "$dirty" | sed -n 1,20p; exit 1; fi
+          bad=0
+          IFS=: read -r -a dirs <<< "$PATH"
+          for d in "${dirs[@]}"; do
+            case "$d" in "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*|"$RUNNER_TEMP"|"$RUNNER_TEMP"/*|""|.*) echo "::error title=Sandbox deploy refused::PATH carries '$d' (inside the workspace or the runner's temp, or relative) before the secret steps; nothing was deployed, and nothing more was migrated (a pre-deploy migrate, when this run takes one, runs before the workspace install)."; bad=1 ;; esac
+          done
+          for n in BASH_ENV LD_PRELOAD LD_AUDIT NODE_OPTIONS GIT_DIR GIT_WORK_TREE GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT; do
+            if [ -n "${!n+x}" ]; then echo "::error title=Sandbox deploy refused::$n is set before the secret steps (a step before this one appended it to \$GITHUB_ENV); nothing was deployed, and nothing more was migrated (a pre-deploy migrate, when this run takes one, runs before the workspace install)."; bad=1; fi
+          done
+          exit "$bad"
       - name: Bind the app Worker to this proof's own platform database (runner copy only)
         if: matrix.worker.worker != 'none' && inputs.platform_db != ''
         env:

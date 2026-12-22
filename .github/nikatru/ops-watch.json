@@ -3,7 +3,7 @@
   "detailOnly": true,
   "postTimeoutS": 30,
   "prefix": "nikatru-detail-",
-  "slots": 32,
+  "slots": 48,
   "sendBudgetS": 360,
   "redLogBudgetS": 240,
   "gate": {
@@ -50,6 +50,20 @@
       ]
     },
     {
+      "job": "provider-contract",
+      "context": "ops-watch/provider-contract",
+      "members": [
+        "ops-watch.provider-contract."
+      ]
+    },
+    {
+      "job": "worker-load",
+      "context": "ops-watch/worker-load",
+      "members": [
+        "ops-watch.worker-load."
+      ]
+    },
+    {
       "job": "worker-source-drift",
       "context": "ops-watch/worker-source-drift",
       "members": [
@@ -82,6 +96,20 @@
       "context": "ops-watch/store-vitals",
       "members": [
         "ops-watch.store-vitals."
+      ]
+    },
+    {
+      "job": "extension-stores-state",
+      "context": "ops-watch/extension-stores-state",
+      "members": [
+        "ops-watch.extension-stores-state."
+      ]
+    },
+    {
+      "job": "extension-stores",
+      "context": "ops-watch/extension-stores",
+      "members": [
+        "ops-watch.extension-stores."
       ]
     },
     {
@@ -145,6 +173,20 @@
       "context": "ops-watch/self-review",
       "members": [
         "ops-watch.self-review."
+      ]
+    },
+    {
+      "job": "restore-drill",
+      "context": "ops-watch/restore-drill",
+      "members": [
+        "ops-watch.restore-drill."
+      ]
+    },
+    {
+      "job": "store-corpus",
+      "context": "ops-watch/store-corpus",
+      "members": [
+        "ops-watch.store-corpus."
       ]
     },
     {

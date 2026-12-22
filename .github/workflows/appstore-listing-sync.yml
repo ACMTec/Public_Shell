@@ -5,7 +5,7 @@ env:
 
 name: App Store listing sync
 
-run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}App Store listing sync · ${{ inputs.app }} · ${{ inputs.channel }}${{ inputs.confirm == 'APPLY-APPSTORE-LISTING' && ' · APPLY' || ' · dry run' }}"
+run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}App Store listing sync · ${{ inputs.app }} · ${{ inputs.channel }}${{ inputs.confirm == 'APPLY-APPSTORE-LISTING' && ' · APPLY' || ' · dry run' }}${{ inputs.publish_promo == 'yes' && ' · publish promo' || '' }}"
 
 on:
   workflow_dispatch:
@@ -28,6 +28,14 @@ on:
         required: false
         default: ''
         type: string
+      publish_promo:
+        description: 'The owner approves publishing the LIVE aso/promo-calendar.json promotional text (passes --publish). No: an apply whose promotional text comes from a live calendar entry is refused before any write.'
+        required: false
+        default: 'no'
+        type: choice
+        options:
+          - 'no'
+          - 'yes'
 
 concurrency:
   group: appstore-listing-sync-${{ inputs.app }}
@@ -252,7 +260,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-gate-passed.mjs ${{ env.NIKATRU_SHA }} --ref "$REF" --timeout-seconds 1200
+          node tooling/ci/assert-gate-passed.mjs "${NIKATRU_SHA}" --ref "$REF" --timeout-seconds 1200
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -381,15 +389,16 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           REF: ${{ (github.event.client_payload.ref || 'refs/heads/main') }}
-        run: node tooling/ci/assert-gate-passed.mjs ${{ env.NIKATRU_SHA }} --ref "$REF" --timeout-seconds 1200
+        run: node tooling/ci/assert-gate-passed.mjs "${NIKATRU_SHA}" --ref "$REF" --timeout-seconds 1200
       - name: Write the listing, then read it back
         env:
           APP: ${{ inputs.app }}
           CHANNEL: ${{ inputs.channel }}
+          PUBLISH_FLAG: ${{ inputs.publish_promo == 'yes' && '--publish' || '' }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
-        run: node tooling/release/sync-appstore-listing.mjs --apply --app "$APP" --channel "$CHANNEL" --summary "$GITHUB_STEP_SUMMARY" --backup-dir "$RUNNER_TEMP/appstore-listing/backups"
+        run: node tooling/release/sync-appstore-listing.mjs --apply $PUBLISH_FLAG --app "$APP" --channel "$CHANNEL" --summary "$GITHUB_STEP_SUMMARY" --backup-dir "$RUNNER_TEMP/appstore-listing/backups"
       - name: Store appstore-listing-backups in the bridge's private home (generated)
         if: always()
         shell: bash
