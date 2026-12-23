@@ -776,6 +776,7 @@ jobs:
       contents: read
     outputs:
       rows: ${{ steps.driven.outputs.rows }}
+      promo: ${{ steps.driven.outputs.promo }}
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -865,6 +866,7 @@ jobs:
           PLAY_LICENSE_TESTER_PASSWORD: ${{ secrets.PLAY_LICENSE_TESTER_PASSWORD }}
           PLAY_TESTER_TRIAL_SPENT: ${{ inputs.play_tester_trial_spent || 'yes' }}
           PLAY_PROMO_CODE: ${{ secrets.PLAY_PROMO_CODE }}
+          PLAY_CANCEL_READY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON_SANDBOX != '' }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BSTACK_PLAY_OUT: ${{ runner.temp }}/browserstack-play
@@ -884,13 +886,17 @@ jobs:
           if [ -f "$f" ]; then
             { echo "rows<<NIKATRU_DRIVEN_EOF"; node -e 'process.stdout.write(JSON.stringify(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))))' "$f"; echo; echo "NIKATRU_DRIVEN_EOF"; } >> "$GITHUB_OUTPUT"
           fi
+          # why: D2's own note (state, minute, account TAG; no code, no id), written before its session opens, so the cancel
+          # step below knows a plan may exist even when the drive died before it could write its rows.
+          p="$RUNNER_TEMP/browserstack-play/browserstack-play-promo.json"
+          if [ -f "$p" ]; then echo "promo=$(tr -d '\r\n' < "$p")" >> "$GITHUB_OUTPUT"; fi
 
   play-verify:
-    name: Read each driven Play row back from the sandbox records, then refund D1 and read E1 back
+    name: Read each driven Play row back from the sandbox records, end D2's plan, then refund D1 and read E1 back
     needs: [nikatru-pin, gate, play-drive]
-    if: ${{ !cancelled() && needs.gate.result == 'success' }}
+    if: ${{ always() && needs.gate.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     environment: sandbox
     permissions:
       contents: read
@@ -899,7 +905,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ needs.gate.outputs.sha }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -956,7 +962,16 @@ jobs:
           rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: Check out the private tree (generated)
+        if: ${{ always() }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.gate.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Verify private main's composite actions are the checked-out tree (generated)
+        if: ${{ always() }}
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -968,18 +983,30 @@ jobs:
           if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
-      - uses: ./.nikatru-trusted/.github/actions/setup-node
+      - if: ${{ always() }}
+        uses: ./.nikatru-trusted/.github/actions/setup-node
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Read each row back with sitting-verify
+        if: ${{ !cancelled() }}
         env:
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
           DRIVEN_ROWS: ${{ needs.play-drive.outputs.rows }}
         run: |
           printf '%s' "$DRIVEN_ROWS" > "$RUNNER_TEMP/browserstack-play-driven.json"
           node tooling/e2e/browserstack-play/run.mjs --verify "$RUNNER_TEMP/browserstack-play-driven.json"
+      - name: End the plan D2's promo code started and read back that it will not renew (always, cancel included)
+        if: ${{ always() && needs.play-drive.result != 'skipped' }}
+        timeout-minutes: 10
+        env:
+          SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON_SANDBOX }}
+          PROMO_NOTE: ${{ needs.play-drive.outputs.promo }}
+        run: |
+          printf '%s' "$PROMO_NOTE" > "$RUNNER_TEMP/browserstack-play-promo.json"
+          node tooling/e2e/browserstack-play/run.mjs --cancel-promo "$RUNNER_TEMP/browserstack-play-promo.json"
       - name: Refund and revoke D1's licence-tester purchase (E1)
         if: ${{ !cancelled() }}
         env:

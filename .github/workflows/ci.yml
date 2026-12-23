@@ -794,7 +794,7 @@ jobs:
         id: nikatru-setup-ok
         run: echo "every setup step before the first check succeeded"
       - name: Every main-only check, as main runs it (a rehearsal runs them; any other run plans them)
-        timeout-minutes: 5
+        timeout-minutes: 3
         env:
           AS_IF_MAIN_MODE: ${{ (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && 'run' || 'plan' }}
         run: |
@@ -814,6 +814,16 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.as-if-main.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: The shell steps this diff adds or changes, and those no pull request reaches (listed; the full run is by hand before a batch opens)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/new-steps-dry.mjs --base origin/main --plan
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.as-if-main.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The as-if-merged proof, the head squashed on main as it is now (a rehearsal runs it; any other run plans it)
         if: ${{ !cancelled() }}
         timeout-minutes: 18
@@ -825,7 +835,7 @@ jobs:
           node tooling/ci/as-if-merged.mjs "--${AS_IF_MERGED_MODE}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.as-if-main.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.as-if-main.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()

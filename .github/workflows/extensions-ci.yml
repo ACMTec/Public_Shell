@@ -2617,6 +2617,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
+      NEEDS_JSON: ${{ toJSON(needs) }}
       DISCOVER_COUNT: ${{ needs.discover.outputs.count }}
       R_BUILD_FREE: ${{ needs.build-free.result }}
       R_CONTRACTS: ${{ needs.contracts.result }}

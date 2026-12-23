@@ -32,7 +32,7 @@ jobs:
   watch:
     name: The checks that left Box A, its register and its rebuild
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 90
     permissions:
       contents: read
       id-token: write
@@ -251,6 +251,30 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Every box's disk lasts the year, and its use was read this half-year
+        id: capacity
+        continue-on-error: true
+        if: ${{ !cancelled() }}
+        timeout-minutes: 1
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/box-capacity.mjs --report "$RUNNER_TEMP/boxa-watch.md"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Box A still fits Oracle's free hours
+        id: cost
+        continue-on-error: true
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/box-cost.mjs boxa --report "$RUNNER_TEMP/boxa-watch.md"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Is the rebuild due
         id: due
         continue-on-error: true
@@ -262,7 +286,7 @@ jobs:
           node tooling/boxes/boxa/rebuild.mjs --due --report "$RUNNER_TEMP/boxa-watch.md"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Rebuild the machine on this empty runner, and say what is missing
         id: rebuild
         continue-on-error: true
@@ -274,9 +298,9 @@ jobs:
           node tooling/boxes/boxa/rebuild.mjs --mirror "$RUNNER_TEMP/mirror" --home "$RUNNER_TEMP/newbox" --tools --report "$RUNNER_TEMP/boxa-watch.md"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: File what was found against one durable issue
-        if: ${{ !cancelled() && inputs.worker_slot != '' && (failure() || steps.mirror.outcome == 'failure' || steps.jobs.outcome == 'failure' || steps.declared.outcome == 'failure' || steps.due.outcome == 'failure' || steps.rebuild.outcome == 'failure') }}
+        if: ${{ !cancelled() && inputs.worker_slot != '' && (failure() || steps.mirror.outcome == 'failure' || steps.jobs.outcome == 'failure' || steps.declared.outcome == 'failure' || steps.capacity.outcome == 'failure' || steps.cost.outcome == 'failure' || steps.due.outcome == 'failure' || steps.rebuild.outcome == 'failure') }}
         timeout-minutes: 3
         env:
           TITLE: 'Box A watch: a check, the register or the rebuild is red'
@@ -289,7 +313,7 @@ jobs:
           node tooling/ops/ops-issue.mjs --kind boxa-watch --body-file "$RUNNER_TEMP/boxa-watch.md"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true

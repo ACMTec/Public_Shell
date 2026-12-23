@@ -459,7 +459,7 @@ jobs:
         run: node tooling/e2e/money/sandbox-paywall.mjs --open --by "$GITHUB_RUN_ID"
 
   methods:
-    name: methods (${{ matrix.rail }})
+    name: methods (${{ matrix.rail }}, ${{ matrix.part }})
     needs: [nikatru-pin, gate, open-paywall]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -472,6 +472,7 @@ jobs:
       fail-fast: false
       matrix:
         rail: ${{ fromJSON(inputs.rail == 'paddle' && '["paddle"]' || inputs.rail == 'razorpay' && '["razorpay"]' || '["paddle","razorpay"]') }}
+        part: ${{ fromJSON(inputs.methods && '["1-of-1"]' || '["1-of-3","2-of-3","3-of-3"]') }}
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -560,11 +561,12 @@ jobs:
         timeout-minutes: 5
         working-directory: _playwright
         run: node node_modules/playwright/cli.js install chromium
-      - name: Pay every drivable method on this rail
+      - name: Pay every drivable method of this part on this rail
         timeout-minutes: 65
         env:
           RAIL: ${{ matrix.rail }}
           MONEY_METHODS: ${{ inputs.methods }}
+          MONEY_PART: ${{ matrix.part }}
           MONEY_EVIDENCE_DIR: ${{ runner.temp }}/money-evidence
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -615,13 +617,13 @@ jobs:
           # sandbox admin route, as e2e-leg.yml's does. The walk writes no consent row, so it names no platform database.
           E2E_USER_ID="$uid" E2E_APP_ID="$app" E2E_PURGE_SANDBOX_ACCOUNT=1 node tooling/e2e/purge.mjs || status=1
           exit "$status"
-      - name: Store money-methods-evidence-${{ matrix.rail }} in the bridge's private home (generated)
+      - name: Store money-methods-evidence-${{ matrix.rail }}-${{ matrix.part }} in the bridge's private home (generated)
         if: ${{ always() }}
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
           NIKATRU_PATHS: ${{ runner.temp }}/money-evidence/
-          NIKATRU_ARTIFACT_NAME: money-methods-evidence-${{ matrix.rail }}
+          NIKATRU_ARTIFACT_NAME: money-methods-evidence-${{ matrix.rail }}-${{ matrix.part }}
           NIKATRU_IF_NO_FILES: warn
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact

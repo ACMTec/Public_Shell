@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 015d799bba096409dfd8603881683f43e4ce57d7290516d2fb8b247861161f03
+  NIKATRU_SHELL_FINGERPRINT: 1e1693b2bda7acc5732940af6d7fa68982bcaa508d5b631fe360dacae2de2265
 
 name: Part of CI · Deploy workers
 
@@ -576,6 +576,24 @@ jobs:
           DEPLOY_OUTPUT: ${{ steps.deploy.outputs.command-output }}
           UNIT_ORIGIN: ${{ steps.target.outputs.origin }}
         run: node tooling/ci/record-deployment.mjs platform "$UNIT_ORIGIN" --wrangler-output-env DEPLOY_OUTPUT --recipe deploy-workers.yml --smoke-outcome "${{ steps.smoke.outcome }}"
+      - name: Page the owner — the rollback itself failed, so the red build may be live
+        if: failure() && steps.deploy.outputs.rollback_failed != ''
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
+          OLD_VERSION: ${{ steps.deploy.outputs.rollback_failed }}
+        run: node tooling/ci/deploy-smoke-page.mjs --unit platform --rollback-failed "$OLD_VERSION"
+      - name: Page the owner — this build is live and its smoke failed
+        if: failure() && steps.deploy.outcome == 'success' && steps.smoke.outcome == 'failure'
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
+          UNIT: platform
+        run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT"
       - name: Page the owner — the canary went red past a rollback floor and was rolled back
         if: failure() && steps.deploy.outputs.floor_rollback != ''
         env:

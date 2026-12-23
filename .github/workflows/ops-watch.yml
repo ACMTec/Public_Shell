@@ -2435,7 +2435,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       last_good: ${{ steps.budget.outputs.last_good }}
-    timeout-minutes: 43
+    timeout-minutes: 46
     permissions:
       contents: read
       actions: write
@@ -2615,6 +2615,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Measure the Actions cache per budget family (the ceilings' measured basis)
+        id: cache-sizes
         if: ${{ !cancelled() }}
         timeout-minutes: 5
         env:
@@ -2626,6 +2627,47 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Renew the committed cache snapshot when it is a week old
+        id: cache-snapshot
+        if: ${{ !cancelled() && steps.cache-sizes.outcome == 'success' && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/snapshot-cache-sizes.mjs --adopt "${RUNNER_TEMP}/cache-sizes.json"
+          node tooling/ci/gen-cache-ceilings.mjs --write
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Propose the renewed cache snapshot into main (pull request)
+        if: ${{ !cancelled() && steps.cache-snapshot.outcome == 'success' && steps.cache-snapshot.outputs.renewed == 'true' && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' }}
+        timeout-minutes: 3
+        env:
+          NIKATRU_PROPOSE_PATHS: |
+            tooling/ops/generated/cache-sizes.json
+            tooling/cache-budget.json
+          NIKATRU_PROPOSE_BRANCH: chore/cache-sizes-${{ github.run_id }}
+          NIKATRU_PROPOSE_BASE: main
+          NIKATRU_PROPOSE_TITLE: 'ops: the measured cache sizes and the ceilings they give, written by ops-watch'
+          NIKATRU_PROPOSE_MESSAGE: |
+            ops: the measured cache sizes and the ceilings they give, written by ops-watch
+
+            Machine-written by ops-watch.yml run ${{ github.run_id }}: tooling/ops/snapshot-cache-sizes.mjs measured the
+            Actions cache, tooling/ci/gen-cache-ceilings.mjs derived each family's ceiling from it.
+          NIKATRU_PROPOSE_BODY: |
+            Rows: none - machine-written cache sizes (O-CACHE-CEILINGS-SNAPSHOT-BY-1229-1222); gen-cache-ceilings.mjs --check grades them.
+
+            Written by `ops-watch.yml` run `${{ github.run_id }}`. Merge it into main once ci-gate is green.
+          NIKATRU_PROPOSE_ARTIFACT: proposal-ops-watch.runner-budget
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+          NIKATRU_BRIDGE_PROPOSE_URL: https://gh-bridge.nikatru.workers.dev/propose
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/bridge-propose.mjs
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Sweep the merged wip/* safety branches of the code repository
         if: ${{ !cancelled() && inputs.worker_slot != '' && (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) }}
         timeout-minutes: 4
@@ -2646,7 +2688,7 @@ jobs:
           exit "$code"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: List the merged train/* branches of the code repository (a Worker slot prunes those merged over 2 days)
         if: ${{ !cancelled() && (inputs.worker_slot != '' || inputs.prune_trains) && (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) }}
         timeout-minutes: 4
@@ -2668,7 +2710,7 @@ jobs:
           exit "$code"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The CI repository's Actions cache is under its red line
         if: ${{ !cancelled() }}
         env:
@@ -2688,7 +2730,7 @@ jobs:
           exit "$code"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The CI-capacity rows graded from the last three main runs (shard times, a reading)
         if: ${{ !cancelled() }}
         timeout-minutes: 3
@@ -2713,7 +2755,7 @@ jobs:
           fi
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.11 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.13 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()
@@ -3655,7 +3697,7 @@ jobs:
     needs: [nikatru-pin, money-reconcile-marker]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 50
     permissions:
       contents: read
       id-token: write

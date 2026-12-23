@@ -59,7 +59,7 @@ verdict back to that repository. It is generated: a pull request here is not how
   `BRIDGE_ARTIFACT_SECRET` (signs a private artifact upload; held only by the private-artifact
   steps), plus what each workflow reads.
 
-## Workflows (74)
+## Workflows (75)
 
 - `apple-expiry-write.yml`
 - `apple-sitting-record.yml`
@@ -76,6 +76,7 @@ verdict back to that repository. It is generated: a pull request here is not how
 - `codeql-unit.yml`
 - `codeql.yml` — reports `codeql`
 - `corpus-guards.yml`
+- `crawler-burn-in.yml`
 - `deploy-sandbox-unit.yml`
 - `deploy-sandbox.yml`
 - `deploy-web.yml`

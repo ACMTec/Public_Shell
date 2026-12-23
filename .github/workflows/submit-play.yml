@@ -1088,6 +1088,10 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: The address is the Google Play page of this app
+        env:
+          LISTING_URL: ${{ inputs.listing_url }}
+        run: node tooling/store/play-listing-url.mjs --app "$APP"
       - name: Prepare the Android upload key
         id: play_key
         env:
@@ -1539,6 +1543,11 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: The address is the Google Play page of this app
+        if: inputs.promote != 'halt'
+        env:
+          LISTING_URL: ${{ inputs.listing_url }}
+        run: node tooling/store/play-listing-url.mjs --app "$APP"
       - name: The store service account is still powerless on GCP
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -1855,6 +1864,7 @@ jobs:
             https://*) echo "⬜ [10]D-9 the listing change will be recorded against ${LISTING_URL}" ;;
             *) echo "FAIL listing_url is '${LISTING_URL}', not an https URL; the [10]D-9 record of this change would have no listing." >&2; exit 1 ;;
           esac
+          node tooling/store/play-listing-url.mjs --app "$APP"
       - name: Plan the listing change (dry run)
         id: plan
         if: inputs.listing_change != 'change'

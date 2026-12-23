@@ -146,7 +146,7 @@ jobs:
     name: Plan the App Store listing against the repo (read-only)
     if: inputs.confirm != 'APPLY-APPSTORE-LISTING'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
       actions: read
@@ -264,6 +264,16 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Frame the pictures with a line of words, in every language the App Store lists
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/store/compose-store-shots.mjs --app "$APP" --targets appstore-iphone,appstore-ipad,appstore-mac --out "$RUNNER_TEMP/appstore-pictures"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Print the per-language plan (dry run)
         env:
           APP: ${{ inputs.app }}
@@ -274,10 +284,10 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/release/sync-appstore-listing.mjs --app "$APP" --channel "$CHANNEL" --summary "$GITHUB_STEP_SUMMARY"
+          node tooling/release/sync-appstore-listing.mjs --app "$APP" --channel "$CHANNEL" --pictures "$RUNNER_TEMP/appstore-pictures" --summary "$GITHUB_STEP_SUMMARY"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -297,7 +307,7 @@ jobs:
     if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.confirm == 'APPLY-APPSTORE-LISTING'
     environment: store-publish
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
       actions: read
@@ -390,6 +400,10 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           REF: ${{ (github.event.client_payload.ref || 'refs/heads/main') }}
         run: node tooling/ci/assert-gate-passed.mjs "${NIKATRU_SHA}" --ref "$REF" --timeout-seconds 1200
+      - name: Frame the pictures with a line of words, in every language the App Store lists
+        env:
+          APP: ${{ inputs.app }}
+        run: node tooling/store/compose-store-shots.mjs --app "$APP" --targets appstore-iphone,appstore-ipad,appstore-mac --out "$RUNNER_TEMP/appstore-pictures"
       - name: Write the listing, then read it back
         env:
           APP: ${{ inputs.app }}
@@ -398,7 +412,7 @@ jobs:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
-        run: node tooling/release/sync-appstore-listing.mjs --apply $PUBLISH_FLAG --app "$APP" --channel "$CHANNEL" --summary "$GITHUB_STEP_SUMMARY" --backup-dir "$RUNNER_TEMP/appstore-listing/backups"
+        run: node tooling/release/sync-appstore-listing.mjs --apply $PUBLISH_FLAG --app "$APP" --channel "$CHANNEL" --pictures "$RUNNER_TEMP/appstore-pictures" --summary "$GITHUB_STEP_SUMMARY" --backup-dir "$RUNNER_TEMP/appstore-listing/backups"
       - name: Store appstore-listing-backups in the bridge's private home (generated)
         if: always()
         shell: bash

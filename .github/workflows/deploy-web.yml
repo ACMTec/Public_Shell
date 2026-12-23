@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 55b0e58199345f4613151fa09b0d53580e9e6af7cb0b0bff1d5a80f1d0c3f2ec
+  NIKATRU_SHELL_FINGERPRINT: 9011a258f3482df0f8f1e8b540e183a919a946d040a34e3492b3a8cc8c085f63
 
 name: Part of CI · Deploy web
 
@@ -920,6 +920,15 @@ jobs:
       - name: Live — the checkout pages a sale sends a buyer to can open
         if: ${{ !cancelled() && steps.plan.outcome == 'success' }}
         run: node tooling/ops/checkout-pages-live.mjs --strict
+      - name: Page the owner — this build is live and its smoke failed
+        if: failure() && steps.deploy.outcome == 'success' && steps.smoke.outcome == 'failure'
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
+          UNIT: nikatru-site
+        run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT"
 
   personal-site:
     name: Deploy the personal site to Cloudflare Pages (unit rajasekarselvam-site)

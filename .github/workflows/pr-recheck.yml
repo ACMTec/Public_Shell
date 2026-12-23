@@ -24,7 +24,7 @@ jobs:
     defaults:
       run:
         working-directory: ${{ github.workspace }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Re-run only ci-gate (generated)
         shell: bash
@@ -38,7 +38,7 @@ jobs:
           NIKATRU_ROOT: ci.yml
           NIKATRU_RUN_NAME: CI
           NIKATRU_REHEARSAL_TITLE: REHEARSAL
-          NIKATRU_WAIT_S: 900
+          NIKATRU_WAIT_S: 2400
           NIKATRU_POLL_S: 20
           NIKATRU_OIDC_AUDIENCE: nikatru-gh-bridge-propose
         run: |
@@ -188,10 +188,11 @@ jobs:
           # run_attempt (a run read without one stays UNKNOWN), and the attempt's pages must add up to ITS total_count as well.
           # The run-level page stays JOB_PAGE_SIZE (50): the shared constant moves with the money readers, in their own round.
           run_view() {
-            local run="$1" meta status attempt body n jobs
+            local run="$1" meta status attempt body n jobs path_of
             meta=$(gh_read "run $run could not be read" gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run") || exit 1
             status=$(jq -r 'try (if (.status | type) == "string" then .status else "" end) catch ""' <<<"$meta") || status=""
             [ -n "$status" ] || unknown "run $run is not a run"
+            path_of=$(jq -r 'try (if (.path | type) == "string" then (.path | sub("@.*$"; "") | split("/") | last) else "" end) catch ""' <<<"$meta") || path_of=""
             local rc=0 attempt path prev=""
             attempt=$(jq -r 'try (if (.run_attempt | type) == "number" and .run_attempt >= 1 and .run_attempt == (.run_attempt | floor) then (.run_attempt | tostring) else "" end) catch ""' <<<"$meta") || attempt=""
             # The run-level latest list in pages of 50, then, ONLY when it kept answering a retryable error past the plan, the
@@ -213,7 +214,7 @@ jobs:
             n=$(jq -r 'if (.jobs | length) == .total then "ok" else "\(.jobs | length) of \(.total)" end' <<<"$jobs")
             [ "$n" = ok ] || unknown "the jobs of run $run read short ($n): run $run listed fewer jobs than its total_count"
             # A re-run run can list a gate job per attempt, so per job name only its highest run_attempt is kept (two in one attempt stay UNKNOWN).
-            jq -c --arg s "$status" --arg a "${attempt:--}" '{status: $s, attempt: $a, jobs: ((reduce .jobs[] as $j ({}; .[$j.name] = ([.[$j.name] // 0, ($j.attempt // 0)] | max))) as $m | [.jobs[] | select((.attempt // 0) == $m[.name])])}' <<<"$jobs"
+            jq -c --arg s "$status" --arg a "${attempt:--}" --arg p "$path_of" '{status: $s, attempt: $a, path: $p, jobs: ((reduce .jobs[] as $j ({}; .[$j.name] = ([.[$j.name] // 0, ($j.attempt // 0)] | max))) as $m | [.jobs[] | select((.attempt // 0) == $m[.name])])}' <<<"$jobs"
           }
 
           # (d) when no status names a run and none is running: THIS PR's newest root run of the head, of any status, from
@@ -265,9 +266,11 @@ jobs:
           pinned=""
           scanned=""
           head_run=""
+          not_a_gate_run=""
           while :; do
             read_live
             still_ours
+            [ -z "$not_a_gate_run" ] || [ "$gate_url" != "$not_a_gate_run" ] || gate_url=-
             if [ "$gate_url" = - ]; then
               # (d) no gate status yet: the bridge writes a head's statuses only when its run ENDS (report.ts), so this is
               # normally the head's own run still building. Name it by its title, as (e) does, and judge ITS gate job.
@@ -316,6 +319,13 @@ jobs:
             # (e) named a newer run of this PR's head whose gate may hold the old body's verdict: act on it.
             if [ -n "$pinned" ] && [ "$pinned" -gt "$id" ]; then id="$pinned"; fi
             view=$(run_view "$id") || exit 1
+            # (i) the link names a run of another workflow: read again without it, as (d).
+            view_file=$(jq -r '.path' <<<"$view") || view_file=""
+            if [ -n "$view_file" ] && [ "$view_file" != "$NIKATRU_ROOT" ] && [ -z "$not_a_gate_run" ]; then
+              echo "the $NIKATRU_GATE_JOB status links run $id of $view_file, not of $NIKATRU_ROOT: looking for the head's own run"
+              not_a_gate_run="$gate_url"
+              continue
+            fi
             gate=$(jq -r --arg n "$NIKATRU_GATE_JOB" 'try ([.jobs[] | select(.name == $n)] as $g | if ($g | length) == 1 then "\(.status) \($g[0].databaseId) \($g[0].status) \(if ($g[0].startedAt | type) == "string" and ($g[0].startedAt | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")) then $g[0].startedAt else "-" end) \($g[0].readAt // "-") \(.attempt // "-") \($g[0].attempt // "-") \($g[0].conclusion // "-")" else "" end) catch ""' <<<"$view") || gate=""
             if [ -z "$gate" ]; then
               # IMP-L219: a re-run attempt that has not created its gate job yet holds none in its LATEST jobs (filter=latest): that

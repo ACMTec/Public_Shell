@@ -156,7 +156,7 @@ jobs:
     needs: [nikatru-pin]
     name: Refuse main, and a ref that is not a branch
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
@@ -246,7 +246,7 @@ jobs:
     name: Take the extension's store pictures in every listing language
     needs: [nikatru-pin, gate, nikatru-detail-keys]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     permissions:
       contents: read
     steps:
@@ -450,7 +450,7 @@ jobs:
     name: Propose the extension's store pictures into the branch
     needs: [nikatru-pin, gate, take]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
       id-token: write

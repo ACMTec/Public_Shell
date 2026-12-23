@@ -17,7 +17,6 @@ on:
       auth_target:
         description: 'Which secret set to run against: production (SUPABASE_*) or selfhosted (SELFHOSTED_SUPABASE_*, Box C).'
         type: choice
-        required: false
         default: production
         options:
           - production
@@ -25,14 +24,12 @@ on:
       pending_flows:
         description: 'run (default): walk the changed flows. skip: skip them and say so.'
         type: choice
-        required: false
         default: run
         options:
           - skip
           - run
       worker_slot:
         description: 'Set by the platform Worker cron (the slot of record it fired for) or autopilot-watch after a web deploy (after-deploy). Empty on a hand dispatch.'
-        required: false
         default: ''
         type: string
       red_drill:
@@ -194,6 +191,9 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_D1_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
       TEST_INBOX_READ_TOKEN: ${{ secrets.TEST_INBOX_READ_TOKEN }}
+      TEST_ACCOUNT_3_EMAIL: ${{ secrets.TEST_ACCOUNT_3_EMAIL }}
+      TESTMAIL_API_KEY: ${{ secrets.TESTMAIL_API_KEY }}
+      TESTMAIL_NAMESPACE: ${{ secrets.TESTMAIL_NAMESPACE }}
       SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
       PRIVATE_DEPLOY_KEY: ${{ secrets.PRIVATE_DEPLOY_KEY }}
       NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}

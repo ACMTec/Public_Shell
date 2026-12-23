@@ -5,13 +5,18 @@ env:
 
 name: Store billing
 
-run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Store billing${{ inputs.only_testing && format(' · only {0}', inputs.only_testing) || '' }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}${{ inputs.private_ref && format(' — branch proof {0}', inputs.private_ref) || '' }}"
+run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Store billing${{ inputs.only_testing && format(' · only {0}', inputs.only_testing) || '' }}${{ inputs.model_seed && format(' · seed {0}', inputs.model_seed) || '' }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}${{ inputs.private_ref && format(' — branch proof {0}', inputs.private_ref) || '' }}"
 
 on:
   workflow_dispatch:
     inputs:
       only_testing:
         description: ONE StoreBillingTests method to run alone, e.g. testPurchaseInTheAppWhereASceneIsActive (diagnosis only; empty runs the whole suite).
+        required: false
+        default: ''
+        type: string
+      model_seed:
+        description: The money model's seed to repeat, a whole number a red run printed (empty takes a new seed from the run id).
         required: false
         default: ''
         type: string
@@ -485,7 +490,7 @@ jobs:
     needs: [nikatru-pin, nikatru-detail-keys]
     name: Money model — 100,000 sequences (${{ matrix.rail }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -596,17 +601,22 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-billing.money-model-nightly.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: 100,000 sequences against the ${{ matrix.rail }} model, seed rotated per run
+      - name: 100,000 sequences against the ${{ matrix.rail }} model, seed rotated per run unless one is asked
         env:
           MODEL_RUNS: '100000'
           RAIL: ${{ matrix.rail }}
           MODEL_FAILURE_DIR: ${{ runner.temp }}/money-model-finding
+          ASKED_SEED: ${{ inputs.model_seed }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
-          MODEL_SEED="$(( GITHUB_RUN_ID % 2147483647 ))"
+          MODEL_SEED="${ASKED_SEED:-$(( GITHUB_RUN_ID % 2147483647 ))}"
+          if ! [[ "$MODEL_SEED" =~ ^[0-9]{1,10}$ ]] || (( 10#$MODEL_SEED > 2147483647 )); then
+            echo "::error title=Refused::model_seed is not a whole number from 0 to 2147483647."
+            exit 1
+          fi
           export MODEL_SEED
           echo "money model ${RAIL}: MODEL_RUNS=${MODEL_RUNS} MODEL_SEED=${MODEL_SEED}" | tee -a "$GITHUB_STEP_SUMMARY"
           npx vitest run --silent --project platform "test/model/${RAIL}.model.test.ts" -t "agrees with the reference model"
