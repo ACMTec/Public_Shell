@@ -198,7 +198,7 @@ shell/.github/workflows/time-travel.yml
 shell/.github/workflows/translations-wave.yml
 1bf29a418dd87cd2558d13c451243eef3896bad99b5d429d35dd96cbd8888e9a
 shell/.github/workflows/trufflehog.yml
-f059ae5cb5e453a49e8f29284f93fd6223de227d09e0a80e3e187935967e955c
+7f6c0d76b0ba061d94a482bf253b8b7ed0479c2bf0d86d2b9ccca59b2c3cb857
 shell/.github/workflows/update-goldens.yml
 80f29b884a53c772ddaa3be7129317fcaac2b896b9e0b73a85e4e2371e3d8960
 shell/.github/workflows/web-crash-drill.yml
