@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 9011a258f3482df0f8f1e8b540e183a919a946d040a34e3492b3a8cc8c085f63
+  NIKATRU_SHELL_FINGERPRINT: 999d506dd022ec7096e035327665e2e382fed9beed2e8598c25b1e60c56e209d
 
 name: Part of CI · Deploy web
 
@@ -389,13 +389,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APP: ${{ matrix.app }}
         run: node tooling/ci/plan-deploy.mjs "${APP}"-web --recipe deploy-web.yml
-      - name: The web waits for the Workers when the API request contract changed
-        if: steps.plan.outputs.deploy == 'true'
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-          LAST_SUCCESS: ${{ steps.plan.outputs.last_success }}
-        run: node tooling/ci/deploy-web-order.mjs --live "$LAST_SUCCESS"
       - name: The build's connect origins must equal the app's connect-src, before it is built
         id: connect
         if: steps.plan.outputs.deploy == 'true'
@@ -516,6 +509,13 @@ jobs:
           node tooling/smoke/smoke-web-artifact.mjs apps/"${APP}"/build/web
           --build-name ${{ steps.ver.outputs.release_line }}.${{ github.run_number }}
           ${{ steps.connect.outputs.connect }}
+      - name: The web waits for the Workers when the API request contract changed
+        if: steps.plan.outputs.deploy == 'true'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAST_SUCCESS: ${{ steps.plan.outputs.last_success }}
+        run: node tooling/ci/deploy-web-order.mjs --live "$LAST_SUCCESS"
       - name: Create and finalize the GlitchTip release
         if: steps.plan.outputs.deploy == 'true'
         working-directory: .

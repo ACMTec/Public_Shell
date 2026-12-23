@@ -554,8 +554,13 @@ jobs:
           bn_macos=""
           for ch in ios-appstore macos-appstore; do
             recorded="$(node tooling/ci/read-ledger-version-code.mjs --artifact-build-number "${APP}-${ch}")"
-            n="$(node tooling/ci/flutter-release-build.mjs --emit-build-number "$APP" "$ch" --above "$recorded" | sed -n 's/^build_number=//p')"
+            grep -Eqx 'none|[1-9][0-9]*' <<<"$recorded" || { echo "::error title=build number::the ledger's last build for ${ch} is not a number: ${recorded}"; exit 1; }
+            n="$(node tooling/ci/flutter-release-build.mjs --emit-build-number "$APP" "$ch" | sed -n 's/^build_number=//p')"
             [ -n "$n" ] || { echo "::error title=build number::no build number for ${ch}"; exit 1; }
+            if ! node tooling/ci/flutter-release-build.mjs --emit-build-number "$APP" "$ch" --above "$recorded" >/dev/null; then
+              [ "$SERVER" = production ] || exit 1
+              echo "::notice title=build number::${ch}: this rehearsal build ${n} is not above ${recorded}, the last upload. Nothing uploads it: a production upload sends a release tag's file, and the upload step holds that file above ${recorded}."
+            fi
             echo "${ch} build number ${n} (ledger: ${recorded})"
             if [ "$ch" = ios-appstore ]; then bn_ios="$n"; else bn_macos="$n"; fi
           done
@@ -937,6 +942,8 @@ jobs:
             echo "::error title=versions::the built bundles do not carry ${want_short} (${BUILD_NUMBER}), the version flutter-release-build.mjs gave them"
             exit 1
           fi
+          # the reader the upload depends on, over this run's real files: every dry run proves it on a Mac.
+          node tooling/release/apple-bundle-version.mjs --expect "$want_short" "$BUILD_NUMBER" "apps/${APP}/build/ios/ipa/${APP}.ipa" "apps/${APP}/build/macos/pkg/${APP}.pkg"
           echo "short_version=${want_short}" >> "$GITHUB_OUTPUT"
           echo "bundle_version=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
@@ -1354,6 +1361,17 @@ jobs:
           node tooling/ci/r2-durable-copy.mjs --kind symbols --app "$APP" --channel macos-appstore
           --version "$SHORT_VERSION" --build "$BUNDLE_VERSION"
           --dir "apps/${APP}/build/symbols/macos" --out "${RUNNER_TEMP}/symbols-record-macos.json"
+      - name: The last build the ledger recorded for each Apple store
+        id: recorded
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ios="$(node tooling/ci/read-ledger-version-code.mjs --artifact-build-number "${APP}-ios-appstore")"
+          macos="$(node tooling/ci/read-ledger-version-code.mjs --artifact-build-number "${APP}-macos-appstore")"
+          echo "last recorded build: ios-appstore ${ios} · macos-appstore ${macos}"
+          { echo "ios=${ios}"; echo "macos=${macos}"; } >> "$GITHUB_OUTPUT"
       - name: Upload the iOS build to App Store Connect (TestFlight processing; never submitted for review)
         id: upload_ios
         if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.confirm_ios == 'UPLOAD-IOS-TO-TESTFLIGHT'
@@ -1365,8 +1383,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           APPLE_RELEASE_TARGET: testflight
           SERVER: ${{ needs.gate.outputs.server }}
-          SHORT_VERSION: ${{ needs.dry-run.outputs.short_version }}
-          BUNDLE_VERSION: ${{ needs.dry-run.outputs.bundle_version }}
+          SHORT_VERSION: ${{ needs.gate.outputs.server == 'sandbox' && needs.dry-run.outputs.short_version || '' }}
+          BUNDLE_VERSION: ${{ needs.gate.outputs.server == 'sandbox' && needs.dry-run.outputs.bundle_version || '' }}
+          RECORDED: ${{ steps.recorded.outputs.ios }}
           LISTING_URL: ${{ inputs.listing_url }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           GH_TOKEN: ${{ github.token }}
@@ -1376,7 +1395,7 @@ jobs:
         run: >
           node tooling/release/submit-appstore.mjs --submit --channel ios-appstore --app "$APP"
           --confirm "$CONFIRM" --bundle-short-version "$SHORT_VERSION" --bundle-version "$BUNDLE_VERSION"
-          --listing-url "$LISTING_URL" --release-tag "$RELEASE_TAG" --server "$SERVER"
+          --listing-url "$LISTING_URL" --release-tag "$RELEASE_TAG" --server "$SERVER" --recorded-upload "$RECORDED"
       - name: Upload the macOS build to App Store Connect (TestFlight processing; never submitted for review)
         id: upload_macos
         if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.confirm_macos == 'UPLOAD-MACOS-TO-TESTFLIGHT'
@@ -1388,8 +1407,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           APPLE_RELEASE_TARGET: testflight
           SERVER: ${{ needs.gate.outputs.server }}
-          SHORT_VERSION: ${{ needs.dry-run.outputs.short_version }}
-          BUNDLE_VERSION: ${{ needs.dry-run.outputs.bundle_version }}
+          SHORT_VERSION: ${{ needs.gate.outputs.server == 'sandbox' && needs.dry-run.outputs.short_version || '' }}
+          BUNDLE_VERSION: ${{ needs.gate.outputs.server == 'sandbox' && needs.dry-run.outputs.bundle_version || '' }}
+          RECORDED: ${{ steps.recorded.outputs.macos }}
           LISTING_URL: ${{ inputs.listing_url }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           GH_TOKEN: ${{ github.token }}
@@ -1399,15 +1419,15 @@ jobs:
         run: >
           node tooling/release/submit-appstore.mjs --submit --channel macos-appstore --app "$APP"
           --confirm "$CONFIRM" --bundle-short-version "$SHORT_VERSION" --bundle-version "$BUNDLE_VERSION"
-          --listing-url "$LISTING_URL" --release-tag "$RELEASE_TAG" --server "$SERVER"
+          --listing-url "$LISTING_URL" --release-tag "$RELEASE_TAG" --server "$SERVER" --recorded-upload "$RECORDED"
       - name: Record the iOS upload in the [10]D-9 ledger
         if: always() && steps.upload_ios.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           LISTING_URL: ${{ inputs.listing_url }}
-          BUNDLE_VERSION: ${{ needs.dry-run.outputs.bundle_version }}
-          SHORT_VERSION: ${{ needs.dry-run.outputs.short_version }}
+          BUNDLE_VERSION: ${{ steps.upload_ios.outputs.bundle_version }}
+          SHORT_VERSION: ${{ steps.upload_ios.outputs.short_version }}
         run: >
           node tooling/ci/record-deployment.mjs "${APP}-ios-appstore" --state draft_staged --listing-url "$LISTING_URL"
           --release-version "${SHORT_VERSION}+${BUNDLE_VERSION}"
@@ -1419,8 +1439,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           LISTING_URL: ${{ inputs.listing_url }}
-          BUNDLE_VERSION: ${{ needs.dry-run.outputs.bundle_version }}
-          SHORT_VERSION: ${{ needs.dry-run.outputs.short_version }}
+          BUNDLE_VERSION: ${{ steps.upload_macos.outputs.bundle_version }}
+          SHORT_VERSION: ${{ steps.upload_macos.outputs.short_version }}
         run: >
           node tooling/ci/record-deployment.mjs "${APP}-macos-appstore" --state draft_staged --listing-url "$LISTING_URL"
           --release-version "${SHORT_VERSION}+${BUNDLE_VERSION}"

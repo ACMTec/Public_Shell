@@ -500,7 +500,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/i18n/wave/plan.mjs
+          node --permission --allow-child-process --allow-fs-read="$GITHUB_WORKSPACE" --allow-fs-read="$GITHUB_OUTPUT" --allow-fs-write="$GITHUB_OUTPUT" tooling/i18n/wave/plan.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.plan.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -781,8 +781,10 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/i18n/translate.mjs --root "$WAVE_TREE" --export "$RUNNER_TEMP/export" $(printf -- '--locale %s ' $WAVE_LOCALES) --keys "$WAVE_KEYS"
-          node tooling/i18n/wave/packets.mjs select --root "$WAVE_TREE" --export "$RUNNER_TEMP/export" --out "$RUNNER_TEMP/wave" --locales "$WAVE_LOCALES" --part "$WAVE_PART" --parts "$WAVE_PARTS" --limit "$WAVE_LIMIT" --phase "$WAVE_PHASE" --delivered-ref "$WAVE_DELIVERED_REF" --skip "$WAVE_SKIP" --feedback "$WAVE_FEEDBACK"
+          if [ "$WAVE_TREE" != . ]; then node tooling/i18n/wave/english-ref.mjs --tree "$WAVE_TREE"; fi
+          mkdir -p "$RUNNER_TEMP/export" "$RUNNER_TEMP/wave"
+          node --permission --allow-fs-read="$GITHUB_WORKSPACE" --allow-fs-read="$RUNNER_TEMP/export" --allow-fs-read="$RUNNER_TEMP/wave" --allow-fs-write="$RUNNER_TEMP/export" --allow-fs-write="$RUNNER_TEMP/wave" tooling/i18n/translate.mjs --root "$WAVE_TREE" --export "$RUNNER_TEMP/export" $(printf -- '--locale %s ' $WAVE_LOCALES) --keys "$WAVE_KEYS"
+          node --permission --allow-fs-read="$GITHUB_WORKSPACE" --allow-fs-read="$RUNNER_TEMP/export" --allow-fs-read="$RUNNER_TEMP/wave" --allow-fs-write="$RUNNER_TEMP/export" --allow-fs-write="$RUNNER_TEMP/wave" --allow-child-process tooling/i18n/wave/packets.mjs select --root "$WAVE_TREE" --export "$RUNNER_TEMP/export" --out "$RUNNER_TEMP/wave" --locales "$WAVE_LOCALES" --part "$WAVE_PART" --parts "$WAVE_PARTS" --limit "$WAVE_LIMIT" --phase "$WAVE_PHASE" --delivered-ref "$WAVE_DELIVERED_REF" --skip "$WAVE_SKIP" --feedback "$WAVE_FEEDBACK"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.translate.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"

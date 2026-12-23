@@ -40,6 +40,7 @@ jobs:
       affected: ${{ steps.detect.outputs.affected }}
       reason: ${{ steps.detect.outputs.reason }}
       skip_jobs: ${{ steps.detect.outputs.skip_jobs }}
+      proof: ${{ steps.detect.outputs.proof }}
       apple_scrub: ${{ steps.apple.outputs.apple_scrub }}
       apps: ${{ steps.workspace.outputs.apps }}
     steps:
@@ -144,7 +145,7 @@ jobs:
       - id: detect
         name: Does this change touch the build lane
         env:
-          GH_TOKEN: ${{ ((env.NIKATRU_EVENT_NAME || (github.event.client_payload.event || github.event_name)) == 'pull_request' && startsWith(env.NIKATRU_REF || (github.event.client_payload.ref || 'refs/heads/main'), 'refs/heads/land/')) && github.token || '' }}
+          GH_TOKEN: ${{ (((env.NIKATRU_REF || (github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && (env.NIKATRU_EVENT_NAME || (github.event.client_payload.event || github.event_name)) == 'push' && !env.NIKATRU_PR) || ((env.NIKATRU_EVENT_NAME || (github.event.client_payload.event || github.event_name)) == 'pull_request' && startsWith(env.NIKATRU_REF || (github.event.client_payload.ref || 'refs/heads/main'), 'refs/heads/land/'))) && github.token || '' }}
           NIKATRU_TIER: ${{ inputs.nikatru_tier }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -405,7 +406,7 @@ jobs:
 
   android-artifacts:
     name: Android artifacts (built, inspected, discarded)
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"android-artifacts"')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -810,7 +811,7 @@ jobs:
 
   android-jvm-tests:
     name: Android JVM unit tests (platform_storage, telemetry native scrub)
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"android-jvm-tests"')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -1051,7 +1052,7 @@ jobs:
 
   apple-swift-tests:
     name: Apple native scrub — swift test + plugin build (packages/telemetry/darwin)
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"apple-swift-tests"')
     runs-on: ${{ needs.detect.outputs.apple_scrub == 'true' && 'macos-26' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
@@ -1247,7 +1248,7 @@ jobs:
 
   web-artifacts:
     name: Web artifacts (built, booted, discarded)
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"web-artifacts"')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -1694,7 +1695,7 @@ jobs:
 
   web-wasm:
     name: Web dart2wasm variant (built, measured, discarded)
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"web-wasm"')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -1982,7 +1983,7 @@ jobs:
 
   linux-artifacts:
     name: Linux artifacts (built, inspected, discarded)
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"linux-artifacts"')
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:

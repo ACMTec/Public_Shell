@@ -295,7 +295,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-ops-register.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stamp each duty's newer green run on its register row
         id: duty-last-green
@@ -311,7 +311,7 @@ jobs:
           fi
           node tooling/ops/duty-last-green.mjs --from "$OUT"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Propose the duties' last green into main (pull request)
         if: ${{ !cancelled() && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' && steps.duty-last-green.outcome == 'success' }}
@@ -339,7 +339,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Read the heartbeat table from OUTSIDE Cloudflare
         if: ${{ !cancelled() }}
@@ -362,7 +362,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Live D1 still runs every statement the Workers send it
         if: ${{ !cancelled() }}
@@ -386,7 +386,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Judge whether the analytics rail's silence is a FAULT
         if: ${{ !cancelled() }}
@@ -410,7 +410,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Each box's live config is the vendored config
         if: ${{ !cancelled() }}
@@ -432,7 +432,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every name-clearance record is inside its 30-day ceiling
         if: ${{ !cancelled() }}
@@ -450,7 +450,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Claude usage of the Actions consumers over the last 24 h (claude-usage-ledger --fetch-repo, daily)
         if: ${{ !cancelled() && ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') }}
@@ -471,7 +471,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Is the daily OSV scan of main due on this run
         id: osvdue
@@ -484,7 +484,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/osv-scan-due.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install OSV-Scanner (version and digest from tooling/versions.json)
         id: osv
@@ -497,7 +497,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/install-pinned-tool.mjs osv-scanner --out "${RUNNER_TEMP}"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Known-vulnerable dependencies on main (canary, floor, then the tree)
         if: ${{ !cancelled() && steps.osv.outcome == 'success' }}
@@ -516,7 +516,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Each box runs what its declaration says
         if: ${{ !cancelled() }}
@@ -538,7 +538,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No box image is floating, superseded 90 days, or behind a security fix
         if: ${{ !cancelled() }}
@@ -561,7 +561,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every Paddle payout has its e-FIRC inside 30 days
         if: ${{ !cancelled() }}
@@ -580,7 +580,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every hand-read store listing was re-read inside 23 days
         if: ${{ !cancelled() }}
@@ -599,7 +599,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The DigiLocker audit log is still being written
         if: ${{ !cancelled() }}
@@ -620,7 +620,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every Worker cron slot fired on its own cadence and its newest vouched run is green
         if: ${{ !cancelled() }}
@@ -634,7 +634,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/check-schedule-truth.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every live-event row's proof event is read after the merge (live-event close plan)
         if: ${{ !cancelled() }}
@@ -646,7 +646,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/live-event-closes.mjs --read --advisory
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No workflow is red run after run on main without an owner named (red streak)
         if: ${{ !cancelled() }}
@@ -659,7 +659,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/check-red-streak.mjs --advisory --pages-out "$NIKATRU_PAGE_OUT"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: A live-user, money, security or monthly workflow red on main pages its owner (red streak, page class)
         if: ${{ !cancelled() }}
@@ -680,7 +680,7 @@ jobs:
           fi
           echo "red streak (page class): no page-class workflow is red on main"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Main walked the money path in the last 24 h (money walk page)
         if: ${{ !cancelled() }}
@@ -693,7 +693,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/e2e/money/walked.mjs --main
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No extension is warned or taken down by the Chrome Web Store (policy page)
         if: ${{ !cancelled() }}
@@ -706,7 +706,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/check-cws-policy.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.25 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Main owes no translations pending the train for over 24 h (pending translations page)
         if: ${{ !cancelled() && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -718,7 +718,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/main-pending-translations.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.26 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No date that flips a gate arrives unannounced (deadline register)
         if: ${{ !cancelled() }}
@@ -730,7 +730,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-deadline-register.mjs --warn --advisory --fail-on-fresh-page
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.27 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No register date expires unseen within 72 h (expiry forecast)
         if: ${{ !cancelled() }}
@@ -741,7 +741,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/expiry-forecast.mjs --advisory --fail-within-hours 12
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.28 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Park expiry (tooling/ci/assert-park-expiry.mjs)
         if: ${{ !cancelled() }}
@@ -750,7 +750,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-park-expiry.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.29 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Dated expiry (tooling/ci/dated-expiry.mjs)
         if: ${{ !cancelled() }}
@@ -761,7 +761,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/dated-expiry.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.30 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Box A tools register (tooling/ci/assert-boxa-tools.mjs)
         if: ${{ !cancelled() }}
@@ -770,7 +770,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-boxa-tools.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.31 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Lead tools exit table (tooling/ci/assert-exit-table.mjs)
         if: ${{ !cancelled() }}
@@ -779,7 +779,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-exit-table.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.32 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The coverage ratchet is no merge magnet (tooling/ci/assert-coverage-merge-share.mjs)
         if: ${{ !cancelled() }}
@@ -788,7 +788,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-coverage-merge-share.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.33 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The store dry runs are fresh
         if: ${{ !cancelled() }}
@@ -801,7 +801,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node --single-threaded tooling/ci/assert-platform-proof-fresh.mjs --store-lanes
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.34 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The 6-platform proof is fresh
         if: ${{ !cancelled() }}
@@ -815,7 +815,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node --single-threaded tooling/ci/assert-platform-proof-fresh.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.35 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The nightly golden-path proof is fresh
         if: ${{ !cancelled() }}
@@ -829,7 +829,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-e2e-proof-fresh.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.36 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The slow standards are re-counted, none above its record
         if: ${{ !cancelled() && inputs.worker_slot != '' }}
@@ -839,7 +839,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-standards.mjs --slow
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.37 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No matrix cell runs close to its timeout (p95 against timeout-minutes)
         if: ${{ !cancelled() }}
@@ -851,7 +851,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-timeout-budget.mjs --advisory
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.38 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The branch heads counted by namespace (report-only census, weekly)
         if: ${{ !cancelled() && needs.status.outputs.weekly == 'true' }}
@@ -862,7 +862,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/branch-census.mjs --advisory
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.39 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: File the pipeline watches' warnings against one durable issue
         if: ${{ !cancelled() }}
@@ -890,7 +890,7 @@ jobs:
           } > "$body"
           node tooling/ops/ops-issue.mjs --kind pipeline-watch --body-file "$body"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.40 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Mark this period's weekly readers as run
         if: ${{ !cancelled() && inputs.worker_slot != '' && (needs.status.outputs.mark_weekly == 'true' || needs.status.outputs.mark_twice == 'true') && needs.status.outputs.week != '' }}
@@ -903,7 +903,7 @@ jobs:
           mkdir -p .cache/ops-watch-weekly
           printf '%s %s %s\n' "$WEEK" "$HALF" "$GITHUB_RUN_ID" > .cache/ops-watch-weekly/marker
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.41 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Save this ISO week's weekly marker
         if: ${{ !cancelled() && inputs.worker_slot != '' && needs.status.outputs.mark_weekly == 'true' && needs.status.outputs.week != '' }}
@@ -926,7 +926,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/check-last-good-reads.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.44 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The expiry GitHub states for each recorded token is the one the register declares
         if: ${{ !cancelled() }}
@@ -948,7 +948,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.45 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The sign-in proxy Workers' measured p99 CPU fits their ceilings (worker latency)
         if: ${{ !cancelled() }}
@@ -975,7 +975,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.46 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Each checkout page's CSP violations over the last 7 days are read
         if: ${{ !cancelled() }}
@@ -995,7 +995,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.47 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No ceiling, budget or quota at or over its alarm (headroom list)
         if: ${{ !cancelled() }}
@@ -1007,7 +1007,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/headroom-list.mjs --pages-out "$NIKATRU_PAGE_OUT" --fail-on-fresh-page --out "$RUNNER_TEMP/headroom-panel.json" --rows-out "$RUNNER_TEMP/headroom-rows.json"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.48 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Build the factory page's headroom panel from this slot's list
         if: ${{ !cancelled() }}
@@ -1018,7 +1018,7 @@ jobs:
           if [ ! -f "$RUNNER_TEMP/headroom-panel.json" ]; then echo "no headroom panel to build: the headroom list step wrote none (its exit says why)"; exit 0; fi
           node tooling/factory-status/generate.mjs --panel headroom --headroom "$RUNNER_TEMP/headroom-panel.json" --out "$RUNNER_TEMP/headroom-panel.page.json"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.49 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store headroom in the bridge's private home (generated)
         if: ${{ !cancelled() }}
@@ -1055,7 +1055,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.51 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The box page's primary topic still carries Box B's heartbeat
         if: ${{ !cancelled() }}
@@ -1076,7 +1076,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.52 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The owner's phone rings (the monthly test, answered by a button)
         if: ${{ !cancelled() }}
@@ -1099,7 +1099,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.53 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -1249,7 +1249,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.status.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The two pages a sale sends a buyer to are served and can open the checkout
         if: ${{ !cancelled() }}
@@ -1268,7 +1268,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.status.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The ISO week and half week this run falls in
         id: period
@@ -1278,7 +1278,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/ops-watch-weekly-slot.mjs --periods
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.status.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Has this ISO week's weekly run happened
         id: weekly-hit
@@ -1311,7 +1311,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/ops-watch-weekly-slot.mjs --decide --event "$EVENT" --weekly-hit "${WEEKLY_HIT:-false}" --twice-hit "${TWICE_HIT:-false}" --slot "$WORKER_SLOT" --weekly-asked "${WEEKLY_ASKED:-false}" --twice-asked "${TWICE_ASKED:-false}"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.status.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -1453,7 +1453,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.supabase-drift.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -1601,7 +1601,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.prod-provenance.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -1755,7 +1755,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.pages-deployments.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every live Worker serves the ledger's newest record
         if: ${{ !cancelled() }}
@@ -1777,7 +1777,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.pages-deployments.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Production is not more than 6 h behind main
         id: prodlag
@@ -1798,7 +1798,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.pages-deployments.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Production is behind main only because main is red and every deploy was gated
         if: ${{ !cancelled() && steps.prodlag.outputs.excused == 'true' }}
@@ -1810,7 +1810,7 @@ jobs:
           echo "::error title=Production is behind main because main is red (deploys gated)::${CAUSE}"
           exit 1
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.pages-deployments.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No production unit has served a rollback for longer than the hold bound
         if: ${{ !cancelled() }}
@@ -1830,7 +1830,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.pages-deployments.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -1976,7 +1976,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.cloudflare-usage.3 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: R2 storage is under its declared ceiling, and the CI artifacts expire
         if: ${{ !cancelled() }}
@@ -1988,7 +1988,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/check-cloudflare-usage.mjs --r2-storage
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.cloudflare-usage.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -2123,7 +2123,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-provider-contract.mjs --live --report "${GITHUB_STEP_SUMMARY}"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.provider-contract.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -2258,7 +2258,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/worker-load-nightly.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.worker-load.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -2406,7 +2406,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.worker-source-drift.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -2560,7 +2560,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.3 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every pull-request lane's recent p95 wall time stays inside its measured budget
         if: ${{ !cancelled() }}
@@ -2581,7 +2581,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Plan the sweep of superseded Actions cache generations
         if: ${{ !cancelled() }}
@@ -2592,7 +2592,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ci/cache-sweep.mjs --dry-run
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Sweep the superseded Actions cache generations before the line is read
         if: ${{ !cancelled() && (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) }}
@@ -2612,7 +2612,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Measure the Actions cache per budget family (the ceilings' measured basis)
         id: cache-sizes
@@ -2625,7 +2625,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/snapshot-cache-sizes.mjs --out "${RUNNER_TEMP}/cache-sizes.json" --summary
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Renew the committed cache snapshot when it is a week old
         id: cache-snapshot
@@ -2636,7 +2636,7 @@ jobs:
           node tooling/ops/snapshot-cache-sizes.mjs --adopt "${RUNNER_TEMP}/cache-sizes.json"
           node tooling/ci/gen-cache-ceilings.mjs --write
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Propose the renewed cache snapshot into main (pull request)
         if: ${{ !cancelled() && steps.cache-snapshot.outcome == 'success' && steps.cache-snapshot.outputs.renewed == 'true' && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -2666,7 +2666,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Sweep the merged wip/* safety branches of the code repository
         if: ${{ !cancelled() && inputs.worker_slot != '' && (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) }}
@@ -2687,7 +2687,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: List the merged train/* branches of the code repository (a Worker slot prunes those merged over 2 days)
         if: ${{ !cancelled() && (inputs.worker_slot != '' || inputs.prune_trains) && (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) }}
@@ -2709,7 +2709,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The CI repository's Actions cache is under its red line
         if: ${{ !cancelled() }}
@@ -2729,7 +2729,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The CI-capacity rows graded from the last three main runs (shard times, a reading)
         if: ${{ !cancelled() }}
@@ -2754,7 +2754,7 @@ jobs:
             exit "$code"
           fi
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.13 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -2906,7 +2906,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.shell-barriers.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -3087,7 +3087,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/vitals/state-intake.mjs --out .cache/store-vitals/state.json
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.store-vitals.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Read every app's store crash and ANR rates and page on a worsened grade
         id: vitals
@@ -3113,7 +3113,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.store-vitals.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Seal this run's vitals grades
         if: ${{ always() && hashFiles('.cache/store-vitals/state.json') != '' }}
@@ -3124,7 +3124,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/vitals/state-intake.mjs --seal .cache/store-vitals/state.json
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.store-vitals.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Save this run's vitals grades
         if: ${{ always() && hashFiles('.cache/store-vitals/state.json') != '' }}
@@ -3308,7 +3308,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/check-extension-stores.mjs --intake .cache/extension-stores/state.json
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.extension-stores.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Read every released extension's store listings and page on drift or a new 1-2 star review
         id: stores
@@ -3329,7 +3329,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.extension-stores.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Seal this run's extension-store readings
         if: ${{ always() && hashFiles('.cache/extension-stores/state.json') != '' }}
@@ -3340,7 +3340,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/check-extension-stores.mjs --seal .cache/extension-stores/state.json
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.extension-stores.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Save this run's extension-store readings
         if: ${{ always() && hashFiles('.cache/extension-stores/state.json') != '' }}
@@ -3365,7 +3365,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.extension-stores.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -3500,7 +3500,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/verify-auth-providers.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.glitchtip.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The store service account is still powerless on GCP
         if: always()
@@ -3511,7 +3511,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/verify-free-api-scope.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.glitchtip.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The zone itself still holds no wildcard record
         if: always()
@@ -3531,7 +3531,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.glitchtip.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Turnstile still allows every host the apps are served from
         if: always()
@@ -3553,7 +3553,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.glitchtip.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The Turnstile site key the web ships and Box C's captcha secret are one widget's pair
         if: always()
@@ -3575,7 +3575,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.glitchtip.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The production OAuth front door redirects to Google and Apple with our callback
         if: always()
@@ -3593,7 +3593,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.glitchtip.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No retired name is still a live resource in the account
         if: always()
@@ -3620,7 +3620,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.glitchtip.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No sandbox Worker holds the service-role key
         if: always()
@@ -3641,7 +3641,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.glitchtip.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -3820,7 +3820,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every store console carries the register's store prices by its sync day
         if: ${{ !cancelled() }}
@@ -3829,7 +3829,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/catalog/render-rail-prices.mjs --check --refuse-stale
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every watched store serves the release the ledger recorded (drift past 72 h is red)
         if: ${{ !cancelled() }}
@@ -3841,7 +3841,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/store-version-watch.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The register still matches the live GlitchTip monitors
         if: ${{ !cancelled() }}
@@ -3861,7 +3861,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: …and every monitor can still reach a mailbox
         if: always()
@@ -3881,7 +3881,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The mail-auth DNS records still say what the register declares
         if: always()
@@ -3900,7 +3900,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Gmail's spam rate and reputation for the automated-mail domain are within Gmail's limits
         if: always()
@@ -3921,7 +3921,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The Resend quota reading is inside its billing cycle
         if: always()
@@ -3940,7 +3940,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every live rail's key, prices and webhook destination still read back as the repo says
         if: always()
@@ -3962,7 +3962,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The money reconcile's last green day (the secret-free marker job's checked output)
         if: always()
@@ -3977,7 +3977,7 @@ jobs:
             printf '{"lastGreenDay": "%s"}\n' "$LAST_GREEN_DAY" > .money-reconcile/marker.json
           fi
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Yesterday's live transactions and refunds each match an entitlement event
         if: always()
@@ -4002,7 +4002,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Keep the money reconcile's last green day for the next run
         if: ${{ always() && hashFiles('.money-reconcile/marker.json') != '' }}
@@ -4020,7 +4020,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/paddle-records-copy.mjs --out "$RUNNER_TEMP/paddle-records.json"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store paddle-records in the bridge's private home (generated)
         if: ${{ !cancelled() }}
@@ -4030,6 +4030,38 @@ jobs:
         env:
           NIKATRU_PATHS: ${{ runner.temp }}/paddle-records.json
           NIKATRU_ARTIFACT_NAME: paddle-records
+          NIKATRU_IF_NO_FILES: ignore
+          NIKATRU_RETENTION_CLASS: release
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
+      - name: Save this week's unanswered Google Play reviews
+        if: always()
+        timeout-minutes: 2
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_READ_SERVICE_ACCOUNT_JSON }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/feedback/play-week.mjs --out "$RUNNER_TEMP/play-week.json"
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            echo "::error title=Google Play reviews were NOT saved::The log names the reason. HTTP 401 or 403 means the read-only account may not read reviews: in Play Console, Users and permissions, give it Reply to reviews for the app. A review nobody saves within a week is gone for every tool."
+          fi
+          exit "$code"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Store play-week in the bridge's private home (generated)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 1
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: ${{ runner.temp }}/play-week.json
+          NIKATRU_ARTIFACT_NAME: play-week
           NIKATRU_IF_NO_FILES: ignore
           NIKATRU_RETENTION_CLASS: release
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
@@ -4056,8 +4088,8 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          NIKATRU_SHELL="${BASH:-bash}"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No App Store version is rejected, removed from sale, or stuck in review
         if: ${{ !cancelled() }}
         timeout-minutes: 3
@@ -4079,8 +4111,8 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          NIKATRU_SHELL="${BASH:-bash}"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every Worker secret the manifest declares is still live by name
         if: ${{ !cancelled() }}
         timeout-minutes: 3
@@ -4092,8 +4124,8 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/worker-secrets.mjs check --names-only
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          NIKATRU_SHELL="${BASH:-bash}"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: CLOUDFLARE_READ_TOKEN is minted, and the read steps no longer fall back to the deploy token
         if: ${{ !cancelled() }}
         env:
@@ -4113,8 +4145,8 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          NIKATRU_SHELL="${BASH:-bash}"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No gh-bridge door threw an unhandled error in the last day
         if: ${{ !cancelled() }}
         env:
@@ -4134,8 +4166,8 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          NIKATRU_SHELL="${BASH:-bash}"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Nobody but us changed the Cloudflare account
         if: ${{ !cancelled() }}
         timeout-minutes: 5
@@ -4156,8 +4188,8 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          NIKATRU_SHELL="${BASH:-bash}"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Clients rarely get a 5xx from the platform's /v1 routes, hour by hour
         if: ${{ !cancelled() }}
         timeout-minutes: 5
@@ -4177,8 +4209,8 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          NIKATRU_SHELL="${BASH:-bash}"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.25 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every error has an answer, and quiet errors are armed again
         if: ${{ !cancelled() }}
         timeout-minutes: 5
@@ -4198,8 +4230,8 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          NIKATRU_SHELL="${BASH:-bash}"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.26 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()
@@ -4342,7 +4374,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.edge-shield.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The zone's per-IP credential rule is the declared one
         if: always()
@@ -4362,7 +4394,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.edge-shield.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: www.nikatru.com is the declared 301 to the apex
         if: always()
@@ -4382,7 +4414,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.edge-shield.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The edge zone is the one tooling/edge/zone.json declares
         if: always()
@@ -4403,7 +4435,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.edge-shield.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Clients get the JWKS as a 5xx on at most 1% of reads a day
         if: always()
@@ -4423,7 +4455,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.edge-shield.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The edge shield refused no request because its abuse ledger could not count
         if: always()
@@ -4444,7 +4476,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.edge-shield.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Both sites' edge traffic is read and no Web Analytics beacon is injected
         if: always()
@@ -4465,7 +4497,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.edge-shield.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -4626,7 +4658,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.failure-ledger.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The guard yield is fresh, attributed, and every zero-catch guard is dispositioned
         if: always()
@@ -4645,7 +4677,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.failure-ledger.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The red playbooks still carry a held-out evaluation (red-playbooks --check)
         if: ${{ !cancelled() }}
@@ -4655,7 +4687,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/red-playbooks.mjs --check
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.failure-ledger.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Transport re-sends per harness over the last seven days (print-only)
         if: ${{ !cancelled() }}
@@ -4675,7 +4707,7 @@ jobs:
           fi
           exit 0
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.failure-ledger.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The rolling 7-day first-attempt ci-gate green rate per class, as a record with its verify
         if: always()
@@ -4698,7 +4730,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.failure-ledger.7 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -4847,7 +4879,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.renovate-backlog.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -4994,7 +5026,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.code-scanning-age.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Where GitHub stores each scoped secret matches the register (names only)
         if: always()
@@ -5006,7 +5038,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/check-secret-scopes.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.code-scanning-age.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -5149,7 +5181,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.tech-currency.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every model id ADR 010 names is Active on the provider's table
         if: ${{ !cancelled() }}
@@ -5167,7 +5199,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.tech-currency.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every outside list we depend on holds nothing unjudged and was read in its period
         if: ${{ !cancelled() }}
@@ -5186,7 +5218,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.tech-currency.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every live certificate for the zone is from an allowed issuer and names a declared host
         if: ${{ !cancelled() }}
@@ -5205,7 +5237,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.tech-currency.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every registered domain's expiry and transfer lock match the register
         if: ${{ !cancelled() }}
@@ -5224,7 +5256,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.tech-currency.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every service catalogue link still answers and lands on its own domain
         if: ${{ !cancelled() }}
@@ -5243,7 +5275,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.tech-currency.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No action we pin uses a tag ref, at any depth
         if: ${{ !cancelled() }}
@@ -5263,7 +5295,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.tech-currency.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: A vitest-pool-workers release accepts the vitest major services/platform pins (weekly)
         if: ${{ !cancelled() && (needs.status.outputs.half == 'a' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') }}
@@ -5282,7 +5314,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.tech-currency.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -5432,7 +5464,7 @@ jobs:
           echo "exit=${code}" >> "$GITHUB_OUTPUT"
           echo "self-review exit: ${code}"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.self-review.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store self-review in the bridge's private home (generated)
         if: ${{ !cancelled() }}
@@ -5476,7 +5508,7 @@ jobs:
             exit 2
           fi
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.self-review.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -5616,7 +5648,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/store-delivered-corpus.mjs --read "--out=${RUNNER_TEMP}/store-export.json"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.store-corpus.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Write them redacted, ids hashed, and check the corpus
         if: ${{ !cancelled() && steps.read.outcome == 'success' }}
@@ -5626,7 +5658,7 @@ jobs:
           node tooling/ops/store-delivered-corpus.mjs "--from=${RUNNER_TEMP}/store-export.json"
           node tooling/ops/store-delivered-corpus.mjs --check
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.store-corpus.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Propose the delivered store corpus into main (pull request)
         if: ${{ !cancelled() && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -5653,7 +5685,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.store-corpus.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -5798,7 +5830,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/restore-drill.mjs d1-kv-export --to "${RUNNER_TEMP}/drill" --record "${RUNNER_TEMP}/drill-record.json" --rclone-bin tooling/ops/r2-read.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.restore-drill.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Read the drill's verdict and run id off its record
         id: drill-outputs
@@ -5808,7 +5840,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/drill-last-run.mjs --outputs "${RUNNER_TEMP}/drill-record.json"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.restore-drill.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Record the drill's run on its recovery path
         id: drill-record
@@ -5818,7 +5850,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/drill-last-run.mjs --from "${RUNNER_TEMP}/drill-record.json" --row recovery.worker-d1-export
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.restore-drill.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Propose the drill's run record into main (pull request)
         if: ${{ !cancelled() && steps.drill-record.outcome == 'success' && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -5845,7 +5877,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.restore-drill.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -6085,7 +6117,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           bash "$GITHUB_WORKSPACE/tooling/ci/steps/ops-watch-digest-collect.sh"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.digest.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Deliver it to one durable issue
         if: ${{ !cancelled() }}
@@ -6108,7 +6140,7 @@ jobs:
 
           node tooling/ops/ops-issue.mjs --kind digest --body-file "$body"
           NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          NIKATRU_SHELL="${BASH:-bash}"
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.digest.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff

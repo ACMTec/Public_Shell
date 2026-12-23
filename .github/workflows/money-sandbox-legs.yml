@@ -552,7 +552,7 @@ jobs:
     name: Open the sandbox paywall once, before any proof job
     needs: [plan, preflight]
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 15
     environment: sandbox
     steps:
       - name: Check out the private tree (generated)
@@ -657,36 +657,37 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
-      - name: Open the paywall on the SANDBOX Worker only
+      - name: Open the paywall on the SANDBOX Worker and on each rail shard's walk slot, side by side
         if: needs.plan.outputs.money == 'true'
         env:
           PAYWALL_OPEN: ${{ inputs.paywall_open }}
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
           RAILS: ${{ needs.preflight.outputs.rails }}
           RESUMED: ${{ needs.plan.outputs.held }}
+          ORIGINS: ${{ needs.preflight.outputs.shard_origins || '{}' }}
         run: |
           set -uo pipefail
+          # Everything that can refuse is read BEFORE the first open, so no open is left running behind a dead step.
+          list="$(printf '%s' "$ORIGINS" | jq -r '.[]')" || exit 1
           # why `|| left=$?` (assert-exit-capture-under-e EC-1): the step's bash runs with -e, so a bare `left=$?` after a
           # non-zero exit is never reached.
           left=0
           node tooling/ci/money-walk-plan.mjs --units-left --rails "$RAILS" --resumed "$RESUMED" || left=$?
-          if [ "$left" -eq 3 ]; then echo "nothing walks: the switch is left as it is."; exit 0; fi
-          if [ "$left" -ne 0 ]; then exit "$left"; fi
-          node tooling/e2e/money/sandbox-paywall.mjs --open --unless-superseded --history .money-history --by "$GITHUB_RUN_ID" --path "${PAYWALL_OPEN:-kv}"
-      - name: Open the paywall on each rail shard's walk slot (its own CONFIG_KV)
-        if: needs.plan.outputs.money == 'true'
-        env:
-          SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
-          ORIGINS: ${{ needs.preflight.outputs.shard_origins || '{}' }}
-        run: |
-          set -uo pipefail
-          if [ "$(printf '%s' "$ORIGINS" | jq 'length')" = "0" ]; then echo "no rail walks as shards: no walk slot's switch is written."; exit 0; fi
-          one() {
+          if [ "$left" -ne 0 ] && [ "$left" -ne 3 ]; then exit "$left"; fi
+          open_sandbox() {
+            node tooling/e2e/money/sandbox-paywall.mjs --open --unless-superseded --history .money-history --by "$GITHUB_RUN_ID" --path "${PAYWALL_OPEN:-kv}"
+          }
+          open_slot() {
             MONEY_WALK_PLATFORM_ORIGIN="$1" node tooling/e2e/money/sandbox-paywall.mjs --open --unless-superseded --history .money-history --by "$GITHUB_RUN_ID"
           }
           pids=""
-          list="$(printf '%s' "$ORIGINS" | jq -r '.[]')" || exit 1
-          for origin in $list; do one "$origin" & pids="$pids $!"; done
+          if [ "$left" -eq 3 ]; then
+            echo "nothing walks: the SANDBOX Worker's switch is left as it is."
+          else
+            open_sandbox & pids="$pids $!"
+          fi
+          if [ -z "$list" ]; then echo "no rail walks as shards: no walk slot's switch is written."; fi
+          for origin in $list; do open_slot "$origin" & pids="$pids $!"; done
           status=0
           for p in $pids; do wait "$p" || status=1; done
           exit "$status"

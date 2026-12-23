@@ -49,6 +49,8 @@ jobs:
     outputs:
       affected: ${{ steps.detect.outputs.affected }}
       reason: ${{ steps.detect.outputs.reason }}
+      skip_jobs: ${{ steps.detect.outputs.skip_jobs }}
+      proof: ${{ steps.detect.outputs.proof }}
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -151,7 +153,7 @@ jobs:
       - id: detect
         name: Does this change touch the guards lane
         env:
-          GH_TOKEN: ${{ ((env.NIKATRU_EVENT_NAME || (github.event.client_payload.event || github.event_name)) == 'pull_request' && startsWith(env.NIKATRU_REF || (github.event.client_payload.ref || 'refs/heads/main'), 'refs/heads/land/')) && github.token || '' }}
+          GH_TOKEN: ${{ (((env.NIKATRU_REF || (github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && (env.NIKATRU_EVENT_NAME || (github.event.client_payload.event || github.event_name)) == 'push' && !env.NIKATRU_PR) || ((env.NIKATRU_EVENT_NAME || (github.event.client_payload.event || github.event_name)) == 'pull_request' && startsWith(env.NIKATRU_REF || (github.event.client_payload.ref || 'refs/heads/main'), 'refs/heads/land/'))) && github.token || '' }}
           NIKATRU_TIER: ${{ inputs.nikatru_tier }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -195,7 +197,7 @@ jobs:
   guard-tests:
     name: Guards — the guards can still fail (shard ${{ matrix.shard }})
     needs: [detect]
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"guard-tests"')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -390,7 +392,7 @@ jobs:
 
   guard-tests-floor:
     name: Guards — every shard ran, and ran at least the floor
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"guard-tests-floor"')
     needs: [detect, guard-tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 12

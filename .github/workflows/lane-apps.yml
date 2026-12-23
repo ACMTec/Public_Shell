@@ -39,6 +39,8 @@ jobs:
     outputs:
       affected: ${{ steps.detect.outputs.affected }}
       reason: ${{ steps.detect.outputs.reason }}
+      skip_jobs: ${{ steps.detect.outputs.skip_jobs }}
+      proof: ${{ steps.detect.outputs.proof }}
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -174,7 +176,7 @@ jobs:
   app-brick:
     name: App brick (stamp both variants + analyze + validate the clone contract)
     needs: [detect]
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"app-brick"')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -975,7 +977,7 @@ jobs:
   app-brick-client:
     name: App brick — the stamped client app analyzes, tests and builds (web, linux)
     needs: [detect]
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"app-brick-client"')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -1238,7 +1240,7 @@ jobs:
   app-brick-backend:
     name: App brick — the stamped backend app analyzes and tests
     needs: [detect]
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"app-brick-backend"')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -1426,7 +1428,7 @@ jobs:
   workspace-gate:
     name: Workspace gate (melos analyze + test) · ${{ matrix.part }}
     needs: [detect]
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"workspace-gate"')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -1778,7 +1780,7 @@ jobs:
   web-every-button:
     name: Every button on the web · ${{ matrix.shard }}/6
     needs: [detect]
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"web-every-button"')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -1934,7 +1936,7 @@ jobs:
   app-lock-desktop:
     name: app_lock on ${{ matrix.os }} (the boot clock, per OS)
     needs: [detect]
-    if: needs.detect.outputs.affected == 'true'
+    if: needs.detect.outputs.affected == 'true' && !contains(needs.detect.outputs.skip_jobs, '"app-lock-desktop"')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
