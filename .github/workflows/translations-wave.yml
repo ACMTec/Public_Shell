@@ -41,7 +41,7 @@ on:
         type: boolean
         default: false
       import_run:
-        description: 'Import-only: the run id of a finished run of THIS workflow whose QA hand-offs to import at the current sha (no translate, no QA). Empty = a normal wave.'
+        description: 'Import-only: the run id of a finished run of THIS workflow whose QA hand-offs to import at the current sha (no translate, no QA). With english_ref: one id or a comma list (at most 10); their answers are opened for that landing branch and stored privately, nothing imported. Empty = a normal wave.'
         required: false
         default: ''
       delivered_ref:
@@ -53,7 +53,7 @@ on:
         required: false
         default: ''
       english_ref:
-        description: 'Translate the English of this landing branch (land/batch-<name>) instead of main''s, before it lands. The run stops after QA; once the branch has landed, dispatch import_run=<this run''s id>. A unit whose English changed on the way stays owed, alone. Any other branch, or a run not on main, is refused. Empty = main.'
+        description: 'Translate the English of this landing branch (land/batch-<name>) instead of main''s, before it lands. The run stops after QA; once the branch has landed, dispatch import_run=<this run''s id>. A unit whose English changed on the way stays owed, alone. Any other branch, or a run not on main, is refused. Empty = main. With import_run: the branch those runs are opened for.'
         required: false
         default: ''
 
@@ -369,6 +369,7 @@ jobs:
       qa_model: ${{ steps.plan.outputs.qa_model }}
       max_parallel: ${{ steps.plan.outputs.max_parallel }}
       import_run: ${{ steps.plan.outputs.import_run }}
+      import_ref: ${{ steps.plan.outputs.import_ref }}
       delivered_ref: ${{ steps.plan.outputs.delivered_ref }}
       expired_planned: ${{ steps.plan.outputs.expired_planned }}
       english_ref: ${{ steps.plan.outputs.english_ref }}
@@ -1241,6 +1242,7 @@ jobs:
         run: node tooling/ci/shell-handoff.mjs unseal-legs
       - name: Verify every answer against its packet and QA, import, render, retire the auto-rulings
         id: import
+        if: ${{ needs.plan.outputs.import_ref == '' }}
         timeout-minutes: 80
         env:
           NIKATRU_REF_NAME: train/translations-${{ github.run_id }}
@@ -1252,8 +1254,34 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.5 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Open the runs' answers for the landing branch (nothing imported or proposed)
+        id: answers
+        if: ${{ needs.plan.outputs.import_ref != '' }}
+        timeout-minutes: 10
+        env:
+          WAVE_RUNS: ${{ needs.plan.outputs.import_run }}
+          WAVE_REF: ${{ needs.plan.outputs.import_ref }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/i18n/wave/open-answers.mjs --in "$RUNNER_TEMP/wave-in" --runs "$WAVE_RUNS" --ref "$WAVE_REF" --out "$RUNNER_TEMP/branch-answers"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.6 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Store proposal-translations-wave.import in the bridge's private home (generated)
+        if: ${{ steps.answers.outcome == 'success' }}
+        timeout-minutes: 5
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: ${{ runner.temp }}/branch-answers
+          NIKATRU_ARTIFACT_NAME: proposal-translations-wave.import
+          NIKATRU_IF_NO_FILES: error
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Propose the translations train into main (pull request)
-        if: ${{ steps.import.outputs.count != '0' && needs.plan.outputs.dry_run != 'true' }}
+        if: ${{ needs.plan.outputs.import_ref == '' && steps.import.outputs.count != '0' && needs.plan.outputs.dry_run != 'true' }}
         timeout-minutes: 20
         env:
           NIKATRU_PROPOSE_PATH_LINES: ${{ steps.import.outputs.paths }}
@@ -1278,7 +1306,7 @@ jobs:
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Nothing to propose
         if: ${{ steps.import.outputs.count == '0' || needs.plan.outputs.dry_run == 'true' }}
         timeout-minutes: 1
@@ -1291,7 +1319,7 @@ jobs:
           echo "translations-wave: nothing proposed (count $WAVE_COUNT, dry run $WAVE_DRY_RUN)"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Fail on planned units the import dropped
         if: ${{ !cancelled() && needs.plan.outputs.dry_run != 'true' && steps.import.outputs.dropped != '' && steps.import.outputs.dropped != '0' }}
         timeout-minutes: 1
@@ -1304,7 +1332,7 @@ jobs:
           exit 1
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true

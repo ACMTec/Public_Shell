@@ -883,6 +883,17 @@ def derive(env):
             print('-- derive: no prior run named (not an import-only re-run); no prior hand-off key')
         elif prior == env.get('GITHUB_RUN_ID', ''):
             raise Lost(f'{PRIOR_RUN_ID_VAR} {prior!r} is this run: a prior-run key is never this run\'s')
+        elif ',' in prior:
+            # several prior runs imported into one landing branch (plan.mjs importRunList): one `<run> <key>` line each,
+            # which shell-handoff.mjs priorKeysOf reads. One run keeps the file as it was: its key alone.
+            runs = prior.split(',')
+            if len(set(runs)) != len(runs) or env.get('GITHUB_RUN_ID', '') in runs:
+                raise Lost(f'{PRIOR_RUN_ID_VAR} {prior!r} names a run twice, or this run')
+            keys = [run_handoff_key(master, r) for r in runs]
+            for key in keys:
+                print(f'::add-mask::{key}')
+            _write_key(prior_out, ''.join(f'{r} {k}\n' for r, k in zip(runs, keys)))
+            print(f'ok derive: the artifact hand-off keys of {len(runs)} prior runs')
         else:
             key = run_handoff_key(master, prior)
             print(f'::add-mask::{key}')

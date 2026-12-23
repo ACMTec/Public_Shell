@@ -48,7 +48,7 @@ shell/.github/nikatru/rehearsal.json
 shell/.github/nikatru/replay.json
 6b9a9ebd71652799be4f57e66df59cd0308674df63dbcc60adda5c0a63bb7515
 shell/.github/nikatru/report.py
-36151330627c9703ceee024c0cb31651768c6614cf74040c189de9f25e3fa94b
+2bc8478eba93a014c16d304d0c11a82e349a54e3b69dbe7f1f75e284564df5f4
 shell/.github/nikatru/shell-rehearsal.json
 361fbc113c485f95eddc1e66d6fd558dce460a73320d413aa69477050f8e5947
 shell/.github/nikatru/tree-walk.mjs
@@ -194,7 +194,7 @@ shell/.github/workflows/template-verifier-windows.yml
 shell/.github/workflows/time-travel.yml
 04a7380d82e55b1d7f75508fad22009b05177de239ced38a0fd3f21a76c24d3a
 shell/.github/workflows/translations-wave.yml
-f7b149c118daa979a59ebdf663b9a07c946e35855d29ddc2db7a3506594bc24c
+9508429fa245f41c768b7e58bf412493b7e638d1cc3f6eae03d9795509f9830f
 shell/.github/workflows/trufflehog.yml
 af5b34a22c41680cea87f804b0164340abb9fd7b5d23ed40dde2b93bc4b95f42
 shell/.github/workflows/update-goldens.yml
