@@ -4612,34 +4612,45 @@ jobs:
           APP: ${{ matrix.app }}
           REF_TYPE: ${{ (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') }}
         run: node tooling/ci/release-manifest.mjs --emit-environments dist --app "$APP" --ref-type "$REF_TYPE"
-      - name: Publish the GitHub Release (tag pushes only)
+      - name: Write the tag's store-bytes record
+        if: (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag'
+        env:
+          APP: ${{ matrix.app }}
+          STORE_SUMS: ${{ needs.durable_symbols.outputs.store_sums }}
+        run: node tooling/ci/r2-durable-copy.mjs --kind store --record-from-output --app "$APP" --tag "$RELEASE_TAG" --record-dir "${RUNNER_TEMP}/store-sums"
+      - name: Put every file on a draft GitHub Release (tag pushes only)
         if: (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: bash "$GITHUB_WORKSPACE/tooling/ci/steps/build-platforms-release-publish.sh"
+          STORE_RECORD: ${{ runner.temp }}/store-sums/STORE-SHA256SUMS
+        run: bash "$GITHUB_WORKSPACE/tooling/ci/steps/build-platforms-release-draft.sh"
       - name: The release must carry the assets this job just uploaded
         if: (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          STORE_RECORD: ${{ runner.temp }}/store-sums/STORE-SHA256SUMS
         run: |
           set -euo pipefail
           echo "⬜ [14]O-7 reading back the release ${REPO}@${RELEASE_TAG}"
-          node tooling/ops/post-deploy-smoke.mjs --release-repo "$REPO" --release-tag "$RELEASE_TAG" --release-manifest dist/SHA256SUMS
-      - name: Attach the tag's store-bytes record to the Release
+          node tooling/ops/post-deploy-smoke.mjs --release-repo "$REPO" --release-tag "$RELEASE_TAG" --release-manifest dist/SHA256SUMS --release-also "$STORE_RECORD"
+      - name: Publish the GitHub Release (tag pushes only)
         if: (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          APP: ${{ matrix.app }}
-          STORE_SUMS: ${{ needs.durable_symbols.outputs.store_sums }}
+          DIST: dist
+          STORE_RECORD: ${{ runner.temp }}/store-sums/STORE-SHA256SUMS
         run: |
           set -euo pipefail
-          node tooling/ci/r2-durable-copy.mjs --kind store --record-from-output --app "$APP" --tag "$RELEASE_TAG" --record-dir "${RUNNER_TEMP}/store-sums"
-          # --clobber: a re-run of this job attaches the record again (release-publish-once.mjs detached it).
-          gh release upload --clobber "$RELEASE_TAG" "${RUNNER_TEMP}/store-sums/STORE-SHA256SUMS"
+          # why: the LAST act on the release. Already published (a re-run): not edited; the draft step held its bytes.
+          draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)"
+          if [ "$draft" = true ]; then
+            gh release edit "$RELEASE_TAG" --draft=false
+          fi
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/build-platforms-release-publish.sh"
       - name: Record what shipped, per channel this release is the origin for
         if: (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag'
         env:

@@ -496,6 +496,21 @@ async function post(url, body, headers, timeoutMs) {
   }
 }
 
+/** PURE. Whether two page-leg URLs name ONE endpoint (rr1415-18bc3317-c7): equal after URL normalisation (scheme and
+ *  host case, a default port) with trailing slashes of the path dropped. Unparsable text compares as written. */
+export function samePageUrl(a, b) {
+  const norm = (u) => {
+    try {
+      const x = new URL(String(u).trim());
+      x.pathname = x.pathname.replace(/\/+$/, '');
+      return x.href.replace(/\/$/, '');
+    } catch {
+      return String(u).trim();
+    }
+  };
+  return norm(a) === norm(b);
+}
+
 export async function main(argv = process.argv.slice(2), env = process.env) {
   const usage = 'usage: live-probe.mjs --once [--vantage box-a|box-b] [--dry-run] [--now <ISO>] [--fixtures <file>]';
   // Every flag is declared: an undeclared one (a mistyped --dry-run above all) is refused before any probe, page or
@@ -526,7 +541,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   if (existsSync(confPath)) conf = parseConf(readFileSync(confPath, 'utf8'));
   else if (!dry) return lost(`no config at ${confPath} (PAGE_URL is required: a probe that cannot page is not a watcher)`);
   if (!dry && !conf.PAGE_URL) return lost(`${confPath} sets no PAGE_URL`);
-  if (!dry && conf.PAGE_URL_2 && conf.PAGE_URL_2 === conf.PAGE_URL) return lost(`${confPath} sets PAGE_URL_2 to PAGE_URL: two legs on one URL are one leg`);
+  if (!dry && conf.PAGE_URL_2 && samePageUrl(conf.PAGE_URL_2, conf.PAGE_URL)) return lost(`${confPath} sets PAGE_URL_2 to PAGE_URL: two legs on one URL are one leg`);
 
   const probesPath = conf.PROBES_FILE ?? join(HERE, 'live-probes.json');
   let doc;

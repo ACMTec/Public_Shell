@@ -541,10 +541,10 @@ jobs:
           enableCrossOsArchive: true
 
   lane-workers:
+    needs: [nikatru-pin]
     name: lane-workers
     if: (github.event_name == 'repository_dispatch' && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/'))) && ((success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && (startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') || startsWith(github.event.client_payload.ref, 'refs/heads/train/translations-'))))) && github.event.client_payload.draft != true)
     uses: ./.github/workflows/lane-workers.yml
-    needs: [nikatru-pin, first-pass]
     permissions:
       contents: read
       actions: read
@@ -557,10 +557,10 @@ jobs:
       NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
 
   lane-guards:
+    needs: [nikatru-pin]
     name: lane-guards
     if: (github.event_name == 'repository_dispatch' && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/'))) && ((success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && (startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') || startsWith(github.event.client_payload.ref, 'refs/heads/train/translations-'))))) && github.event.client_payload.draft != true)
     uses: ./.github/workflows/lane-guards.yml
-    needs: [nikatru-pin, first-pass]
     permissions:
       contents: read
       actions: read
@@ -579,10 +579,10 @@ jobs:
       nikatru_tier: ${{ needs.nikatru-pin.outputs.tier }}
 
   lane-sites:
+    needs: [nikatru-pin]
     name: lane-sites
     if: (github.event_name == 'repository_dispatch' && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/'))) && ((success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && (startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') || startsWith(github.event.client_payload.ref, 'refs/heads/train/translations-'))))) && github.event.client_payload.draft != true)
     uses: ./.github/workflows/lane-sites.yml
-    needs: [nikatru-pin, first-pass]
     permissions:
       contents: read
       actions: read
@@ -597,10 +597,10 @@ jobs:
       BRIDGE_ARTIFACT_SECRET: ${{ (github.event.client_payload.event || github.event_name) != 'pull_request' && secrets.BRIDGE_ARTIFACT_SECRET || '' }}
 
   lane-apps:
+    needs: [nikatru-pin]
     name: lane-apps
     if: (github.event_name == 'repository_dispatch' && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/'))) && ((success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && (startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') || startsWith(github.event.client_payload.ref, 'refs/heads/train/translations-'))))) && github.event.client_payload.draft != true)
     uses: ./.github/workflows/lane-apps.yml
-    needs: [nikatru-pin, first-pass]
     permissions:
       contents: read
       actions: read
@@ -613,10 +613,10 @@ jobs:
       NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
 
   lane-build:
+    needs: [nikatru-pin]
     name: lane-build
     if: (github.event_name == 'repository_dispatch' && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/'))) && ((success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && (startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') || startsWith(github.event.client_payload.ref, 'refs/heads/train/translations-'))))) && github.event.client_payload.draft != true)
     uses: ./.github/workflows/lane-build.yml
-    needs: [nikatru-pin, first-pass]
     permissions:
       contents: read
       actions: read
@@ -629,10 +629,10 @@ jobs:
       NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
 
   extensions:
+    needs: [nikatru-pin]
     name: extensions
     if: (github.event_name == 'repository_dispatch' && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/'))) && ((success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && (startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') || startsWith(github.event.client_payload.ref, 'refs/heads/train/translations-'))))) && github.event.client_payload.draft != true)
     uses: ./.github/workflows/extensions-ci.yml
-    needs: [nikatru-pin, first-pass]
     permissions:
       contents: read
     with:
@@ -643,9 +643,9 @@ jobs:
       NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
 
   as-if-main:
+    needs: [nikatru-pin]
     name: as-if-main
     if: (github.event_name == 'repository_dispatch' && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/'))) && ((success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && (startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') || startsWith(github.event.client_payload.ref, 'refs/heads/train/translations-'))))) && github.event.client_payload.draft != true)
-    needs: [nikatru-pin, first-pass]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

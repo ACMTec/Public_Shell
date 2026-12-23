@@ -842,7 +842,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [nikatru-pin, gate]
-    if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.promote_confirm == 'PROMOTE-SNAP-TO-STABLE' && inputs.confirm != 'SUBMIT-TO-SNAP-STORE'
+    if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.promote_confirm == 'PROMOTE-SNAP-TO-STABLE' && inputs.confirm != 'SUBMIT-TO-SNAP-STORE' && needs.gate.outputs.held != 'true'
     concurrency:
       group: store-cadence
       cancel-in-progress: false
@@ -857,7 +857,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ref: ${{ needs.gate.outputs.sha }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -1384,7 +1384,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ref: ${{ needs.gate.outputs.sha }}
           fetch-depth: 0
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false

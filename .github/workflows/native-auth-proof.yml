@@ -1362,7 +1362,7 @@ jobs:
         run: node tooling/ops/bridge-artifact.mjs upload
 
   macos:
-    name: macOS — the .app, form to Home, LaunchServices opens the callback
+    name: macOS — the .app, form to Home, LaunchServices opens the callback · private commit ${{ needs.gate.outputs.sha }}
     needs: [nikatru-pin, nikatru-approve, gate]
     strategy:
       fail-fast: false

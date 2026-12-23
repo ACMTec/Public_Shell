@@ -215,8 +215,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Fetch the machine's mirror, which it pushes every 10 minutes
         id: mirror
-        if: ${{ !cancelled() }}
         continue-on-error: true
+        if: ${{ !cancelled() }}
         timeout-minutes: 6
         env:
           LEAD_STATE_DEPLOY_KEY: ${{ secrets.LEAD_STATE_DEPLOY_KEY }}
@@ -229,8 +229,8 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Everything the machine starts has its register row
         id: jobs
-        if: ${{ !cancelled() && steps.mirror.outputs.have == 'true' }}
         continue-on-error: true
+        if: ${{ !cancelled() && steps.mirror.outputs.have == 'true' }}
         timeout-minutes: 1
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -241,13 +241,13 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Is the rebuild due
         id: due
-        if: ${{ !cancelled() && steps.mirror.outputs.have == 'true' }}
         continue-on-error: true
+        if: ${{ !cancelled() && steps.mirror.outputs.have == 'true' }}
         timeout-minutes: 1
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/boxes/boxa/rebuild.mjs --due
+          node tooling/boxes/boxa/rebuild.mjs --due --report "$RUNNER_TEMP/boxa-watch.md"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"

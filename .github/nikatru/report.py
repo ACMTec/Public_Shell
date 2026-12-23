@@ -207,6 +207,7 @@
 # statuses went out without it); handoff: no key or no hand-off key, so nothing handed.
 # ─────────────────────────────────────────────────────────────────────────────
 import base64
+import concurrent.futures
 import hashlib
 import gzip
 import hmac
@@ -1076,6 +1077,11 @@ RED_LOG_EXT = '.tar.gz'
 STORED_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$')
 STORED_KEY = re.compile(r'^[1-9][0-9]{0,19}/[1-9][0-9]{0,4}/[A-Za-z0-9][A-Za-z0-9._-]{0,119}$')
 RED_LOG_POST_TIMEOUT_S = 60
+# How many red logs are uploaded at once. One upload is about 5 s (the bridge rewrites the attempt's one listing comment),
+# so 34 logs one after another spent the whole slice on every red rehearsal and the rest read NOT stored. The bridge takes
+# parallel uploads into one attempt (artifact.ts: a matrix's legs do it); the FIRST goes alone, so one comment exists
+# before the others look for it.
+RED_LOG_PARALLEL = 4
 # ⏱ 2026-11-15 · club 1111 reviews of d7aab07e MAJOR 5 and of 2d8fac2c MAJOR 1: the red-log uploads run inside their
 # OWN declared slice (the config's redLogBudgetS, gen-public-shell.mjs REPORT_RED_LOG_BUDGET_S), BEFORE the send's
 # budget starts, never inside it (inside it no log fit). An attempt starts only while one whole post still fits the
@@ -1316,6 +1322,7 @@ def store_red_logs(env, cfg, details, opener=urllib.request.urlopen, deadline=No
     secret = env.get('BRIDGE_REPORT_SECRET', '')
     master = env.get('NIKATRU_DETAIL_KEY', '')
     token = None
+    ready = []  # (file, stored name, body, member) of every log whose seal opened, in the order carried
     for binding, sealed in logs.items():
         file = binding.rpartition('/')[2]
         name = red_log_stored_name(binding, cfg, env)
@@ -1332,19 +1339,23 @@ def store_red_logs(env, cfg, details, opener=urllib.request.urlopen, deadline=No
             answers[file] = f'{RED_LOG_NOT_STORED}{file}: its seal did not open: {str(e)[:120]})'
             failed.append(f'{file}: its seal did not open')
             continue
-        if deadline is not None and clock() + RED_LOG_POST_TIMEOUT_S > deadline:
-            answers[file] = f'{RED_LOG_NOT_STORED}{file}: the red-log budget cannot fit its upload)'
-            failed.append(f'{file}: not started, the red-log budget cannot fit its upload')
-            continue
         if not url or not secret:
             why = 'the config names no artifactUrl' if not url else 'BRIDGE_REPORT_SECRET is not set'
             answers[file] = f'{RED_LOG_NOT_STORED}{file}: {why})'
             failed.append(f'{file}: {why}')
             continue
-        if token is None:
-            token, twhy = caller_token(env, opener, REPORT_OIDC_TIMEOUT_S)
-            if twhy:
-                print(f'-- X-Bridge-OIDC for the red logs: {twhy}', file=sys.stderr)
+        member = member_of(key_name, f"{cfg['prefix']}{env['GITHUB_RUN_ID']}-{attempt}-") or ''
+        ready.append((file, name, body, member))
+    if ready:
+        token, twhy = caller_token(env, opener, REPORT_OIDC_TIMEOUT_S)
+        if twhy:
+            print(f'-- X-Bridge-OIDC for the red logs: {twhy}', file=sys.stderr)
+
+    def upload(entry):
+        """(stored key | None, why, started): one log's upload with its retries, inside the slice."""
+        _file, name, body, _member = entry
+        if deadline is not None and clock() + RED_LOG_POST_TIMEOUT_S > deadline:
+            return None, '', False
         stored, why = None, ''
         for attempt_no in range(3):
             stored, why = post_red_log(url, secret, name, body, env, opener, token)
@@ -1355,8 +1366,17 @@ def store_red_logs(env, cfg, details, opener=urllib.request.urlopen, deadline=No
                 why = f'{why}; no retry: the red-log budget is spent'
                 break
             time.sleep(pause)
-        if stored:
-            member = member_of(key_name, f"{cfg['prefix']}{env['GITHUB_RUN_ID']}-{attempt}-") or ''
+        return stored, why, True
+
+    results = [upload(e) for e in ready[:1]]
+    if len(ready) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=RED_LOG_PARALLEL) as pool:
+            results += list(pool.map(upload, ready[1:]))
+    for (file, _name, body, member), (stored, why, started) in zip(ready, results):
+        if not started:
+            answers[file] = f'{RED_LOG_NOT_STORED}{file}: the red-log budget cannot fit its upload)'
+            failed.append(f'{file}: not started, the red-log budget cannot fit its upload')
+        elif stored:
             answers[file] = (f"{RED_LOG_STORED}{stored} · read it: {RED_LOG_READER} {env.get('GITHUB_RUN_ID', '')} {member}"
                              " (its signed link is in the bridge's artifact comment)")
             print(f'ok red log stored privately ({len(body)} byte(s))')
