@@ -1665,7 +1665,7 @@ jobs:
   apple-notification-engine:
     name: Our engine verified and stored the Apple test notification — ${{ matrix.app }}
     needs: [nikatru-pin, generated, apple-notification]
-    if: (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main'
+    if: ${{ !cancelled() && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && needs.apple-notification.outputs.legs != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: sandbox

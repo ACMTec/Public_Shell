@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 619a2beaa7fa3495b95fff2d7f7181d5ee97f6214be14a912c89704f506b5ccc
+  NIKATRU_SHELL_FINGERPRINT: 015d799bba096409dfd8603881683f43e4ce57d7290516d2fb8b247861161f03
 
 name: Part of CI · Deploy workers
 
@@ -321,12 +321,12 @@ jobs:
           wranglerVersion: '4.149.0'
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: ${{ matrix.worker.dir }}
-          command: r2 object get ${{ steps.export_bucket.outputs.bucket }}/manifests/latest.json --remote --pipe
+          command: r2 object get ${{ steps.export_bucket.outputs.bucket }}/manifests/latest.json --remote --file ${{ steps.export_bucket.outputs.manifest }}
       - name: Refuse the apply without a complete, fresh export
         id: pre_export
         if: steps.plan.outputs.deploy == 'true' && matrix.worker.migrations
         env:
-          PRE_MIGRATION_MANIFEST: ${{ steps.export_manifest.outputs.command-output }}
+          PRE_MIGRATION_MANIFEST_FILE: ${{ steps.export_bucket.outputs.manifest }}
           PRE_MIGRATION_DATABASE: ${{ matrix.worker.worker }}/${{ matrix.worker.migrations }}
         run: node tooling/ops/pre-migration-export.mjs
       - name: Record this apply's rollback point in the migration ledger (refuse the apply without it)

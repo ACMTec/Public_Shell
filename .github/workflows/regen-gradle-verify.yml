@@ -732,6 +732,15 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Every signed Android dependency is signed by a reviewed key
+        timeout-minutes: 10
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/gradle-signatures.mjs --signers
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: STRICT re-run of the debug path from an empty Gradle home
         timeout-minutes: 25
         working-directory: apps/${{ needs.gate.outputs.app }}/android
@@ -744,7 +753,7 @@ jobs:
           node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- ./gradlew --no-daemon --dependency-verification strict bundleDebug assembleDebug
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.14 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: STRICT re-run of the release path from an empty Gradle home
         timeout-minutes: 25
         working-directory: apps/${{ needs.gate.outputs.app }}/android
@@ -757,7 +766,7 @@ jobs:
           node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- ./gradlew --no-daemon --dependency-verification strict bundleRelease assembleRelease
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The signing inputs are pinned, the new file included
         timeout-minutes: 2
         run: |
@@ -766,7 +775,7 @@ jobs:
           node tooling/ci/assert-signing-inputs-pinned.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The file the strict builds read is the one uploaded
         timeout-minutes: 1
         run: |
@@ -775,7 +784,7 @@ jobs:
           sha256sum "apps/$APP/android/gradle/verification-metadata.xml"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Seal the regenerated metadata and this job's red detail to this run's key
         id: seal
         if: always()
@@ -819,7 +828,7 @@ jobs:
           if [ "$withheld" -ne 0 ]; then exit 1; fi
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
 
   upload:
     name: Store the regenerated metadata privately, with private main's uploader

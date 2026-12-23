@@ -409,6 +409,7 @@ jobs:
   gate:
     needs: [nikatru-pin]
     name: Require ci-gate to have passed (the Play app's build)
+    if: ${{ inputs.worker_slot == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:

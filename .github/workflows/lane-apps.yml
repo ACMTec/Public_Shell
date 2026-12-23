@@ -45,7 +45,7 @@ jobs:
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
-          fetch-depth: 0
+          fetch-depth: ${{ ((github.event.client_payload.event || github.event_name) == 'pull_request' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/heads/land/')) && '2' || '0' }}
           filter: blob:none
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false

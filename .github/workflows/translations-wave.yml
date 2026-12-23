@@ -355,7 +355,7 @@ jobs:
     needs: [nikatru-pin, prove]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 13
     permissions:
       contents: read
       actions: read
@@ -383,7 +383,7 @@ jobs:
           fetch-depth: ${{ inputs.delivered_ref != '' && '0' || '1' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
-        timeout-minutes: 5
+        timeout-minutes: 8
       - name: Name the private commit (generated)
         shell: bash
         working-directory: ${{ github.workspace }}

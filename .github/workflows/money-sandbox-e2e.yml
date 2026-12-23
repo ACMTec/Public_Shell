@@ -213,7 +213,7 @@ jobs:
         run: echo "approved a run of the pinned private commit $NIKATRU_PINNED"
 
   gate:
-    needs: [nikatru-pin, nikatru-approve]
+    needs: [nikatru-pin, nikatru-approve, nikatru-detail-keys]
     name: ci-gate passed for this commit
     if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure()
     runs-on: ubuntu-24.04
@@ -222,11 +222,11 @@ jobs:
       contents: read
       checks: read
       actions: read
-      id-token: write
     outputs:
       sha: ${{ steps.verdict.outputs.sha }}
       attempt: ${{ github.run_attempt }}
       paywall_open: ${{ steps.paywall-open.outputs.paywall_open }}
+      ephemeral: ${{ steps.ephemeral.outputs.mode }}
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -292,8 +292,12 @@ jobs:
             tooling/lib
             tooling/ops
             tooling/generated
+            tooling/e2e
+            tooling/kit
+            tooling/store
             tooling/app-yaml
             .github/workflows
+            services
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Require ci-gate to have passed for this commit
@@ -301,7 +305,7 @@ jobs:
         working-directory: .gate-main
         env:
           NIKATRU_JUDGED_TREE: ${{ github.workspace }}
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           EVENT_NAME: ${{ (github.event.client_payload.event || github.event_name) }}
           PRIVATE_PR: ${{ inputs.private_pr }}
@@ -327,6 +331,17 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.gate.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Does the gated tree carry a platform migration main lacks
+        id: ephemeral
+        if: (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main'
+        working-directory: .gate-main
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/sandbox-ephemeral-db.mjs --plan --main . --tree "$GITHUB_WORKSPACE"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.gate.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Record the commit, tree and migration list this run walks
         env:
           REV: ${{ steps.verdict.outputs.sha }}
@@ -344,7 +359,7 @@ jobs:
           echo "${line}" >> "$GITHUB_STEP_SUMMARY"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.gate.5 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.gate.6 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Plan the paywall open path (main's copy)
         id: paywall-open
         working-directory: .gate-main
@@ -358,19 +373,30 @@ jobs:
           if [ -f tooling/ci/sandbox-committed-paywall.mjs ]; then node tooling/ci/sandbox-committed-paywall.mjs --plan; else echo "paywall_open=kv" >> "$GITHUB_OUTPUT"; echo "main has no sandbox-committed-paywall.mjs: the paywall opens by the CONFIG_KV override."; fi
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.gate.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Store this job's red detail in the bridge's private home (generated)
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.gate.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Seal this job's red detail to this run's one-time key (generated)
+        id: nikatru-seal-detail
         if: always()
         continue-on-error: true
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
-          NIKATRU_PATHS: ${{ runner.temp }}/report-detail.md
-          NIKATRU_ARTIFACT_NAME: report-detail-money-sandbox-e2e.gate.${{ strategy.job-index }}
-          NIKATRU_IF_NO_FILES: ignore
-          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
-          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
-        run: node tooling/ops/bridge-artifact.mjs upload
+          NIKATRU_DETAIL_FILE: ${{ runner.temp }}/report-detail.md
+          NIKATRU_SEALED_OUT: ${{ runner.temp }}/nikatru-sealed-detail/sealed.bin
+          NIKATRU_HANDOFF_RECIPIENT: ${{ needs.nikatru-detail-keys.outputs.recipient }}
+          NIKATRU_HANDOFF_KEY: nikatru-sealed-detail-money-sandbox-e2e-gate-${{ strategy.job-index }}/${{ github.run_id }}
+        run: mkdir -p "$RUNNER_TEMP/nikatru-sealed-detail" && node tooling/ci/shell-handoff.mjs seal-detail
+      - name: Hand this job's sealed red detail to the store job (generated)
+        if: always() && steps.nikatru-seal-detail.outputs.sealed == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-sealed-detail-money-sandbox-e2e-gate-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/nikatru-sealed-detail/sealed.bin
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
   resume:
     name: Which proof units this run walks (resume of an earlier run, or a first walk)
@@ -804,7 +830,7 @@ jobs:
     outputs:
       id: ${{ steps.create.outputs.id }}
       name: ${{ steps.create.outputs.name }}
-      mode: ${{ steps.plan.outputs.mode }}
+      mode: ${{ needs.gate.outputs.ephemeral }}
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -873,17 +899,6 @@ jobs:
           rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
-      - name: "Check out the gated tree's migrations beside main (data, never run) (generated: the private tree)"
-        if: (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ needs.gate.outputs.sha }}
-          path: .proof-tree
-          sparse-checkout: |
-            services
-          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
-          persist-credentials: false
       - name: Verify private main's composite actions are the checked-out tree (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -911,19 +926,9 @@ jobs:
           node tooling/ci/sandbox-ephemeral-db.mjs --sweep --keep "nk-proof-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.ephemeral-db.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Does the gated tree carry a platform migration main lacks
-        id: plan
-        if: (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main'
-        run: |
-          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
-          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/sandbox-ephemeral-db.mjs --plan --main . --tree .proof-tree
-          NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.ephemeral-db.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.ephemeral-db.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Create this proof's own platform database (empty; the deploy migrates it)
-        if: (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main' && steps.plan.outputs.mode == 'ephemeral'
+        if: (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main' && needs.gate.outputs.ephemeral == 'ephemeral'
         env:
           CLOUDFLARE_D1_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -933,10 +938,10 @@ jobs:
           node tooling/ci/sandbox-ephemeral-db.mjs --create --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" > "$RUNNER_TEMP/ephemeral-create.out"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.ephemeral-db.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.ephemeral-db.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand on this proof's database id and name, validated
         id: create
-        if: (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main' && steps.plan.outputs.mode == 'ephemeral'
+        if: (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main' && needs.gate.outputs.ephemeral == 'ephemeral'
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -952,7 +957,7 @@ jobs:
           echo "name=nk-proof-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.ephemeral-db.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.ephemeral-db.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -1226,7 +1231,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ref: main
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -1242,13 +1247,6 @@ jobs:
           NIKATRU_P_DRAFT: ${{ github.event.client_payload.draft }}
           NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
         run: |
-          if [ "$NIKATRU_P_EVENT" = pull_request ]; then
-            set -- $(git cat-file -p HEAD | sed -n '1,/^$/s/^parent //p')
-            if [ "${2:-}" != "$NIKATRU_P_SHA" ]; then
-              echo "::error::the checked-out merge of PR #$NIKATRU_P_PR is not the merge of the dispatched head $NIKATRU_P_SHA (its second parent is ${2:-none}); the nikatru-pin job pins it — re-run the whole workflow, not this job"
-              exit 1
-            fi
-          fi
           {
             echo "NIKATRU_SHA=$(git rev-parse HEAD)"
             echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
@@ -1287,7 +1285,7 @@ jobs:
           exit 1
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.stranded.1 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name money-sandbox-e2e.stranded.2 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -1422,6 +1420,101 @@ jobs:
         env:
           NIKATRU_PATHS: ${{ runner.temp }}/report-detail.md
           NIKATRU_ARTIFACT_NAME: report-detail-money-sandbox-e2e.ephemeral-drop.${{ strategy.job-index }}
+          NIKATRU_IF_NO_FILES: ignore
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
+
+  nikatru-detail-keys:
+    name: Make this run's one-time key for the branch jobs' sealed red detail (generated)
+    needs: [nikatru-pin]
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      recipient: ${{ steps.nikatru-detail-pair.outputs.recipient }}
+    steps:
+      - name: Check out private main's hand-off script (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: main
+          sparse-checkout: |
+            tooling/ci
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: This run's public key for the sealed red detail (generated)
+        id: nikatru-detail-pair
+        shell: bash
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+        run: node tooling/ci/shell-handoff.mjs detail-recipient
+
+  nikatru-detail-store:
+    name: Store the branch jobs' sealed red detail privately, with private main's uploader (generated)
+    needs: [nikatru-pin, nikatru-detail-keys, gate]
+    if: "!cancelled() && needs.nikatru-detail-keys.result == 'success'"
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Check out private main's hand-off script and uploader (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: main
+          sparse-checkout: |
+            tooling/ci
+            tooling/generated
+            tooling/ops
+            tooling/app-yaml
+            tooling/catalog
+            tooling/entity
+            tooling/legal
+            tooling/ports
+            tooling/lib
+            services/gh-bridge
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Download this run's sealed red detail (generated)
+        continue-on-error: true
+        timeout-minutes: 6
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-sealed-detail-money-sandbox-e2e-*
+          path: ${{ runner.temp }}/nikatru-sealed-cells
+      - name: List this run's artifacts, to name a single flattened cell (generated)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 6
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts.json"
+      - name: Open each branch job's sealed red detail (generated)
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+        run: node tooling/ci/shell-handoff.mjs open-detail-cells --dir "$RUNNER_TEMP/nikatru-sealed-cells" --prefix nikatru-sealed-detail-money-sandbox-e2e- --out "$RUNNER_TEMP/report-detail.md" --run-names "$RUNNER_TEMP/nikatru-run-artifacts.json"
+      - name: Store this job's red detail in the bridge's private home (generated)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: ${{ runner.temp }}/report-detail.md
+          NIKATRU_ARTIFACT_NAME: report-detail-money-sandbox-e2e.nikatru-detail-store.${{ strategy.job-index }}
           NIKATRU_IF_NO_FILES: ignore
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact

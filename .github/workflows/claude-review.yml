@@ -490,6 +490,7 @@ jobs:
           NIKATRU_REVIEW_OUT_DIR: ${{ runner.temp }}/review-verdict
           NIKATRU_REVIEW_MODEL: claude-opus-5-6
           NIKATRU_REVIEW_MAX_TURNS: '60'
+          NIKATRU_REVIEW_BUDGET_USD: '40'
           NIKATRU_REVIEW_TIMEOUT_MIN: '35'
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"

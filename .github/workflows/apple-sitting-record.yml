@@ -138,17 +138,9 @@ jobs:
         env:
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
           SINCE: ${{ inputs.since }}
-          BUYER_ACCOUNT: ${{ inputs.buyer_account }}
           CHANNEL: ${{ inputs.channel }}
           DEVICE: ${{ inputs.device }}
-          RESTORES_TRACE: ${{ inputs.restores_trace }}
-        run: |
-          set -euo pipefail
-          if [ -n "${RESTORES_TRACE}" ]; then
-            printf '%s' "${RESTORES_TRACE}" > "${RUNNER_TEMP}/restores-trace.json"
-            export RESTORES_FILE="${RUNNER_TEMP}/restores-trace.json"
-          fi
-          node tooling/ops/apple-sitting-export.mjs --since "$SINCE" --out "$RUNNER_TEMP/apple-sitting-export.json"
+        run: node tooling/ops/apple-sitting-export.mjs --since "$SINCE" --out "$RUNNER_TEMP/apple-sitting-export.json"
       - name: Judge the sitting and write the evidence record
         env:
           SINCE: ${{ inputs.since }}

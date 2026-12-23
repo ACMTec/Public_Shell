@@ -82,6 +82,7 @@ verdict back to that repository. It is generated: a pull request here is not how
 - `deploy-workers.yml`
 - `e2e-leg.yml`
 - `e2e.yml` — reports `e2e`
+- `extension-pictures.yml`
 - `extensions-beta.yml`
 - `extensions-ci.yml`
 - `extensions.yml` — reports `extensions`
@@ -118,7 +119,6 @@ verdict back to that repository. It is generated: a pull request here is not how
 - `replay.yml` — reports `replay`
 - `review-crawl.yml`
 - `rollback.yml`
-- `shell-rehearsal.yml` — reports `shell-rehearsal`
 - `sitting-paywall.yml`
 - `status-page.yml`
 - `store-billing.yml`

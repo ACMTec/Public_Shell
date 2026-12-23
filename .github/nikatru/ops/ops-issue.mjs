@@ -30,12 +30,15 @@
 //        LOST — nothing could be sent, or the bridge could not complete it.
 //        A report that did not land is never a pass.
 // ─────────────────────────────────────────────────────────────────────────────
+import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { callBridgeOps, opsEnv } from './bridge-ops.mjs';
+import { fetchWithBoundedRetry, readResponseJson } from './bounded-retry.mjs';
 import { fitOpsBody } from './fit-ops-body.mjs';
-import { ENV_NAMES, ZONE_FILE, channels, sendPage, viaCloudflare, zoneFacts } from './owner-page-watch.mjs';
+import { JOB_PAGE_SIZE, collectRunJobs, jobsPagePath } from './run-jobs.mjs';
+import { ENV_NAMES, ZONE_FILE, channels, readTopic, sendPage, viaCloudflare, zoneFacts } from './owner-page-watch.mjs';
 
 const flag = (name) => {
   const i = process.argv.indexOf(name);
@@ -105,13 +108,61 @@ async function main() {
  * lived here (sendPushBounded) moved to owner-page-watch.mjs as sendPage, the ONE sender every CI-side owner page uses.
  * PURE. The page for one red run: `{ title, text }`. RUN_URL is the shell run's public URL; nothing secret is in it.
  */
-export function composeAlertPage(env) {
+export function composeAlertPage(env, red = null, seen = null) {
   const run = (env.RUN_URL ?? '').trim() || '(the run URL was not given)';
   const attempt = (env.GITHUB_RUN_ATTEMPT ?? '').trim();
+  const where = [`An unattended ops-watch run failed${attempt ? ` (attempt ${attempt})` : ''}: ${run}`, "The private issue 'Scheduled duty is not reporting healthy' carries every red as a comment."];
+  if (!red?.length) return { title: 'NIKATRU ops-watch is red: a scheduled duty is not reporting healthy', text: where.join('\n'), quiet: false };
+  const fresh = seen === null ? red : red.filter((r) => !seen.has(redMark(r)));
+  const shown = (list) => [...list.slice(0, MAX_NAMED).map((r) => `- ${r.slice(0, 160)}`), ...(list.length > MAX_NAMED ? [`- and ${list.length - MAX_NAMED} more`] : [])];
+  const old = red.filter((r) => !fresh.includes(r));
   return {
-    title: 'NIKATRU ops-watch is red: a scheduled duty is not reporting healthy',
-    text: [`An unattended ops-watch run failed${attempt ? ` (attempt ${attempt})` : ''}: ${run}`, "The run log names the red job; the private issue 'Scheduled duty is not reporting healthy' carries every red as a comment."].join('\n'),
+    title: fresh.length ? `NIKATRU ops-watch: ${fresh.length} NEW red` : `NIKATRU ops-watch: still red, nothing new (${old.length})`,
+    text: [...(fresh.length ? [seen === null ? 'Red now (the last page could not be read, so all of it counts as new):' : 'New since the last page:', ...shown(fresh)] : []), ...(old.length ? [`Red before too: ${old.length}`, ...(fresh.length ? [] : shown(old))] : []), ...where, `${MARK_LINE}${red.map(redMark).join(' ')}`].join('\n'),
+    quiet: fresh.length === 0,
   };
+}
+
+/** @ceiling none — how many reds a page names: a phone screen, not a platform limit (ntfy cuts a message at 4,096 bytes). */
+const MAX_NAMED = 8;
+/** The last line of a page: a short mark of each red it reported, which the next page reads back from the topic. */
+export const MARK_LINE = 'marks: ';
+export const redMark = (name) => createHash('sha256').update(name).digest('hex').slice(0, 8);
+
+/** PURE. The marks of the newest ops-watch page among a topic's messages, or null when there is none to compare with. */
+export function lastMarks(messages) {
+  const pages = messages.filter((m) => /^NIKATRU ops-watch/.test(m?.title ?? '') && typeof m.message === 'string').sort((a, b) => b.time - a.time);
+  const line = pages[0]?.message.split('\n').findLast((l) => l.startsWith(MARK_LINE));
+  return line === undefined ? null : new Set(line.slice(MARK_LINE.length).split(' '));
+}
+
+/** PURE. `<job> / <step>` of every red step in GitHub's list of a run's jobs; a red job with no red step is named alone. */
+export function redOf(jobs) {
+  const bad = new Set(['failure', 'timed_out', 'cancelled']);
+  return (jobs ?? []).filter((j) => bad.has(j?.conclusion)).flatMap((j) => {
+    const steps = (j.steps ?? []).filter((s) => bad.has(s?.conclusion)).map((s) => `${j.name} / ${s.name}`);
+    return steps.length ? steps : [String(j.name)];
+  }).sort();
+}
+
+/**
+ * What is red in THIS run, step by step, from GitHub's jobs list with the job's own token; null when it could not be read
+ * (then the page says so little as before, and is urgent). Never throws.
+ */
+export async function readRed(env, fetchImpl = globalThis.fetch, opts = {}) {
+  const [api, repo, run, attempt] = [env.GITHUB_API_URL, env.GITHUB_REPOSITORY, env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT];
+  if (!env.GITHUB_TOKEN || !/^https:\/\/[^\s@/]+(?:\/[^\s@]*)?$/.test(api ?? '') || !/^[\w.-]+\/[\w.-]+$/.test(repo ?? '') || !/^\d+$/.test(run ?? '') || !/^\d+$/.test(attempt ?? '')) return null;
+  try {
+    const jobs = `${api}/repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=${JOB_PAGE_SIZE}`;
+    const got = await collectRunJobs(Number(run), (page) => fetchWithBoundedRetry(
+      ({ signal }) => fetchImpl(jobsPagePath(jobs, page), { signal, headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json' } }),
+      { ...opts, readBody: async (res) => (res.ok ? readResponseJson(res, 'the list of jobs was cut or is not JSON') : null) },
+    ));
+    const red = redOf(got?.jobs);
+    return red.length ? red : null;
+  } catch {
+    return null;
+  }
 }
 
 /** PURE. The one record line of a delivered page: the id (or `unread`) and the push URL's HOST only — never its path (the topic) or a token. */
@@ -146,7 +197,7 @@ export async function fileRecord(record, env, report, log) {
       ? await report({ kind: 'alert-page', run_id: runId, run_attempt: attempt, body: fitOpsBody(`${record}\nThe owner was paged off GitHub for this ops-watch red. This line is the page's delivery record (alarm-chains.json chainsObserved.ops-watch-page).`).text })
       : { lost: 'GITHUB_RUN_ID / GITHUB_RUN_ATTEMPT do not name a run' };
   } catch (e) {
-    r = { lost: e?.name ?? 'the /ops call failed' };
+    r = { lost: e?.message || e?.name || 'the /ops call failed' };
   }
   const judged = r?.answer ? judgeAnswer(r.answer) : null;
   const line = judged?.ok
@@ -163,7 +214,7 @@ export async function fileRecord(record, env, report, log) {
  */
 export async function pageAlert(env = process.env, deps = {}) {
   const { log = (line) => process.stdout.write(`${line}\n`) } = deps;
-  const send = deps.send ?? ((url, token, title, text) => sendPage(url, token, title, text, deps.fetch));
+  const send = deps.send ?? ((url, token, title, text, opts) => sendPage(url, token, title, text, deps.fetch, opts));
   // The step summary is the record quiet-step cannot hide (it swallows a green step's stdout).
   const summary = deps.summary ?? ((line) => env.GITHUB_STEP_SUMMARY && appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`));
   const readZone = deps.readZone ?? (() => JSON.parse(readFileSync(ZONE_FILE, 'utf8')));
@@ -181,7 +232,7 @@ export async function pageAlert(env = process.env, deps = {}) {
     try {
       r = Number.isSafeInteger(runId) && runId > 0 && Number.isSafeInteger(attempt) && attempt > 0 ? await report({ kind: 'alert-page', run_id: runId, run_attempt: attempt, body: fitOpsBody(line).text }) : { lost: 'GITHUB_RUN_ID / GITHUB_RUN_ATTEMPT do not name a run' };
     } catch (e) {
-      r = { lost: e?.name ?? 'the /ops call failed' };
+      r = { lost: e?.message || e?.name || 'the /ops call failed' };
     }
     const judged = r?.answer ? judgeAnswer(r.answer) : null;
     if (judged?.ok) log(`filed: the reason is on private issue #${judged.ok.issue} (${judged.ok.action})`);
@@ -196,8 +247,11 @@ export async function pageAlert(env = process.env, deps = {}) {
   }
   if (ch.error) return await notPaged(ch.error);
   if (ch.push === null) return await notPaged(`${ENV_NAMES.push} is not set (a heartbeat cannot carry an event page)`);
-  const page = composeAlertPage(env);
-  const sent = await send(ch.push, ch.pushToken, page.title, page.text);
+  // Loud only when something is NEW: the last page on the topic is the memory. What cannot be read counts as new.
+  const red = await (deps.readRed ?? ((e) => readRed(e)))(env);
+  const topic = red === null ? { error: 'not needed' } : await (deps.readTopic ?? ((url, token) => readTopic(url, token)))(ch.push, ch.pushToken);
+  const page = composeAlertPage(env, red, topic.messages ? lastMarks(topic.messages) : null);
+  const sent = await send(ch.push, ch.pushToken, page.title, page.text, { quiet: page.quiet });
   if (!sent?.ok) return await notPaged(`the push answered HTTP ${sent?.status ?? 0}${sent?.error ? `, ${sent.error}` : ''}`);
   const id = /^[A-Za-z0-9_-]{1,64}$/.test(String(sent.id ?? '')) ? String(sent.id) : null;
   const record = pagedRecord(ch.push, id);

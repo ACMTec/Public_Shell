@@ -1829,7 +1829,6 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-      TEST_INBOX_READ_TOKEN: ${{ secrets.TEST_INBOX_READ_TOKEN }}
       TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
       NUJ_MAIL_READER: test-inbox
     steps:
@@ -1931,6 +1930,7 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Preflight — every secret this journey needs is present
         env:
+          TEST_INBOX_READ_TOKEN: ${{ secrets.TEST_INBOX_READ_TOKEN }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TEST_ACCOUNTS_OPS_SECRET: ${{ secrets.TEST_ACCOUNTS_OPS_SECRET }}
         run: |
@@ -1966,6 +1966,8 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.journey-prepare.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The test inbox answers with the bearer, and 401 without it
+        env:
+          TEST_INBOX_READ_TOKEN: ${{ secrets.TEST_INBOX_READ_TOKEN }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -2056,7 +2058,6 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-      TEST_INBOX_READ_TOKEN: ${{ secrets.TEST_INBOX_READ_TOKEN }}
       TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
       NUJ_MAIL_READER: test-inbox
       E2E_NUJ_DATE: ${{ needs.journey-prepare.outputs.date }}
@@ -2247,6 +2248,7 @@ jobs:
         timeout-minutes: 25
         working-directory: apps/${{ matrix.app }}
         env:
+          TEST_INBOX_READ_TOKEN: ${{ secrets.TEST_INBOX_READ_TOKEN }}
           NUJ_N: ${{ matrix.n }}
           NUJ_ONBOARDING: ${{ matrix.onboarding }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -2328,7 +2330,6 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-      TEST_INBOX_READ_TOKEN: ${{ secrets.TEST_INBOX_READ_TOKEN }}
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -2440,6 +2441,7 @@ jobs:
       - name: Preflight — every secret the digest leg needs is present
         if: ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '')
         env:
+          TEST_INBOX_READ_TOKEN: ${{ secrets.TEST_INBOX_READ_TOKEN }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TEST_ACCOUNTS_OPS_SECRET: ${{ secrets.TEST_ACCOUNTS_OPS_SECRET }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
@@ -2462,6 +2464,7 @@ jobs:
         id: read
         if: ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '')
         env:
+          TEST_INBOX_READ_TOKEN: ${{ secrets.TEST_INBOX_READ_TOKEN }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TEST_ACCOUNTS_OPS_SECRET: ${{ secrets.TEST_ACCOUNTS_OPS_SECRET }}
           APP: ${{ matrix.app }}

@@ -5,170 +5,22 @@ env:
 
 name: Apple signing expiry write
 
-run-name: "${{ !(github.event.client_payload.pr) && ((github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || !(github.event.client_payload.sha) && '[hand] ' || startsWith(github.event.client_payload.ref, 'refs/tags/') && '[tag] ' || '[main] ') || !(github.event.client_payload.ref) && '[pr] ' || startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/') && '[rehearsal] ' || startsWith(github.event.client_payload.ref, 'refs/heads/club/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/train/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/integ/') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/club-') && '[club] ' || startsWith(github.event.client_payload.ref, 'refs/heads/land/') && '[land] ' || startsWith(github.event.client_payload.ref, 'refs/heads/renovate/') && '[bot] ' || startsWith(github.event.client_payload.ref, 'refs/heads/dependabot/') && '[bot] ' || '[single] ' }}Apple signing expiry write [${{ (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') }}] · ${{ github.event.client_payload.sha }}"
+run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Apple signing expiry write"
 
 on:
   workflow_dispatch:
-    inputs:
-      private_ref:
-        description: The PRIVATE ref this run builds, refs/heads/<branch> (generated; empty is the private main).
-        required: false
-        default: ''
-        type: string
 
 concurrency:
-  group: apple-expiry-write-${{ (github.event.client_payload.pr || github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') }}
+  group: apple-expiry-write
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  nikatru-pin:
-    name: Pin the private commit this run builds (generated)
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: ${{ github.workspace }}
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    outputs:
-      sha: ${{ steps.pin.outputs.sha }}
-    steps:
-      - name: Check out the candidate commit, attempt 1 (generated)
-        id: nikatru-pin-checkout-1
-        continue-on-error: true
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.bridge.merge_state == 'ready' && github.event.client_payload.bridge.merge_sha) || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || inputs.private_ref || 'main') }}
-          sparse-checkout: .github/ISSUE_TEMPLATE
-          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
-          persist-credentials: false
-      - name: Refuse a private_ref that is not a plain branch other than main (generated)
-        shell: bash
-        env:
-          NIKATRU_PRIVATE_REF: ${{ inputs.private_ref }}
-        run: |
-          r="$NIKATRU_PRIVATE_REF"
-          if [ -z "$r" ]; then echo "private_ref is empty: this run builds private main"; exit 0; fi
-          lower="${r,,}"
-          case "$lower" in
-            main|refs/heads/main) echo "::error title=private_ref names main::$r names private main (in any case); dispatch with an EMPTY private_ref to build main"; exit 1 ;;
-          esac
-          re='^refs/heads/[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*$'
-          # no pipe: a `grep -q` consumer under pipefail can exit before its producer (assert-pipe-consumers)
-          if [[ ! "$r" =~ $re ]] || [[ "$r" == *..* ]] || [[ "$r" == *.lock ]] || [[ "$r" == *.lock/* ]] || [[ "$r" == */ ]]; then
-            echo "::error title=private_ref is not a plain branch::$r is not refs/heads/<branch> (letters, digits, . _ - and /)"
-            exit 1
-          fi
-      - name: Test the candidate commit, attempt 1 (generated)
-        id: nikatru-pin-test-1
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_CHECKOUT: ${{ steps.nikatru-pin-checkout-1.outcome }}
-          NIKATRU_P_EVENT: ${{ github.event.client_payload.event || github.event_name }}
-          NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
-          NIKATRU_ATTEMPT: '1'
-          NIKATRU_ATTEMPTS: '1'
-          NIKATRU_WAIT_S: '10'
-        run: |
-          if [ "$NIKATRU_CHECKOUT" != success ]; then
-            echo "attempt $NIKATRU_ATTEMPT: the candidate could not be checked out"
-          else
-            sha="$(git rev-parse HEAD)"
-            if [ "$NIKATRU_P_EVENT" = pull_request ]; then
-              if ! [[ $NIKATRU_P_SHA =~ ^[0-9a-f]{40}$ ]]; then echo "::error::the dispatch of a pull request names no 40-hex head sha (\"$NIKATRU_P_SHA\"): nothing is pinned"; exit 1; fi
-              second="$(git cat-file -p HEAD | sed -n '1,/^$/s/^parent //p' | sed -n 2p)"
-              if [ "$second" = "$NIKATRU_P_SHA" ]; then echo "sha=$sha" >> "$GITHUB_OUTPUT"; exit 0; fi
-              echo "attempt $NIKATRU_ATTEMPT: $sha is not yet the merge of the dispatched head $NIKATRU_P_SHA (its second parent is ${second:-none})"
-            else
-              echo "sha=$sha" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
-          if [ "$NIKATRU_ATTEMPT" -lt "$NIKATRU_ATTEMPTS" ]; then sleep "$NIKATRU_WAIT_S"; fi
-      - name: Pin the commit every job of this run checks out (generated)
-        id: pin
-        shell: bash
-        env:
-          NIKATRU_PINNED: ${{ steps.nikatru-pin-test-1.outputs.sha }}
-          NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
-        run: |
-          if [ -n "$NIKATRU_P_SHA" ] && ! [[ $NIKATRU_P_SHA =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::the dispatched sha \"$NIKATRU_P_SHA\" is not 40 lowercase hex characters: nothing is pinned"
-            exit 1
-          fi
-          if [ "$NIKATRU_P_MAIN_PUSH" = true ] && [ -n "$NIKATRU_PINNED" ]; then
-            if [ "$NIKATRU_PINNED" != "$NIKATRU_P_SHA" ]; then
-              echo "::error::a push to main pinned $NIKATRU_PINNED, not the pushed sha $NIKATRU_P_SHA: nothing is pinned"
-              exit 1
-            fi
-            if ! git -C .nikatru-main merge-base --is-ancestor "$NIKATRU_PINNED" HEAD; then
-              echo "::error::the pushed sha $NIKATRU_PINNED is not a commit of private main: nothing is pinned"
-              exit 1
-            fi
-            tip="$(git -C .nikatru-main rev-parse HEAD)"
-            if [ "$NIKATRU_PINNED" != "$tip" ]; then
-              echo "::error::the pushed sha $NIKATRU_PINNED is not private main's tip $tip (an older commit of main, or a push main has moved past: the tip's own run builds it): nothing is pinned"
-              exit 1
-            fi
-          fi
-          if [ "$NIKATRU_P_TAG_PUSH" = true ] && [ -n "$NIKATRU_PINNED" ]; then
-            if [ "$NIKATRU_PINNED" != "$NIKATRU_P_SHA" ]; then
-              echo "::error::a tag push pinned $NIKATRU_PINNED, not the dispatched sha $NIKATRU_P_SHA: nothing is pinned"
-              exit 1
-            fi
-            tagged="$(git -C .nikatru-tag rev-parse HEAD 2>/dev/null || true)"
-            if [ "$tagged" != "$NIKATRU_PINNED" ]; then
-              echo "::error::the dispatched tag resolves to ${tagged:-nothing}, not the dispatched sha $NIKATRU_PINNED: nothing is pinned"
-              exit 1
-            fi
-            if ! git -C .nikatru-main merge-base --is-ancestor "$NIKATRU_PINNED" HEAD; then
-              echo "::error::the tagged sha $NIKATRU_PINNED is not a commit of private main: nothing is pinned"
-              exit 1
-            fi
-          fi
-          if [ -z "$NIKATRU_PINNED" ]; then
-            echo "::error::no candidate became the commit this run builds in 1 attempt(s) (a pull request's merge ref never named the dispatched head $NIKATRU_P_SHA as its second parent): nothing is built — push again, or re-run this workflow"
-            exit 1
-          fi
-          echo "pinned $NIKATRU_PINNED"
-          echo "sha=$NIKATRU_PINNED" >> "$GITHUB_OUTPUT"
-
-  nikatru-approve:
-    name: Wait for a reviewer before unmerged code meets production credentials (generated) · private commit ${{ needs.nikatru-pin.outputs.sha }}
-    needs: [nikatru-pin]
-    if: ((github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main')
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: ${{ github.workspace }}
-    timeout-minutes: 5
-    environment: store-publish
-    permissions:
-      contents: read
-    steps:
-      - name: Check out nothing of the private tree but its issue templates (generated)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          sparse-checkout: .github/ISSUE_TEMPLATE
-          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
-          persist-credentials: false
-          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-      - name: Name what a reviewer approved (generated)
-        shell: bash
-        env:
-          NIKATRU_PINNED: ${{ needs.nikatru-pin.outputs.sha }}
-        run: echo "approved a run of the pinned private commit $NIKATRU_PINNED"
-
   write:
-    needs: [nikatru-pin, nikatru-approve]
     name: Write the Apple signing expiry dates from App Store Connect
-    if: needs.nikatru-pin.result == 'success' && needs.nikatru-approve.result == 'success' && ((github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main')
+    if: (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -179,7 +31,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ref: ${{ github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -187,7 +39,7 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event || github.event_name }}
-          NIKATRU_P_REF: ${{ github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main' }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_P_BASE_SHA: ${{ github.event.client_payload.base_sha }}
           NIKATRU_P_BASE_REF: ${{ github.event.client_payload.base_ref }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
@@ -263,7 +115,7 @@ jobs:
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
         env:
-          NIKATRU_REF: ${{ github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main' }}
+          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Read App Store Connect and write the expiring rows
@@ -278,11 +130,11 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name apple-expiry-write.write.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Propose the rows into the dispatched branch
+      - name: Propose the rows into main (pull request)
         env:
           NIKATRU_PROPOSE_PATHS: tooling/ops/register.json
           NIKATRU_PROPOSE_BRANCH: chore/apple-expiry-${{ github.run_id }}
-          NIKATRU_PROPOSE_BASE: ${{ env.NIKATRU_REF_NAME }}
+          NIKATRU_PROPOSE_BASE: main
           NIKATRU_PROPOSE_TITLE: 'ops: Apple signing expiry rows written from App Store Connect'
           NIKATRU_PROPOSE_MESSAGE: |
             ops: Apple signing expiry rows written from App Store Connect
@@ -293,7 +145,7 @@ jobs:
           NIKATRU_PROPOSE_BODY: |
             Rows: none - machine-written Apple signing expiry dates; the rows themselves are graded by ci-gate.
 
-            Written by `apple-expiry-write.yml` run `${{ github.run_id }}` from App Store Connect (`tooling/ops/check-apple-signing-expiry.mjs --write`, which re-judged the file before this was proposed). Merge it into the branch it targets once ci-gate is green.
+            Written by `apple-expiry-write.yml` run `${{ github.run_id }}` from App Store Connect (`tooling/ops/check-apple-signing-expiry.mjs --write`, which re-judged the file before this was proposed). Merge it once ci-gate is green.
           NIKATRU_PROPOSE_ARTIFACT: proposal-apple-expiry-write.write
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
@@ -317,3 +169,33 @@ jobs:
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
+
+  nikatru-ran:
+    name: Fail this run if it ran nothing (generated)
+    needs: [write]
+    if: "!cancelled()"
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out nothing of the private tree but its issue templates (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          sparse-checkout: .github/ISSUE_TEMPLATE
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Fail when every job of this run was skipped (generated)
+        shell: bash
+        env:
+          NIKATRU_RESULTS: write=${{ needs.write.result }}
+        run: |
+          for r in $NIKATRU_RESULTS; do
+            if [ "${r#*=}" != skipped ]; then echo "ran: $NIKATRU_RESULTS"; exit 0; fi
+          done
+          echo "::error::ran nothing: every job of this $GITHUB_EVENT_NAME run was skipped ($NIKATRU_RESULTS), so a green run would claim work that never ran. If a generated job before them failed, that failure is the cause. A workflow whose no-op run is legitimate is named in tooling/ci/public-shell.json noopRuns."
+          exit 1

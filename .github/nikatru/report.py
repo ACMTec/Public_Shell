@@ -2400,7 +2400,7 @@ RUNNER_SOURCES = ('tooling/ci/quiet-step.mjs', 'tooling/ci/shell-report.py', 'to
                   'tooling/ci/record-deployment.mjs', 'tooling/ci/run-context.mjs', 'tooling/ci/shell-handoff.mjs',
                   'tooling/ci/shell-own-token.mjs',
                   'tooling/ci/tree-walk.mjs', 'tooling/ci/workflow-scan.mjs', 'tooling/generated/codehost.mjs',
-                  'tooling/i18n/package-string-tables.mjs', 'tooling/lib/github-api-version.mjs',
+                  'tooling/i18n/package-string-tables.mjs', 'tooling/kit/branch-runs.mjs', 'tooling/lib/github-api-version.mjs',
                   'tooling/ops/actions-oidc.mjs', 'tooling/ops/bounded-retry.mjs', 'tooling/ops/github-get-json.mjs',
                   'tooling/ops/retention-classes.mjs', 'tooling/ops/run-jobs.mjs')
 # ⏱ 2026-10-09 · PR #213 review finding 5. THE LABEL IS ADVISORY. The bridge returns label NAMES, and every lane and
@@ -2426,6 +2426,7 @@ RUNNER_SOURCES = RUNNER_SOURCES + ('tooling/ops/ops-issue.mjs', 'tooling/ops/bri
                                    'tooling/ops/live-probe.mjs', 'tooling/ops/box-page.mjs',
                                    'shell/.github/nikatru/ops/ops-issue.mjs',
                                    'shell/.github/nikatru/ops/bridge-ops.mjs', 'shell/.github/nikatru/ops/fit-ops-body.mjs',
+                                   'shell/.github/nikatru/ops/run-jobs.mjs',
                                    'shell/.github/nikatru/ops/bridge-read.mjs', 'shell/.github/nikatru/ops/actions-oidc.mjs',
                                    'shell/.github/nikatru/ops/bounded-retry.mjs',
                                    'shell/.github/nikatru/ops/owner-page-watch.mjs',

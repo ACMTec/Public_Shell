@@ -168,6 +168,27 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Install gitleaks (version and digest from tooling/versions.json)
+        id: gitleaks
+        if: ${{ !cancelled() && steps.layout.outcome == 'success' }}
+        env:
+          PINNED_TOOL_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/install-pinned-tool.mjs gitleaks --out "${RUNNER_TEMP}"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Secret scan of the corpus tree (self-test first)
+        if: ${{ !cancelled() && steps.gitleaks.outcome == 'success' }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/scan-branch-secrets.mjs --corpus "$NIKATRU_CORPUS_DIR" --gitleaks "${RUNNER_TEMP}/gitleaks"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true

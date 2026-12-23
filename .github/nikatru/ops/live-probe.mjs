@@ -80,9 +80,16 @@
 // when the box does. Every alert goes to EVERY leg in parallel; it counts as DELIVERED when ANY leg answered 2xx,
 // and each leg's result is written to alerts.jsonl (`legs`). A token goes only to the leg it is named for.
 // The recorded channel: tooling/ops/alarm-chains.json `boxPageChannel`.
+//
 //   STATE_DIR=/var/lib/nikatru/live-probe              optional
+//   STATE_DIR_MEMORY=/run/nikatru-live-probe            optional; where the state goes while STATE_DIR takes no write
+//                                                     (default: that for root, /run/user/<uid>/nikatru-live-probe otherwise)
 //   HEARTBEAT_URL_FILE=/etc/nikatru/live-probe.heartbeat.url   optional; mode 0600
 //   PROBES_FILE=/opt/nikatru/live-probes.json          optional; default: next to this script
+// A FULL DISK DOES NOT SILENCE THE RUNNER. "Two failed runs in a row" lives in state.json; on a disk
+// that takes no write every run was the first one, and nothing paged. The state then goes to STATE_DIR_MEMORY, and the
+// disk is itself a row of the run (`box-disk`), paged like any other. With neither place writable the run pages without
+// a count, on the quarter hour only, and is exit 2.
 // No secret is ever printed: a token and the heartbeat URL are read from files and never echoed.
 //
 // Usage:
@@ -94,10 +101,10 @@
 // Exit: 0 the run completed and every alert it owed was delivered (a failing probe is an ALERT, not an
 //       exit code: cron's exit is about the runner) · 1 an alert could not be delivered (re-sent next
 //       run; no heartbeat, so the absence watcher sees it too) · 2 COVERAGE LOST — no config, an
-//       unreadable probes file, or a state dir that cannot be written.
+//       unreadable probes file, or no place, disk or memory, that takes the state.
 //       --dry-run: 0 every probe passed, 1 one failed.
 // ─────────────────────────────────────────────────────────────────────────────
-import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -130,6 +137,7 @@ export function validateProbes(doc) {
     const id = r?.id;
     if (typeof id !== 'string' || !/^[a-z0-9-]+$/.test(id)) { errors.push(`row id ${JSON.stringify(id)} is not a slug`); continue; }
     if (seen.has(id)) errors.push(`${id}: duplicate id`);
+    if (id === BOX_DISK_ID) errors.push(`${id}: the runner's own row`);
     seen.add(id);
     if (!PROBE_METHODS.includes(r.method)) errors.push(`${id}: method must be one of ${PROBE_METHODS.join(', ')}`);
     let u = null;
@@ -151,7 +159,9 @@ export function validateProbes(doc) {
     if (e.marketBook !== undefined) errors.push(...marketBookErrors(id, r.method, e.marketBook));
     if (e.json !== undefined && (e.json === null || typeof e.json !== 'object' || Array.isArray(e.json))) errors.push(`${id}: expect.json must be an object`);
     if (r.canary !== undefined && r.canary !== true) errors.push(`${id}: canary is true or absent`);
+    if (r.wakes !== undefined && r.wakes !== false) errors.push(`${id}: wakes is false or absent`);
     if (r.alert !== undefined && r.alert !== 'once-per-state') errors.push(`${id}: alert is "once-per-state" or absent`);
+    if (r.next !== undefined && !(typeof r.next === 'string' && r.next.trim() !== '' && !/[\r\n]/.test(r.next))) errors.push(`${id}: next is one non-empty line (what to do when this row is down) or absent`);
     if (e.bodyIncludes !== undefined && !(Array.isArray(e.bodyIncludes) && e.bodyIncludes.every((s) => typeof s === 'string' && s.length > 0))) {
       errors.push(`${id}: expect.bodyIncludes must be an array of non-empty strings`);
     }
@@ -183,6 +193,7 @@ export const FRESHNESS_FUTURE_SKEW_MS = 15 * MIN;
  * status page's republisher can die with every slot unseen (a dead dispatcher runs no slot, so nothing reds), and the
  * page keeps answering 200 with an old verdict. A body that is not JSON, a field that is absent or not a parseable time,
  * or a time well in the future is UNKNOWN, and UNKNOWN is a failure here — never a pass (review52 class 8).
+ * `state` names a failure whose `why` moves with the clock (the age), so `decide` can tell the SAME failure from a new one.
  */
 export function freshnessVerdict(body, f, nowMs) {
   let doc;
@@ -191,9 +202,9 @@ export function freshnessVerdict(body, f, nowMs) {
   const at = typeof raw === 'string' ? Date.parse(raw) : NaN;
   if (Number.isNaN(at)) return { ok: false, why: `the body carries no parseable \`${f.field}\`, so its age is unknown` };
   const ageMs = nowMs - at;
-  if (ageMs < -FRESHNESS_FUTURE_SKEW_MS) return { ok: false, why: `\`${f.field}\` ${raw} is ahead of this clock by ${Math.round(-ageMs / MIN)} min, so its age is unknown` };
+  if (ageMs < -FRESHNESS_FUTURE_SKEW_MS) return { ok: false, why: `\`${f.field}\` ${raw} is ahead of this clock by ${Math.round(-ageMs / MIN)} min, so its age is unknown`, state: 'ahead' };
   const ageH = Math.max(0, ageMs) / 3_600_000;
-  if (ageH > f.maxAgeHours) return { ok: false, why: `\`${f.field}\` ${raw} is ${ageH.toFixed(1)}h old, past ${f.maxAgeHours}h: the document has stopped being republished` };
+  if (ageH > f.maxAgeHours) return { ok: false, why: `\`${f.field}\` ${raw} is ${ageH.toFixed(1)}h old, past ${f.maxAgeHours}h: the document has stopped being republished`, state: 'stale' };
   return { ok: true, why: `\`${f.field}\` ${ageH.toFixed(1)}h old` };
 }
 
@@ -298,6 +309,15 @@ export function launcherFindings(html, l) {
   return out;
 }
 
+/** PURE. The dependencies a health body names as not ok (`checks[]` of GET /v1/health), as ` (failing: a, b)`; '' when it
+ *  names none. A page that says only `the body lacks "ok":true` sends the reader to the wrong system. */
+export function failingChecks(body) {
+  let doc;
+  try { doc = JSON.parse(body); } catch { return ''; }
+  const bad = (Array.isArray(doc?.checks) ? doc.checks : []).filter((c) => c && c.status !== 'ok' && /^[a-z0-9_-]{1,40}$/.test(String(c.name))).map((c) => c.name);
+  return bad.length ? ` (failing: ${bad.join(', ')})` : '';
+}
+
 /** PURE. One probe's verdict from one answer: `{ok, why}`. `answer` is {status, body} or {error}; `ctx.loc` is the
  *  run's trace country (a marketBook row judges by it; absent = UNKNOWN, not judged); `ctx.nowMs` is the run's clock
  *  (a freshness row judges by it; absent = the wall clock). */
@@ -308,7 +328,7 @@ export function judge(row, answer, ctx = {}) {
   if (!statusOk) return { ok: false, why: `HTTP ${answer.status}, expected ${e.status === 'below-500' ? 'below 500' : e.status.join('/')}` };
   const body = String(answer.body ?? '');
   const missing = (e.bodyIncludes ?? []).filter((s) => !body.includes(s));
-  if (missing.length) return { ok: false, why: `HTTP ${answer.status} but the body lacks ${missing.map((s) => JSON.stringify(s)).join(', ')}` };
+  if (missing.length) return { ok: false, why: `HTTP ${answer.status} but the body lacks ${missing.map((s) => JSON.stringify(s)).join(', ')}${failingChecks(body)}` };
   if (e.json !== undefined) {
     let got;
     try { got = JSON.parse(body); } catch { return { ok: false, why: `HTTP ${answer.status} but the body is not JSON` }; }
@@ -335,7 +355,7 @@ export function judge(row, answer, ctx = {}) {
   }
   if (e.freshness) {
     const v = freshnessVerdict(body, e.freshness, ctx.nowMs ?? Date.now());
-    return { ok: v.ok, why: v.ok ? `HTTP ${answer.status}, ${v.why}` : `HTTP ${answer.status} but ${v.why}` };
+    return { ok: v.ok, why: v.ok ? `HTTP ${answer.status}, ${v.why}` : `HTTP ${answer.status} but ${v.why}`, ...(v.state ? { state: v.state } : {}) };
   }
   return { ok: true, why: `HTTP ${answer.status}` };
 }
@@ -346,9 +366,13 @@ export function emptyState() {
   return { v: STATE_VERSION, probes: {}, lastRunAt: null, lastAllGreenAt: null, pending: [] };
 }
 
+/** PURE. What makes two failures of one row the SAME one: the judge's `state` when it names one, else the text. An age in
+ *  the text ("3.1h old", then "3.2h old") made a once-per-state row page every six minutes. */
+const sameFailure = (r) => r.state ?? r.why;
+
 /**
  * PURE. Fold one run's results into the state and return the alerts it owes.
- * `results` is [{id, ok, why}], `nowMs` the run time. Returns {state, alerts}; the caller marks
+ * `results` is [{id, ok, why, state?, next?}], `nowMs` the run time. Returns {state, alerts}; the caller marks
  * delivery (`markDelivered`) — an alert is never "sent" by deciding it.
  */
 export function decide(prev, results, nowMs, alerting) {
@@ -358,6 +382,7 @@ export function decide(prev, results, nowMs, alerting) {
   state.pending ??= [];
   const at = new Date(nowMs).toISOString();
   const alerts = [];
+  const next = (r) => (r.next ? { next: r.next } : {});
   for (const r of results) {
     const p = (state.probes[r.id] ??= { fails: 0, firstFailAt: null, lastOkAt: null, paged: null });
     if (r.ok) {
@@ -373,24 +398,24 @@ export function decide(prev, results, nowMs, alerting) {
     p.lastWhy = r.why;
     if (!p.paged) {
       if (p.fails >= alerting.failuresToPage) {
-        alerts.push({ kind: 'page', id: r.id, why: r.why, fails: p.fails, since: p.firstFailAt });
-        p.paged = { at, level: 'page', lastNotifiedAt: at, why: r.why };
+        alerts.push({ kind: 'page', id: r.id, why: r.why, fails: p.fails, since: p.firstFailAt, ...next(r) });
+        p.paged = { at, level: 'page', lastNotifiedAt: at, why: sameFailure(r) };
       }
       continue;
     }
     // ⏱ 0fcbcc47 · review of 9b39f66e F2: a once-per-state row pages again only when its failure CHANGES; it never
     // escalates or reminds (a wrong price book is fixed the same day, not CONTAINED in 15 minutes).
     if (r.oncePerState) {
-      if (r.why !== p.paged.why) {
-        alerts.push({ kind: 'page', id: r.id, why: r.why, fails: p.fails, since: p.firstFailAt });
-        p.paged = { ...p.paged, lastNotifiedAt: at, why: r.why };
+      if (sameFailure(r) !== p.paged.why) {
+        alerts.push({ kind: 'page', id: r.id, why: r.why, fails: p.fails, since: p.firstFailAt, ...next(r) });
+        p.paged = { ...p.paged, lastNotifiedAt: at, why: sameFailure(r) };
       }
       continue;
     }
     const sincePage = nowMs - Date.parse(p.paged.at);
     const sinceLast = nowMs - Date.parse(p.paged.lastNotifiedAt);
     if (p.paged.level === 'page' && sincePage >= alerting.escalateAfterMinutes * MIN) {
-      alerts.push({ kind: 'escalate', id: r.id, why: r.why, downMinutes: Math.round((nowMs - Date.parse(p.firstFailAt)) / MIN), since: p.firstFailAt });
+      alerts.push({ kind: 'escalate', id: r.id, why: r.why, downMinutes: Math.round((nowMs - Date.parse(p.firstFailAt)) / MIN), since: p.firstFailAt, ...next(r) });
       p.paged.level = 'escalated';
       p.paged.lastNotifiedAt = at;
     } else if (p.paged.level === 'escalated' && sinceLast >= alerting.remindEveryMinutes * MIN) {
@@ -415,16 +440,20 @@ export function markDelivered(state, delivered) {
 }
 
 const SEVERITY = { remind: 3, escalate: 3, page: 2, recover: 1 };
-const PRIORITY = { 3: 'urgent', 2: 'high', 1: 'default' };
 
-/** PURE. ONE message for every alert of a run: the owner's text and the lead watch's JSON line. */
-export function compose(alerts, nowMs) {
+/** PURE. ONE message for every alert of a run: the owner's text and the lead watch's JSON line. A row that is down is
+ *  `urgent`, the one ntfy level that breaks through Do Not Disturb, from its FIRST page: at 3 AM a `high` one is not
+ *  heard, and the owner woke at the 15-minute escalation instead. `quiet` holds the rows that hurt no customer
+ *  (`wakes: false`, and every once-per-state row): they page `high`. */
+export function compose(alerts, nowMs, quiet = new Set()) {
   if (alerts.length === 0) return null;
   const worst = Math.max(...alerts.map((a) => SEVERITY[a.kind]));
   const down = alerts.filter((a) => a.kind !== 'recover');
+  const priority = down.some((a) => !quiet.has(a.id)) ? 'urgent' : down.length ? 'high' : 'default';
   const lines = alerts.map((a) => {
-    if (a.kind === 'page') return `DOWN ${a.id}: ${a.why} (${a.fails} runs since ${a.since})`;
-    if (a.kind === 'escalate') return `STILL DOWN ${a.id} for ${a.downMinutes} min: ${a.why} — CONTAIN NOW: roll back (docs/ops/rollback.md)`;
+    // A row's own `next` (live-probes.json) is the step: a rollback cannot bring a dead box back.
+    if (a.kind === 'page') return `DOWN ${a.id}: ${a.why} (${a.fails} runs since ${a.since})${a.next ? ` — NEXT: ${a.next}` : ''}`;
+    if (a.kind === 'escalate') return `STILL DOWN ${a.id} for ${a.downMinutes} min: ${a.why} — CONTAIN NOW: ${a.next ?? 'roll back (docs/ops/rollback.md)'}`;
     if (a.kind === 'remind') return `STILL DOWN ${a.id} for ${a.downMinutes} min: ${a.why}`;
     return `RECOVERED ${a.id} after ${a.downMinutes} min`;
   });
@@ -434,10 +463,10 @@ export function compose(alerts, nowMs) {
   const tags = worst === 3 ? 'rotating_light' : worst === 2 ? 'warning' : 'white_check_mark';
   return {
     title,
-    priority: PRIORITY[worst],
+    priority,
     tags,
     text: lines.join('\n'),
-    json: { v: 1, source: 'live-probe', at: new Date(nowMs).toISOString(), severity: PRIORITY[worst], alerts },
+    json: { v: 1, source: 'live-probe', at: new Date(nowMs).toISOString(), severity: priority, alerts },
   };
 }
 
@@ -456,6 +485,34 @@ export function parseConf(text) {
   return out;
 }
 
+
+/** The row that says the runner's own disk takes no write; no live-probes.json row may use the id. */
+export const BOX_DISK_ID = 'box-disk';
+/** @ceiling none — with no count at all, a down row pages only in the first minute of each such slice of the hour. */
+const UNCOUNTED_PAGE_EVERY_MIN = 15;
+
+function defaultMemoryDir() {
+  const uid = process.getuid?.() ?? 0;
+  return uid === 0 ? '/run/nikatru-live-probe' : `/run/user/${uid}/nikatru-live-probe`;
+}
+
+function readState(file) {
+  if (!existsSync(file)) return null;
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { console.error(`live-probe: ${file} unreadable — not used (a page may repeat once)`); return null; }
+}
+
+/** Write the state whole, or say why not (null = written). */
+function writeStateTo(dir, state) {
+  const file = join(dir, 'state.json');
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(`${file}.tmp`, `${JSON.stringify(state, null, 2)}\n`);
+    renameSync(`${file}.tmp`, file);
+    return null;
+  } catch (e) {
+    return e?.code ?? e?.message ?? 'unwritable';
+  }
+}
 
 /** One probe's live answer, `{status, body}` or `{error}`. Exported for tooling/ops/owner-page-watch.mjs, the off-Cloudflare
  *  backstop that runs the same probes from GitHub's runners (T-65). */
@@ -550,13 +607,15 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   if (bad.length) return lost(`the probes file is malformed: ${bad.join('; ')}`);
 
   const stateDir = conf.STATE_DIR ?? DEFAULT_STATE_DIR;
-  const statePath = join(stateDir, 'state.json');
+  const memoryDir = conf.STATE_DIR_MEMORY ?? defaultMemoryDir();
   let prev = emptyState();
+  let diskWhy = null;
   if (!dry) {
-    try { mkdirSync(stateDir, { recursive: true }); } catch (e) { return lost(`the state dir ${stateDir} cannot be created (${e.message})`); }
-    if (existsSync(statePath)) {
-      try { prev = JSON.parse(readFileSync(statePath, 'utf8')); } catch { console.error('live-probe: state.json unreadable — starting from an empty state (a page may repeat once)'); }
-    }
+    // The newer copy is the truth: the memory one is written only while the disk refuses.
+    const kept = [stateDir, memoryDir].map((d) => readState(join(d, 'state.json'))).filter(Boolean);
+    prev = kept.sort((x, y) => String(y.lastRunAt).localeCompare(String(x.lastRunAt)))[0] ?? prev;
+    // The write test is the state itself, before anything is decided: this run can then page the disk.
+    diskWhy = writeStateTo(stateDir, prev);
   }
 
   const answer = arg('fixtures') ? fixtureAnswerer(arg('fixtures')) : (row) => liveAnswer(row, doc.alerting.timeoutMs);
@@ -569,11 +628,20 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   ]);
   const trace = parseTrace(traceAnswer);
   console.log(vantageLine(trace, vantage));
-  const results = doc.rows.map((row, i) => ({ id: row.id, ...judge(row, answers[i], { ...trace, nowMs }), ...(row.alert === 'once-per-state' ? { oncePerState: true } : {}) }));
+  const results = doc.rows.map((row, i) => ({ id: row.id, ...judge(row, answers[i], { ...trace, nowMs }), ...(row.alert === 'once-per-state' ? { oncePerState: true } : {}), ...(row.next ? { next: row.next } : {}) }));
   for (const r of results) console.log(`  ${r.ok ? 'ok  ' : 'FAIL'} ${r.id} — ${r.why}`);
+  if (!dry) {
+    const why = diskWhy === null ? `${stateDir} takes writes` : `the disk of the machine this check runs on takes no write (${diskWhy}, ${stateDir}): its other jobs and alarms are failing too. NEXT: docs/ops/night-runbook.md, A disk is full`;
+    results.push({ id: BOX_DISK_ID, ok: diskWhy === null, why, next: 'free space on that machine; a rollback does not help' });
+    if (diskWhy !== null) console.log(`  FAIL ${BOX_DISK_ID} — ${why}`);
+  }
 
-  const { state, alerts } = decide(prev, results, nowMs, doc.alerting);
-  const msg = compose(alerts, nowMs);
+  // Neither place keeps the count: a failed row is paged as if it had been counted, and only once a quarter hour.
+  const uncounted = diskWhy !== null && writeStateTo(memoryDir, prev) !== null;
+  if (uncounted && new Date(nowMs).getUTCMinutes() % UNCOUNTED_PAGE_EVERY_MIN !== 0) return lost(`${stateDir} and ${memoryDir} take no write: this run cannot count consecutive failures (it pages at :00, :15, :30 and :45)`);
+  const { state, alerts } = decide(prev, results, nowMs, uncounted ? { ...doc.alerting, failuresToPage: 1 } : doc.alerting);
+  const quiet = new Set(doc.rows.filter((r) => r.wakes === false || r.alert === 'once-per-state').map((r) => r.id));
+  const msg = compose(alerts, nowMs, quiet);
   const runLine = JSON.stringify({ v: 1, at: state.lastRunAt, vantage: vantage ?? 'undeclared', colo: trace.colo, loc: trace.loc, allGreen: results.every((r) => r.ok), results });
 
   if (dry) {
@@ -601,20 +669,24 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
 
   const next = markDelivered(state, delivered);
   try {
-    const runs = join(stateDir, 'runs.jsonl');
     // One descriptor for the size check and the write, so nothing can swap the file between them:
     // past the bound it starts over (alerts.jsonl, never truncated, keeps every alert).
-    const fd = openSync(runs, 'a+');
+    const fd = openSync(join(stateDir, 'runs.jsonl'), 'a+');
     try {
       if (fstatSync(fd).size > RUNS_MAX_BYTES) ftruncateSync(fd, 0);
       writeSync(fd, `${runLine}\n`);
     } finally {
       closeSync(fd);
     }
-    writeFileSync(`${statePath}.tmp`, `${JSON.stringify(next, null, 2)}\n`);
-    renameSync(`${statePath}.tmp`, statePath);
   } catch (e) {
-    return lost(`the state could not be written to ${stateDir} (${e.message}): the next run cannot count consecutive failures`);
+    console.error(`live-probe: runs.jsonl not written (${e.message})`);
+  }
+  if (writeStateTo(stateDir, next) === null) {
+    try { rmSync(join(memoryDir, 'state.json'), { force: true }); } catch { /* the newer copy wins, so a stale one is harmless */ }
+  } else {
+    const why = writeStateTo(memoryDir, next);
+    if (why !== null) return lost(`the state could not be written to ${stateDir} or ${memoryDir} (${why}): the next run cannot count consecutive failures`);
+    console.error(`live-probe: ${stateDir} takes no write; the state is kept in ${memoryDir}`);
   }
 
   // The beat comes LAST: it claims a run completed and could page.
@@ -627,5 +699,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // The run's log can sit on the full disk: a refused log line must not end the run before its page.
+  for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
   main().then((code) => process.exit(code));
 }

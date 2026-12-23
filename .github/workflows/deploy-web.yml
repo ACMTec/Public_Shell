@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: b3a04f1c8819a34175552417adfbae76f589698d01ff4e404931ef435eab330c
+  NIKATRU_SHELL_FINGERPRINT: 55b0e58199345f4613151fa09b0d53580e9e6af7cb0b0bff1d5a80f1d0c3f2ec
 
 name: Part of CI · Deploy web
 
@@ -154,6 +154,7 @@ jobs:
     needs: prepare
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         app: ${{ fromJSON(needs.prepare.outputs.apps) }}
     env:

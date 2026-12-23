@@ -201,7 +201,7 @@ jobs:
         run: echo "approved a run of the pinned private commit $NIKATRU_PINNED"
 
   gate:
-    needs: [nikatru-pin, nikatru-approve]
+    needs: [nikatru-pin, nikatru-approve, nikatru-detail-keys]
     name: The app input names one app of the workspace
     if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure()
     runs-on: ubuntu-24.04
@@ -210,7 +210,6 @@ jobs:
       contents: read
       checks: read
       actions: read
-      id-token: write
     outputs:
       app: ${{ steps.app.outputs.app }}
       apps: ${{ steps.app.outputs.apps }}
@@ -308,7 +307,7 @@ jobs:
         working-directory: .gate-main
         env:
           NIKATRU_JUDGED_TREE: ${{ github.workspace }}
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           EVENT_NAME: ${{ (github.event.client_payload.event || github.event_name) }}
           PRIVATE_PR: ${{ inputs.private_pr }}
@@ -337,6 +336,22 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: A branch run captures nothing, so it must ask for something a branch may do
+        if: (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main'
+        env:
+          CHANNEL: ${{ inputs.channel || 'android-play' }}
+          VIDEO: ${{ inputs.video }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          if [ "$CHANNEL" != android-play ] && [ "$VIDEO" != true ]; then
+            echo "::error title=Nothing to run on a branch::the ${CHANNEL} screenshots are captured on main only (the job holds a live key). On a branch: channel android-play checks the Play graphics, video=true films the promo."
+            exit 1
+          fi
+          echo "::notice title=No capture::this branch run checks the Play graphics or films the promo; screenshots are captured on main only."
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.gate.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app input names one app of the workspace
         id: app
         env:
@@ -349,7 +364,7 @@ jobs:
           bash tooling/ci/app-input-gate.sh one-or-every
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.gate.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.gate.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The locales input names listing languages of this channel
         id: locales
         env:
@@ -373,29 +388,39 @@ jobs:
           echo "locale_legs=${legs_out}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.gate.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Store this job's red detail in the bridge's private home (generated)
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.gate.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Seal this job's red detail to this run's one-time key (generated)
+        id: nikatru-seal-detail
         if: always()
         continue-on-error: true
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
-          NIKATRU_PATHS: ${{ runner.temp }}/report-detail.md
-          NIKATRU_ARTIFACT_NAME: report-detail-store-screenshots.gate.${{ strategy.job-index }}
-          NIKATRU_IF_NO_FILES: ignore
-          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
-          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
-        run: node tooling/ops/bridge-artifact.mjs upload
+          NIKATRU_DETAIL_FILE: ${{ runner.temp }}/report-detail.md
+          NIKATRU_SEALED_OUT: ${{ runner.temp }}/nikatru-sealed-detail/sealed.bin
+          NIKATRU_HANDOFF_RECIPIENT: ${{ needs.nikatru-detail-keys.outputs.recipient }}
+          NIKATRU_HANDOFF_KEY: nikatru-sealed-detail-store-screenshots-gate-${{ strategy.job-index }}/${{ github.run_id }}
+        run: mkdir -p "$RUNNER_TEMP/nikatru-sealed-detail" && node tooling/ci/shell-handoff.mjs seal-detail
+      - name: Hand this job's sealed red detail to the store job (generated)
+        if: always() && steps.nikatru-seal-detail.outputs.sealed == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-sealed-detail-store-screenshots-gate-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/nikatru-sealed-detail/sealed.bin
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
   play-graphics:
     name: The committed Play graphics are what their generator renders
     if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && (inputs.channel == '' || inputs.channel == 'android-play')
-    needs: [nikatru-pin, nikatru-approve, gate]
+    needs: [nikatru-pin, nikatru-approve, gate, nikatru-detail-keys]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
-      id-token: write
     env:
       APP: ${{ matrix.app }}
     strategy:
@@ -505,22 +530,33 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.play-graphics.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Store this job's red detail in the bridge's private home (generated)
+      - name: Seal this job's red detail to this run's one-time key (generated)
+        id: nikatru-seal-detail
         if: always()
         continue-on-error: true
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
-          NIKATRU_PATHS: ${{ runner.temp }}/report-detail.md
-          NIKATRU_ARTIFACT_NAME: report-detail-store-screenshots.play-graphics.${{ strategy.job-index }}
-          NIKATRU_IF_NO_FILES: ignore
-          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
-          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
-        run: node tooling/ops/bridge-artifact.mjs upload
+          NIKATRU_DETAIL_FILE: ${{ runner.temp }}/report-detail.md
+          NIKATRU_SEALED_OUT: ${{ runner.temp }}/nikatru-sealed-detail/sealed.bin
+          NIKATRU_HANDOFF_RECIPIENT: ${{ needs.nikatru-detail-keys.outputs.recipient }}
+          NIKATRU_HANDOFF_KEY: nikatru-sealed-detail-store-screenshots-play-graphics-${{ strategy.job-index }}/${{ github.run_id }}
+        run: mkdir -p "$RUNNER_TEMP/nikatru-sealed-detail" && node tooling/ci/shell-handoff.mjs seal-detail
+      - name: Hand this job's sealed red detail to the store job (generated)
+        if: always() && steps.nikatru-seal-detail.outputs.sealed == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-sealed-detail-store-screenshots-play-graphics-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/nikatru-sealed-detail/sealed.bin
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
   capture:
     name: Capture the Play phone and tablet screenshot sets (live)
-    if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && needs.play-graphics.result == 'success' && (inputs.channel == '' || inputs.channel == 'android-play')
+    if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && needs.play-graphics.result == 'success' && ((github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && (inputs.channel == '' || inputs.channel == 'android-play'))
     needs: [nikatru-pin, nikatru-approve, gate, play-graphics]
     runs-on: ubuntu-24.04
     timeout-minutes: 150
@@ -1383,7 +1419,7 @@ jobs:
 
   capture-linux:
     name: Capture the Snap Store desktop screenshot set (live)
-    if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && (inputs.channel == 'linux-snap')
+    if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && ((github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && inputs.channel == 'linux-snap')
     needs: [nikatru-pin, nikatru-approve, gate]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -1830,7 +1866,7 @@ jobs:
 
   capture-desktop-native:
     name: Capture the native desktop screenshot set (live)
-    if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && (inputs.channel == 'windows-store' || inputs.channel == 'macos-appstore')
+    if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && ((github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && (inputs.channel == 'windows-store' || inputs.channel == 'macos-appstore'))
     needs: [nikatru-pin, nikatru-approve, gate]
     runs-on: ${{ inputs.channel == 'windows-store' && 'windows-2025' || 'macos-26' }}
     timeout-minutes: 120
@@ -2964,7 +3000,7 @@ jobs:
 
   capture-ios:
     name: Capture the iOS screenshot sets — iPhone and iPad (live)
-    if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && (inputs.channel == 'ios-appstore')
+    if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && ((github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && inputs.channel == 'ios-appstore')
     needs: [nikatru-pin, nikatru-approve, gate]
     runs-on: macos-26
     timeout-minutes: 180
@@ -4585,12 +4621,11 @@ jobs:
   promo-video:
     name: Film the promo walkthrough and encode every store's video (demo build)
     if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && (inputs.video)
-    needs: [nikatru-pin, nikatru-approve, gate]
+    needs: [nikatru-pin, nikatru-approve, gate, nikatru-detail-keys]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
-      id-token: write
     env:
       APP: ${{ matrix.app }}
     strategy:
@@ -4691,7 +4726,31 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
-      - name: Linux build deps and the film tools
+      - name: Verify private main's composite actions are the checked-out tree (generated)
+        if: (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
+          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
+        run: |
+          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
+      - name: Linux build deps and the film tools (main, from the cache)
+        if: (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main'
+        timeout-minutes: 9
+        uses: ./.nikatru-trusted/.github/actions/cached-install
+        with:
+          install: sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev libjsoncpp-dev libcurl4-openssl-dev xvfb gnome-keyring dbus-x11 xdotool ffmpeg fonts-dejavu-core
+        env:
+          NIKATRU_REF: ${{ github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main' }}
+          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Linux build deps and the film tools (branch run, uncached)
+        if: (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') != 'refs/heads/main'
         timeout-minutes: 9
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
@@ -4717,7 +4776,7 @@ jobs:
             xvfb gnome-keyring dbus-x11 xdotool ffmpeg fonts-dejavu-core
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.promo-video.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.promo-video.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Enable the Linux desktop target
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
@@ -4727,7 +4786,7 @@ jobs:
           flutter config --enable-linux-desktop
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.promo-video.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.promo-video.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: flutter pub get
         working-directory: apps/${{ matrix.app }}
         env:
@@ -4738,7 +4797,7 @@ jobs:
           node "$GITHUB_WORKSPACE/tooling/ci/retry-transient.mjs" -- flutter pub get --enforce-lockfile
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.promo-video.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.promo-video.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Film and encode the promo video
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
@@ -4756,44 +4815,81 @@ jobs:
           '
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.promo-video.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Store promo-video-appstore-iphone-886x1920-${{ matrix.app }} in the bridge's private home (generated)
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.promo-video.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Seal promo-video-appstore-iphone-886x1920-${{ matrix.app }} to this run's one-time key (generated)
+        id: nikatru-seal-upload-1
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
           NIKATRU_PATHS: |
             ${{ runner.temp }}/promo-video/en/appstore-iphone-886x1920.mp4
             ${{ runner.temp }}/promo-video/en/appstore-iphone-886x1920.vtt
-          NIKATRU_ARTIFACT_NAME: promo-video-appstore-iphone-886x1920-${{ matrix.app }}
           NIKATRU_IF_NO_FILES: error
-          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
-          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
-        run: node tooling/ops/bridge-artifact.mjs upload
-      - name: Store promo-video-appstore-ipad-1200x1600-${{ matrix.app }} in the bridge's private home (generated)
+          NIKATRU_SEALED_OUT: ${{ runner.temp }}/nikatru-sealed-upload-1/sealed.bin
+          NIKATRU_HANDOFF_RECIPIENT: ${{ needs.nikatru-detail-keys.outputs.recipient }}
+          NIKATRU_HANDOFF_KEY: nikatru-sealed-upload-store-screenshots-promo-video-appstore-iphone-886x1920-${{ matrix.app }}/${{ github.run_id }}
+        run: mkdir -p "$RUNNER_TEMP/nikatru-sealed-upload-1" && node tooling/ci/shell-handoff.mjs seal-upload
+      - name: Hand promo-video-appstore-iphone-886x1920-${{ matrix.app }} sealed to the store job (generated)
+        if: ${{ (success()) && steps.nikatru-seal-upload-1.outputs.sealed == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-sealed-upload-store-screenshots-promo-video-appstore-iphone-886x1920-${{ matrix.app }}
+          path: ${{ runner.temp }}/nikatru-sealed-upload-1/sealed.bin
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: Seal promo-video-appstore-ipad-1200x1600-${{ matrix.app }} to this run's one-time key (generated)
+        id: nikatru-seal-upload-2
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
           NIKATRU_PATHS: |
             ${{ runner.temp }}/promo-video/en/appstore-ipad-1200x1600.mp4
             ${{ runner.temp }}/promo-video/en/appstore-ipad-1200x1600.vtt
-          NIKATRU_ARTIFACT_NAME: promo-video-appstore-ipad-1200x1600-${{ matrix.app }}
           NIKATRU_IF_NO_FILES: error
-          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
-          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
-        run: node tooling/ops/bridge-artifact.mjs upload
-      - name: Store promo-video-microsoft-trailer-1920x1080-${{ matrix.app }} in the bridge's private home (generated)
+          NIKATRU_SEALED_OUT: ${{ runner.temp }}/nikatru-sealed-upload-2/sealed.bin
+          NIKATRU_HANDOFF_RECIPIENT: ${{ needs.nikatru-detail-keys.outputs.recipient }}
+          NIKATRU_HANDOFF_KEY: nikatru-sealed-upload-store-screenshots-promo-video-appstore-ipad-1200x1600-${{ matrix.app }}/${{ github.run_id }}
+        run: mkdir -p "$RUNNER_TEMP/nikatru-sealed-upload-2" && node tooling/ci/shell-handoff.mjs seal-upload
+      - name: Hand promo-video-appstore-ipad-1200x1600-${{ matrix.app }} sealed to the store job (generated)
+        if: ${{ (success()) && steps.nikatru-seal-upload-2.outputs.sealed == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-sealed-upload-store-screenshots-promo-video-appstore-ipad-1200x1600-${{ matrix.app }}
+          path: ${{ runner.temp }}/nikatru-sealed-upload-2/sealed.bin
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: Seal promo-video-microsoft-trailer-1920x1080-${{ matrix.app }} to this run's one-time key (generated)
+        id: nikatru-seal-upload-3
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
           NIKATRU_PATHS: |
             ${{ runner.temp }}/promo-video/en/microsoft-trailer-1920x1080.mp4
             ${{ runner.temp }}/promo-video/en/microsoft-trailer-1920x1080.vtt
-          NIKATRU_ARTIFACT_NAME: promo-video-microsoft-trailer-1920x1080-${{ matrix.app }}
           NIKATRU_IF_NO_FILES: error
-          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
-          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
-        run: node tooling/ops/bridge-artifact.mjs upload
-      - name: Store promo-video-youtube-master-1920x1080-${{ matrix.app }} in the bridge's private home (generated)
+          NIKATRU_SEALED_OUT: ${{ runner.temp }}/nikatru-sealed-upload-3/sealed.bin
+          NIKATRU_HANDOFF_RECIPIENT: ${{ needs.nikatru-detail-keys.outputs.recipient }}
+          NIKATRU_HANDOFF_KEY: nikatru-sealed-upload-store-screenshots-promo-video-microsoft-trailer-1920x1080-${{ matrix.app }}/${{ github.run_id }}
+        run: mkdir -p "$RUNNER_TEMP/nikatru-sealed-upload-3" && node tooling/ci/shell-handoff.mjs seal-upload
+      - name: Hand promo-video-microsoft-trailer-1920x1080-${{ matrix.app }} sealed to the store job (generated)
+        if: ${{ (success()) && steps.nikatru-seal-upload-3.outputs.sealed == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-sealed-upload-store-screenshots-promo-video-microsoft-trailer-1920x1080-${{ matrix.app }}
+          path: ${{ runner.temp }}/nikatru-sealed-upload-3/sealed.bin
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: Seal promo-video-youtube-master-1920x1080-${{ matrix.app }} to this run's one-time key (generated)
+        id: nikatru-seal-upload-4
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -4801,8 +4897,149 @@ jobs:
             ${{ runner.temp }}/promo-video/en/youtube-master-1920x1080.mp4
             ${{ runner.temp }}/promo-video/en/youtube-master-1920x1080.vtt
             ${{ runner.temp }}/promo-video/MANIFEST.json
-          NIKATRU_ARTIFACT_NAME: promo-video-youtube-master-1920x1080-${{ matrix.app }}
           NIKATRU_IF_NO_FILES: error
+          NIKATRU_SEALED_OUT: ${{ runner.temp }}/nikatru-sealed-upload-4/sealed.bin
+          NIKATRU_HANDOFF_RECIPIENT: ${{ needs.nikatru-detail-keys.outputs.recipient }}
+          NIKATRU_HANDOFF_KEY: nikatru-sealed-upload-store-screenshots-promo-video-youtube-master-1920x1080-${{ matrix.app }}/${{ github.run_id }}
+        run: mkdir -p "$RUNNER_TEMP/nikatru-sealed-upload-4" && node tooling/ci/shell-handoff.mjs seal-upload
+      - name: Hand promo-video-youtube-master-1920x1080-${{ matrix.app }} sealed to the store job (generated)
+        if: ${{ (success()) && steps.nikatru-seal-upload-4.outputs.sealed == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-sealed-upload-store-screenshots-promo-video-youtube-master-1920x1080-${{ matrix.app }}
+          path: ${{ runner.temp }}/nikatru-sealed-upload-4/sealed.bin
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: Seal this job's red detail to this run's one-time key (generated)
+        id: nikatru-seal-detail
+        if: always()
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_FILE: ${{ runner.temp }}/report-detail.md
+          NIKATRU_SEALED_OUT: ${{ runner.temp }}/nikatru-sealed-detail/sealed.bin
+          NIKATRU_HANDOFF_RECIPIENT: ${{ needs.nikatru-detail-keys.outputs.recipient }}
+          NIKATRU_HANDOFF_KEY: nikatru-sealed-detail-store-screenshots-promo-video-${{ strategy.job-index }}/${{ github.run_id }}
+        run: mkdir -p "$RUNNER_TEMP/nikatru-sealed-detail" && node tooling/ci/shell-handoff.mjs seal-detail
+      - name: Hand this job's sealed red detail to the store job (generated)
+        if: always() && steps.nikatru-seal-detail.outputs.sealed == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-sealed-detail-store-screenshots-promo-video-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/nikatru-sealed-detail/sealed.bin
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  nikatru-detail-keys:
+    name: Make this run's one-time key for the branch jobs' sealed red detail (generated)
+    needs: [nikatru-pin]
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      recipient: ${{ steps.nikatru-detail-pair.outputs.recipient }}
+    steps:
+      - name: Check out private main's hand-off script (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: main
+          sparse-checkout: |
+            tooling/ci
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: This run's public key for the sealed red detail (generated)
+        id: nikatru-detail-pair
+        shell: bash
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+        run: node tooling/ci/shell-handoff.mjs detail-recipient
+
+  nikatru-detail-store:
+    name: Store the branch jobs' sealed red detail privately, with private main's uploader (generated)
+    needs: [nikatru-pin, nikatru-detail-keys, gate, play-graphics, promo-video]
+    if: "!cancelled() && needs.nikatru-detail-keys.result == 'success'"
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Check out private main's hand-off script and uploader (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: main
+          sparse-checkout: |
+            tooling/ci
+            tooling/generated
+            tooling/ops
+            tooling/app-yaml
+            tooling/catalog
+            tooling/entity
+            tooling/legal
+            tooling/ports
+            tooling/lib
+            services/gh-bridge
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Download this run's sealed red detail (generated)
+        continue-on-error: true
+        timeout-minutes: 6
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-sealed-detail-store-screenshots-*
+          path: ${{ runner.temp }}/nikatru-sealed-cells
+      - name: List this run's artifacts, to name a single flattened cell (generated)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 6
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts.json"
+      - name: Open each branch job's sealed red detail (generated)
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+        run: node tooling/ci/shell-handoff.mjs open-detail-cells --dir "$RUNNER_TEMP/nikatru-sealed-cells" --prefix nikatru-sealed-detail-store-screenshots- --out "$RUNNER_TEMP/report-detail.md" --run-names "$RUNNER_TEMP/nikatru-run-artifacts.json"
+      - name: Download this run's sealed uploads (generated)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 6
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: nikatru-sealed-upload-store-screenshots-*
+          path: ${{ runner.temp }}/nikatru-sealed-uploads
+      - name: Open each branch job's sealed upload (generated)
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+        run: node tooling/ci/shell-handoff.mjs open-upload-cells --dir "$RUNNER_TEMP/nikatru-sealed-uploads" --prefix nikatru-sealed-upload-store-screenshots- --out "$RUNNER_TEMP/nikatru-opened-uploads" --run-names "$RUNNER_TEMP/nikatru-run-artifacts.json"
+      - name: Store the branch jobs' sealed uploads in the bridge's private home (generated)
+        if: ${{ !cancelled() }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_UPLOAD_MANIFEST: ${{ runner.temp }}/nikatru-opened-uploads/manifest.json
+          NIKATRU_UPLOAD_DECLARED: '[{"name":"promo-video-appstore-iphone-886x1920-*","retention":null},{"name":"promo-video-appstore-ipad-1200x1600-*","retention":null},{"name":"promo-video-microsoft-trailer-1920x1080-*","retention":null},{"name":"promo-video-youtube-master-1920x1080-*","retention":null}]'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -4813,7 +5050,7 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           NIKATRU_PATHS: ${{ runner.temp }}/report-detail.md
-          NIKATRU_ARTIFACT_NAME: report-detail-store-screenshots.promo-video.${{ strategy.job-index }}
+          NIKATRU_ARTIFACT_NAME: report-detail-store-screenshots.nikatru-detail-store.${{ strategy.job-index }}
           NIKATRU_IF_NO_FILES: ignore
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact

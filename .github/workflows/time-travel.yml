@@ -1526,9 +1526,105 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  drill:
+  drill-day:
     needs: [nikatru-pin, nikatru-detail-keys]
+    name: The daily drill's first day
+    if: ${{ inputs.through != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      from: ${{ steps.day.outputs.from }}
+    steps:
+      - name: Check out the private tree (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Name the private commit (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main' }}
+          NIKATRU_P_BASE_SHA: ${{ github.event.client_payload.base_sha }}
+          NIKATRU_P_BASE_REF: ${{ github.event.client_payload.base_ref }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_PR_CREATED_AT: ${{ github.event.client_payload.pr_created_at }}
+          NIKATRU_P_DRAFT: ${{ github.event.client_payload.draft }}
+          NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          if [ "$NIKATRU_P_EVENT" = pull_request ]; then
+            set -- $(git cat-file -p HEAD | sed -n '1,/^$/s/^parent //p')
+            if [ "${2:-}" != "$NIKATRU_P_SHA" ]; then
+              echo "::error::the checked-out merge of PR #$NIKATRU_P_PR is not the merge of the dispatched head $NIKATRU_P_SHA (its second parent is ${2:-none}); the nikatru-pin job pins it — re-run the whole workflow, not this job"
+              exit 1
+            fi
+          fi
+          {
+            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
+            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
+            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
+            echo "NIKATRU_REF=$NIKATRU_P_REF"
+            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
+            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
+            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
+            echo "NIKATRU_PR=$NIKATRU_P_PR"
+            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
+            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
+          } >> "$GITHUB_ENV"
+      - name: Check out this shell repository's own step wrapper and reporter (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: .nikatru-shell
+          sparse-checkout: .github/nikatru
+          persist-credentials: false
+      - name: Stage the shell's own copies outside the private checkout (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          rm -rf ../.nikatru-shell
+          mv .nikatru-shell/.github/nikatru ../.nikatru-shell
+          rm -rf .nikatru-shell
+      - id: day
+        name: Today, once for the whole drill
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          echo "from=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.drill-day.1 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Seal this job's red detail to this run's one-time key (generated)
+        id: nikatru-seal-detail
+        if: always()
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_FILE: ${{ runner.temp }}/report-detail.md
+          NIKATRU_SEALED_OUT: ${{ runner.temp }}/nikatru-sealed-detail/sealed.bin
+          NIKATRU_HANDOFF_RECIPIENT: ${{ needs.nikatru-detail-keys.outputs.recipient }}
+          NIKATRU_HANDOFF_KEY: nikatru-sealed-detail-time-travel-drill-day-${{ strategy.job-index }}/${{ github.run_id }}
+        run: mkdir -p "$RUNNER_TEMP/nikatru-sealed-detail" && node tooling/ci/shell-handoff.mjs seal-detail
+      - name: Hand this job's sealed red detail to the store job (generated)
+        if: always() && steps.nikatru-seal-detail.outputs.sealed == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-sealed-detail-time-travel-drill-day-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/nikatru-sealed-detail/sealed.bin
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  drill:
     name: The clock-reading guards on every day through ${{ inputs.through }} (leg ${{ matrix.leg }} of 20)
+    needs: [nikatru-pin, drill-day, nikatru-detail-keys]
     if: ${{ inputs.through != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -1648,13 +1744,14 @@ jobs:
         timeout-minutes: 100
         env:
           THROUGH: ${{ inputs.through }}
+          FROM: ${{ needs.drill-day.outputs.from }}
           LEG: ${{ matrix.leg }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/clock-flip.mjs --from today --to "$THROUGH" --shard "${LEG}/20" --parallel 1 --keep-token --out-dir "$RUNNER_TEMP/clock-drill" --summary "$GITHUB_STEP_SUMMARY" --merge-json "$RUNNER_TEMP/clock-drill/red-days.json"
+          node tooling/ci/clock-flip.mjs --from "$FROM" --to "$THROUGH" --shard "${LEG}/20" --parallel 1 --keep-token --out-dir "$RUNNER_TEMP/clock-drill" --summary "$GITHUB_STEP_SUMMARY" --merge-json "$RUNNER_TEMP/clock-drill/red-days.json"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.drill.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -1707,8 +1804,8 @@ jobs:
           overwrite: true
 
   drill-suites:
-    needs: [nikatru-pin, nikatru-detail-keys]
     name: The suites that read a live register, on the candidate days through ${{ inputs.through }} (leg ${{ matrix.leg }} of 16)
+    needs: [nikatru-pin, drill-day, nikatru-detail-keys]
     if: ${{ inputs.through != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -1816,12 +1913,13 @@ jobs:
         timeout-minutes: 100
         env:
           THROUGH: ${{ inputs.through }}
+          FROM: ${{ needs.drill-day.outputs.from }}
           LEG: ${{ matrix.leg }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/clock-flip.mjs --suites --from today --to "$THROUGH" --shard "${LEG}/16" --json "$RUNNER_TEMP/clock-drill-suites/suites-${LEG}.json"
+          node tooling/ci/clock-flip.mjs --suites --from "$FROM" --to "$THROUGH" --shard "${LEG}/16" --json "$RUNNER_TEMP/clock-drill-suites/suites-${LEG}.json"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.drill-suites.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -1916,7 +2014,7 @@ jobs:
 
   nikatru-detail-store:
     name: Store the branch jobs' sealed red detail privately, with private main's uploader (generated)
-    needs: [nikatru-pin, nikatru-detail-keys, plan, workers, night-shard, brick-worker, brick-app, tooling, dart, near-future, drill, drill-suites]
+    needs: [nikatru-pin, nikatru-detail-keys, plan, workers, night-shard, brick-worker, brick-app, tooling, dart, near-future, drill-day, drill, drill-suites]
     if: "!cancelled() && needs.nikatru-detail-keys.result == 'success'"
     runs-on: ubuntu-24.04
     defaults:
@@ -2006,7 +2104,7 @@ jobs:
 
   nikatru-ran:
     name: Fail this run if it ran nothing (generated)
-    needs: [plan, workers, night-shard, brick-worker, brick-app, tooling, dart, near-future, drill, drill-suites]
+    needs: [plan, workers, night-shard, brick-worker, brick-app, tooling, dart, near-future, drill-day, drill, drill-suites]
     if: "!cancelled()"
     runs-on: ubuntu-24.04
     defaults:
@@ -2026,7 +2124,7 @@ jobs:
       - name: Fail when every job of this run was skipped (generated)
         shell: bash
         env:
-          NIKATRU_RESULTS: plan=${{ needs.plan.result }} workers=${{ needs.workers.result }} night-shard=${{ needs.night-shard.result }} brick-worker=${{ needs.brick-worker.result }} brick-app=${{ needs.brick-app.result }} tooling=${{ needs.tooling.result }} dart=${{ needs.dart.result }} near-future=${{ needs.near-future.result }} drill=${{ needs.drill.result }} drill-suites=${{ needs.drill-suites.result }}
+          NIKATRU_RESULTS: plan=${{ needs.plan.result }} workers=${{ needs.workers.result }} night-shard=${{ needs.night-shard.result }} brick-worker=${{ needs.brick-worker.result }} brick-app=${{ needs.brick-app.result }} tooling=${{ needs.tooling.result }} dart=${{ needs.dart.result }} near-future=${{ needs.near-future.result }} drill-day=${{ needs.drill-day.result }} drill=${{ needs.drill.result }} drill-suites=${{ needs.drill-suites.result }}
         run: |
           for r in $NIKATRU_RESULTS; do
             if [ "${r#*=}" != skipped ]; then echo "ran: $NIKATRU_RESULTS"; exit 0; fi

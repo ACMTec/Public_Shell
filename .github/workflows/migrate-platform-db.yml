@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 3dfa6598047cd88837fca06c171e2810447d5e6eef5f808a46adae48e32baf27
+  NIKATRU_SHELL_FINGERPRINT: c31b5988a51199c84c87145d9591bad084109c5cf051a71c4c2bbd5a28606726
 
 name: Part of CI · Migrate PLATFORM_DB
 
@@ -206,12 +206,12 @@ jobs:
           wranglerVersion: '4.149.0'
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: services/platform
-          command: r2 object get ${{ steps.export_bucket.outputs.bucket }}/manifests/latest.json --remote --pipe
+          command: r2 object get ${{ steps.export_bucket.outputs.bucket }}/manifests/latest.json --remote --file ${{ steps.export_bucket.outputs.manifest }}
       - name: Refuse the apply without a complete, fresh export
         id: pre_export
         if: steps.migrate.outputs.apply == 'true' && steps.pending.outputs.pending == 'true'
         env:
-          PRE_MIGRATION_MANIFEST: ${{ steps.export_manifest.outputs.command-output }}
+          PRE_MIGRATION_MANIFEST_FILE: ${{ steps.export_bucket.outputs.manifest }}
         run: node tooling/ops/pre-migration-export.mjs
       - name: Record this apply's rollback point in the migration ledger (refuse the apply without it)
         id: ledger

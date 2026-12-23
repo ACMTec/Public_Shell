@@ -30,7 +30,7 @@ on:
         default: ''
         type: string
       release_tag:
-        description: 'The release tag whose bytes the store receives, e.g. <app>-v1.2.3. Empty ships the dry-run job''s bytes as the named fallback (a warning says so); ignored by the dry run.'
+        description: 'The release tag whose bytes the store receives, e.g. <app>-v1.2.3. REQUIRED with an upload on server production (empty is refused before any store call); must be empty with server sandbox (TestFlight); ignored by the dry run.'
         required: false
         default: ''
         type: string

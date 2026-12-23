@@ -39,7 +39,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { judge, liveAnswer, validateProbes } from './live-probe.mjs';
-import { isTransportFailure, nap, neverSent, sendWithBoundedRetry } from './bounded-retry.mjs';
+import { fetchWithBoundedRetry, isTransportFailure, nap, neverSent, sendWithBoundedRetry } from './bounded-retry.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PROBES_FILE = join(HERE, 'live-probes.json');
@@ -93,11 +93,17 @@ export function channels(env, { zone, proxiedHosts }) {
 
 /** PURE. The page text: one line per probe that is down. */
 export function composePage(down, at) {
-  return [`NIKATRU DOWN (off-Cloudflare watch, ${at}): ${down.length} check(s) failing.`, ...down.map((d) => `- ${d.id}: ${d.why}`), 'Contain first: docs/ops/incident-response.md, docs/ops/kill-switches.md.'].join('\n');
+  return [`NIKATRU DOWN (off-Cloudflare watch, ${at}): ${down.length} check(s) failing.`, ...down.map((d) => `- ${d.id}: ${d.why}${d.next ? ` NEXT: ${d.next}` : ''}`), 'What to do, per part: docs/ops/night-runbook.md. A deploy went out? docs/ops/rollback.md first.'].join('\n');
 }
 
 /** PURE. Whether an answer came through Cloudflare. */
 export const viaCloudflare = (headers) => Boolean(headers && (headers['cf-ray'] || /cloudflare/i.test(headers.server ?? '')));
+
+/** PURE. `text` without the secrets it may quote: a token, or an address (its path is the secret part) whole or in part. */
+export function redact(text, ...secrets) {
+  const parts = secrets.filter(Boolean).flatMap((v) => (URL.canParse(v) && new URL(v).pathname.length > 1 ? [v, new URL(v).pathname] : [v]));
+  return parts.reduce((acc, part) => acc.split(part).join('<redacted>'), String(text));
+}
 
 /**
  * ⏱ 4d92e5b6 · O-STD-OWNER-PUSH-ONE-SENDER(-CODEMOD): THE ONE SENDER of a CI-side owner page over OWNER_PAGE_PUSH_URL.
@@ -112,8 +118,8 @@ export const viaCloudflare = (headers) => Boolean(headers && (headers['cf-ray'] 
  * ceiling or failed on the wire after the connect (the send plan re-sends only a never-sent connect error). Such a
  * page is NOT "refused / NOT paged" — the owner may well have it — and the error text says so.
  */
-export async function sendPage(url, token, title, text, fetchImpl = globalThis.fetch, opts = {}) {
-  const headers = { 'content-type': 'text/plain; charset=utf-8', title, priority: 'urgent', tags: 'rotating_light' };
+export async function sendPage(url, token, title, text, fetchImpl = globalThis.fetch, { quiet = false, actions, ...opts } = {}) {
+  const headers = { 'content-type': 'text/plain; charset=utf-8', title, priority: 'urgent', tags: 'rotating_light', ...(quiet ? { priority: 'low', tags: 'repeat' } : {}), ...(actions ? { actions } : {}) };
   if (token) headers.authorization = `Bearer ${token}`;
   // Did any attempt get past the connect? An attempt still pending (the ceiling ended it) or one that failed on the
   // wire without being provably unsent may have delivered the page.
@@ -137,8 +143,7 @@ export async function sendPage(url, token, title, text, fetchImpl = globalThis.f
     return out;
   } catch (e) {
     const may = reachable || pending > 0;
-    const redact = (v) => [url, token].filter(Boolean).reduce((acc, secret) => acc.split(secret).join('<redacted>'), String(v));
-    const why = redact(e?.message ? `${e.name ?? 'Error'}: ${e.message}` : e?.name ?? 'send failed');
+    const why = redact(e?.message ? `${e.name ?? 'Error'}: ${e.message}` : e?.name ?? 'send failed', url, token);
     return { ok: false, status: 0, headers: {}, error: may ? `the page MAY HAVE BEEN DELIVERED (not sent again): ${why}` : why, mayHaveBeenDelivered: may };
   }
 }
@@ -160,6 +165,42 @@ export async function deliveryId(res) {
   }
 }
 
+/** How far back a page topic is read: ntfy keeps a message 12 h by default (docs.ntfy.sh/config, cache-duration). */
+export const TOPIC_SINCE = '12h';
+
+/** PURE. The messages in ntfy's answer to a poll (one JSON object a line), or null when the answer is not ntfy's. */
+export function parseTopic(body) {
+  const messages = [];
+  for (const line of String(body).split('\n')) {
+    if (line.trim() === '') continue;
+    let e;
+    try {
+      e = JSON.parse(line);
+    } catch {
+      e = null;
+    }
+    if (e === null || typeof e !== 'object' || typeof e.event !== 'string') return null;
+    if (e.event === 'message') messages.push(e);
+  }
+  return messages;
+}
+
+/** The page topic's cached messages: `{ messages }`, or `{ error }` (never the URL). Never throws. */
+export async function readTopic(url, token, fetchImpl = globalThis.fetch, opts = {}) {
+  try {
+    const u = new URL(url);
+    const got = await fetchWithBoundedRetry(
+      ({ signal }) => fetchImpl(`${u.origin}${u.pathname}/json?poll=1&since=${TOPIC_SINCE}`, { redirect: 'manual', signal, headers: token ? { authorization: `Bearer ${token}` } : {} }),
+      { ...opts, readBody: async (res) => ({ status: res.status, body: await res.text() }) },
+    );
+    if (got.status !== 200) return { error: `the topic answered HTTP ${got.status}` };
+    const messages = parseTopic(got.body);
+    return messages === null ? { error: "the answer is not ntfy's" } : { messages };
+  } catch (e) {
+    return { error: `the topic did not answer (${redact(e?.message || e?.name || 'error', url, token)})` };
+  }
+}
+
 /** The default heartbeat: GET the monitor's URL, `{ ok, status }`, never throws. Under the same send plan as the page
  *  (one ceiling, SEND_TIMEOUT_MS: B8 refuses a second timer in an importer of the plan). */
 export async function beat(url, fetchImpl = globalThis.fetch, opts = {}) {
@@ -167,7 +208,7 @@ export async function beat(url, fetchImpl = globalThis.fetch, opts = {}) {
     const res = await sendWithBoundedRetry(({ signal }) => fetchImpl(url, { method: 'GET', signal }), { timeoutMs: SEND_TIMEOUT_MS, slowPath: () => {}, ...opts });
     return { ok: res.ok, status: res.status };
   } catch (e) {
-    return { ok: false, status: 0, error: e?.name ?? 'fetch failed' };
+    return { ok: false, status: 0, error: redact(e?.message || e?.name || 'fetch failed', url) };
   }
 }
 
@@ -272,7 +313,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   if (ch.error && !dryRun) return lost(ch.error);
 
   // ⏱ 84104c94 · O-R52-WEB-021: a freshness row (the status page's /status.json) is judged by THIS run's clock.
-  const probe = (rows) => Promise.all(rows.map(async (row) => ({ id: row.id, ...judge(row, await answer(row, doc.alerting.timeoutMs), { nowMs: now().getTime() }) })));
+  const probe = (rows) => Promise.all(rows.map(async (row) => ({ id: row.id, ...(row.next ? { next: row.next } : {}), ...judge(row, await answer(row, doc.alerting.timeoutMs), { nowMs: now().getTime() }) })));
   const first = await probe(doc.rows);
   for (const r of first) log(`${r.ok ? 'ok  ' : 'miss'} ${r.id}: ${r.why}`);
   let down = first.filter((r) => !r.ok);

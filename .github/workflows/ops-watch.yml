@@ -176,7 +176,7 @@ jobs:
     needs: [nikatru-pin, status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, renovate-backlog, code-scanning-age, tech-currency, self-review, restore-drill, store-corpus, digest]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 59
+    timeout-minutes: 62
     permissions:
       contents: read
       id-token: write
@@ -1061,7 +1061,7 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 2
         env:
-          BOX_PAGE_TOPIC_URL: ${{ secrets.BOX_PAGE_TOPIC_URL }}
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1070,7 +1070,7 @@ jobs:
           code=$?
           set -e
           if [ "$code" -eq 2 ]; then
-            echo "::error title=The box page topic could not be read::BOX_PAGE_TOPIC_URL is unset or is not leg 1, or ntfy.sh did not answer. NOTHING was judged, and that is never a pass."
+            echo "::error title=The box page topic could not be read::OWNER_PAGE_PUSH_URL is unset or is not leg 1, or ntfy.sh did not answer. NOTHING was judged, and that is never a pass."
           elif [ "$code" -eq 1 ]; then
             echo "::error title=The box page's primary leg is dead::Box B's heartbeat is missing from the ntfy.sh topic, so a page raised on a box reaches the owner only while Box B is up. Compare PAGE_URL in /etc/nikatru/glitchtip-worker-watchdog.conf with the owner's topic and read the watchdog log."
           fi
@@ -1078,6 +1078,29 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.52 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: The owner's phone rings (the monthly test, answered by a button)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/ops/phone-test.mjs
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            echo "::error title=The monthly phone test could not run::The owner's topic or GlitchTip did not take the test or could not be read. Whether the phone rings is not known."
+          elif [ "$code" -eq 1 ]; then
+            echo "::error title=The owner's phone did not ring::The monthly test was not answered, or only one of its two ways rang. Ask the owner, then check the ntfy app: both topics subscribed, the Max priority channel with sound and Do Not Disturb override."
+          fi
+          exit "$code"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.53 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()
@@ -3987,7 +4010,7 @@ jobs:
           if [ "$code" -eq 2 ]; then
             echo "::error title=The Apple signing dates are UNKNOWN - App Store Connect was not read::A credential is missing, the key was refused (401 or 403), a read outlived the bounded retry, or an answer came back in a shape the checker cannot read. NOTHING about the certificates or profiles is known from this run, and that is never a pass."
           elif [ "$code" -eq 1 ]; then
-            echo "::error title=An Apple certificate or profile no longer matches register.json::A date differs from App Store Connect, a row is missing, an id answered 404, or a profile is not ACTIVE. For a date or a missing row: cut a branch from main, dispatch apple-expiry-write.yml on it, open the pull request. A 404 or an INVALID profile is a re-mint first, by provision-apple on the laptop. This red PAGES (the ops-watch issue) and does not block merges (duty.drift.live-config is page-only), so the apple-expiry-write pull request can land. The step log names the row."
+            echo "::error title=An Apple certificate or profile no longer matches register.json::A date differs from App Store Connect, a row is missing, an id answered 404, or a profile is not ACTIVE. For a date or a missing row: dispatch apple-expiry-write.yml on main and merge the pull request it opens. A 404 or an INVALID profile is a re-mint first, by provision-apple on the laptop. This red PAGES (the ops-watch issue) and does not block merges (duty.drift.live-config is page-only), so the apple-expiry-write pull request can land. The step log names the row."
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
@@ -4071,6 +4094,28 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Nobody but us changed the Cloudflare account
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_READ_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/ops/check-account-audit.mjs
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            echo "::error title=The Cloudflare account audit log was NOT READ::The read was refused, cut short or empty, or an entry could not be understood. Nothing about who changed the account is known from this run, and that is never a pass. The step log says which; when the token may not read the log it names the owner act."
+          elif [ "$code" -eq 1 ]; then
+            echo "::error title=The Cloudflare account was changed and it was not one of our workflows::The step log gives the time and kind of each change. Look the time up in the Cloudflare dashboard, Manage Account, Audit Logs. If nobody here did it, treat a token as stolen: roll it at once in the same dashboard. If it was us, name the entry in expected, or the actor in actors, in tooling/ops/account-audit-actors.json."
+          fi
+          exit "$code"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Clients rarely get a 5xx from the platform's /v1 routes, hour by hour
         if: ${{ !cancelled() }}
         timeout-minutes: 5
@@ -4091,7 +4136,28 @@ jobs:
           exit "$code"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Every error has an answer, and quiet errors are armed again
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        env:
+          GLITCHTIP_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/ops/check-glitchtip-issues.mjs --resolve-quiet
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            echo "::error title=The error list could not be read::GLITCHTIP_TOKEN is missing or refused, or GlitchTip did not answer. NOTHING was judged."
+          elif [ "$code" -eq 1 ]; then
+            echo "::error title=An error is still happening and nobody has answered it::Fix it, or mark it ignored in GlitchTip. The step log names each one by its short id."
+          fi
+          exit "$code"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()
@@ -5841,6 +5907,7 @@ jobs:
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           BRIDGE_READ_SECRET: ${{ (github.event.client_payload.event || github.event_name) != 'pull_request' && secrets.BRIDGE_READ_SECRET || '' }}
           BRIDGE_OPS_SECRET: ${{ (github.event.client_payload.event || github.event_name) != 'pull_request' && secrets.BRIDGE_OPS_SECRET || '' }}
