@@ -2465,7 +2465,7 @@ jobs:
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: Check out the private tree (generated)
         if: needs.journey-plan.outputs.walk == 'true'
-        id: nikatru-tree-1
+        id: nikatru-tree-2
         timeout-minutes: 4
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -2475,7 +2475,7 @@ jobs:
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Check out the private tree, second try (generated)
-        if: ${{ !cancelled() && steps.nikatru-tree-1.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.nikatru-tree-2.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}

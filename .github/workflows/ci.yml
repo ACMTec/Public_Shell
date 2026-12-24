@@ -1650,7 +1650,7 @@ jobs:
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: Check out the private tree (generated)
         if: needs.money-plan.outputs.money == 'true'
-        id: nikatru-tree-1
+        id: nikatru-tree-2
         timeout-minutes: 4
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1660,7 +1660,7 @@ jobs:
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Check out the private tree, second try (generated)
-        if: ${{ !cancelled() && steps.nikatru-tree-1.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.nikatru-tree-2.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1890,7 +1890,7 @@ jobs:
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: Check out the private tree (generated)
         if: needs.money-plan.outputs.money == 'true'
-        id: nikatru-tree-1
+        id: nikatru-tree-2
         timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1900,7 +1900,7 @@ jobs:
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Check out the private tree, second try (generated)
-        if: ${{ !cancelled() && steps.nikatru-tree-1.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.nikatru-tree-2.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -2380,7 +2380,7 @@ jobs:
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: Check out the private tree (generated)
         if: ${{ (github.event.client_payload.event || github.event_name) == 'pull_request' && needs.main-only-setup-plan.outputs.affected == 'true' && matrix.job == 'money-plan' }}
-        id: nikatru-tree-1
+        id: nikatru-tree-2
         timeout-minutes: 8
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -2391,7 +2391,7 @@ jobs:
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Check out the private tree, second try (generated)
-        if: ${{ !cancelled() && steps.nikatru-tree-1.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.nikatru-tree-2.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -2420,7 +2420,7 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Check out the private tree (generated)
         if: ${{ (github.event.client_payload.event || github.event_name) == 'pull_request' && needs.main-only-setup-plan.outputs.affected == 'true' && matrix.job == 'sandbox-slot' }}
-        id: nikatru-tree-3
+        id: nikatru-tree-4
         timeout-minutes: 4
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -2430,7 +2430,7 @@ jobs:
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Check out the private tree, second try (generated)
-        if: ${{ !cancelled() && steps.nikatru-tree-3.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.nikatru-tree-4.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -2470,7 +2470,7 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Check out the private tree (generated)
         if: ${{ (github.event.client_payload.event || github.event_name) == 'pull_request' && needs.main-only-setup-plan.outputs.affected == 'true' && matrix.job == 'money-walk-tip' }}
-        id: nikatru-tree-6
+        id: nikatru-tree-7
         timeout-minutes: 4
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -2480,7 +2480,7 @@ jobs:
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Check out the private tree, second try (generated)
-        if: ${{ !cancelled() && steps.nikatru-tree-6.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.nikatru-tree-7.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
