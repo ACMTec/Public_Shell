@@ -742,6 +742,15 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.36 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node --single-threaded tooling/ci/assert-platform-proof-fresh.mjs --store-lanes
           NIKATRU_QUIET_EOF
+      - name: What main owes for want of a Mac (tooling/ci/mac-shortage.mjs)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.37 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/mac-shortage.mjs --owed
+          NIKATRU_QUIET_EOF
       - name: The 6-platform proof is fresh
         if: ${{ !cancelled() }}
         timeout-minutes: 3
@@ -750,7 +759,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.37 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.38 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node --single-threaded tooling/ci/assert-platform-proof-fresh.mjs
           NIKATRU_QUIET_EOF
       - name: The nightly golden-path proof is fresh
@@ -761,14 +770,14 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.38 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.39 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-e2e-proof-fresh.mjs
           NIKATRU_QUIET_EOF
       - name: The slow standards are re-counted, none above its record
         if: ${{ !cancelled() && inputs.worker_slot != '' }}
         timeout-minutes: 5
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.39 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.40 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-standards.mjs --slow
           NIKATRU_QUIET_EOF
       - name: No matrix cell runs close to its timeout (p95 against timeout-minutes)
@@ -778,13 +787,13 @@ jobs:
           NIKATRU_ADVISORY_OUT: ${{ runner.temp }}/pipeline-watch.md
           NIKATRU_JOB_CELLS_OUT: ${{ runner.temp }}/job-cells.json
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.40 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.41 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-timeout-budget.mjs --advisory
           NIKATRU_QUIET_EOF
       - name: No job is past 80 % of its time limit without a name and a date
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.41 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.42 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/job-limits.mjs --cells "$RUNNER_TEMP/job-cells.json"
           NIKATRU_QUIET_EOF
       - name: The branch heads counted by namespace (report-only census, weekly)
@@ -793,7 +802,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NIKATRU_ADVISORY_OUT: ${{ runner.temp }}/pipeline-watch.md
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.42 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.43 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/branch-census.mjs --advisory
           node tooling/ceilings/measure-github.mjs --advisory --only github.workflow-file,github.repository-size,github.directory-width,github.object-size,github.api-hour
           NIKATRU_QUIET_EOF
@@ -802,7 +811,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.43 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.44 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/duty-evidence.mjs
           NIKATRU_QUIET_EOF
       - name: File the pipeline watches' warnings against one durable issue
@@ -814,7 +823,7 @@ jobs:
           BRIDGE_OPS_SECRET: ${{ (github.event.client_payload.event || github.event_name) != 'pull_request' && secrets.BRIDGE_OPS_SECRET || '' }}
           NIKATRU_BRIDGE_OPS_URL: ${{ (github.event.client_payload.event || github.event_name) != 'pull_request' && 'https://gh-bridge.nikatru.workers.dev/ops' || '' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.44 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.45 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           if [ ! -s "$NIKATRU_ADVISORY_OUT" ]; then
             echo "pipeline watch: nothing to file (no warning from the red-streak, deadline or timeout-budget watch)"
@@ -836,7 +845,7 @@ jobs:
           WEEK: ${{ needs.status.outputs.week }}
           HALF: ${{ needs.status.outputs.half }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.45 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.46 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           mkdir -p .cache/ops-watch-weekly
           printf '%s %s %s\n' "$WEEK" "$HALF" "$GITHUB_RUN_ID" > .cache/ops-watch-weekly/marker
           NIKATRU_QUIET_EOF
@@ -857,7 +866,7 @@ jobs:
         env:
           RUNNER_BUDGET_LAST_GOOD: ${{ needs.runner-budget.outputs.last_good }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.48 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.49 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/check-last-good-reads.mjs
           NIKATRU_QUIET_EOF
       - name: The expiry GitHub states for each recorded token is the one the register declares
@@ -866,7 +875,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.49 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.50 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/token-expiry-recorded.mjs
           code=$?
@@ -886,7 +895,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.50 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.51 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-worker-latency.mjs --read --write
           code=$?
@@ -910,7 +919,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.51 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.52 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-worker-latency.mjs --workers
           code=$?
@@ -929,7 +938,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.52 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.53 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/csp-report-baseline.mjs
           code=$?
@@ -946,14 +955,14 @@ jobs:
         env:
           NIKATRU_PAGE_OUT: ${{ runner.temp }}/pipeline-pages.md
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.53 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.54 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/headroom-list.mjs --pages-out "$NIKATRU_PAGE_OUT" --fail-on-fresh-page --out "$RUNNER_TEMP/headroom-panel.json" --rows-out "$RUNNER_TEMP/headroom-rows.json"
           NIKATRU_QUIET_EOF
       - name: Build the factory page's headroom panel from this slot's list
         if: ${{ !cancelled() }}
         timeout-minutes: 1
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.54 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.55 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           if [ ! -f "$RUNNER_TEMP/headroom-panel.json" ]; then echo "no headroom panel to build: the headroom list step wrote none (its exit says why)"; exit 0; fi
           node tooling/factory-status/generate.mjs --panel headroom --headroom "$RUNNER_TEMP/headroom-panel.json" --out "$RUNNER_TEMP/headroom-panel.page.json"
           NIKATRU_QUIET_EOF
@@ -979,7 +988,7 @@ jobs:
         env:
           DIGILOCKER_OPS_READ_TOKEN: ${{ secrets.DIGILOCKER_OPS_READ_TOKEN }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.56 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.57 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/watch-hold.mjs digilocker-client -- node tooling/ops/check-digilocker-audit.mjs --client-activity
           code=$?
@@ -998,7 +1007,7 @@ jobs:
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.57 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.58 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-box-page-topic.mjs
           code=$?
@@ -1018,7 +1027,7 @@ jobs:
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.58 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.59 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/phone-test.mjs
           code=$?

@@ -1070,6 +1070,8 @@ jobs:
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && (always() && github.event.client_payload.draft != true)
     permissions:
       contents: read
+      actions: read
+      checks: read
       id-token: write
     outputs:
       meta: ${{ steps.nikatru-pr-meta.outputs.meta }}
@@ -1163,6 +1165,7 @@ jobs:
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: Require all lanes green
+        if: ${{ !(((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' && contains(needs.*.result, 'cancelled')) }}
         run: |
           echo "first-pass=${{ needs.first-pass.result }}"
           echo "first-red=${{ needs.first-red.result }}"
@@ -1189,10 +1192,19 @@ jobs:
           NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
           NIKATRU_PR_META_FILE: ${{ github.workspace }}/../.nikatru-shell/pr-meta.json
         run: /usr/bin/python3 -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" pr-meta
+      - name: Every cancelled lane of main lacked only a Mac
+        if: ${{ ((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' && contains(needs.*.result, 'cancelled') }}
+        env:
+          GATE_NEEDS: ${{ toJSON(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.3 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/mac-shortage.mjs --gate
+          NIKATRU_QUIET_EOF
       - name: A rehearsal never lands
         if: ${{ !cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.3 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.4 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           echo "::error title=REHEARSAL::REHEARSAL: this pull request's head branch is rehearsal/*; every lane ran to report every red, and a rehearsal never lands"
           exit 1
           NIKATRU_QUIET_EOF
@@ -1229,7 +1241,7 @@ jobs:
           NIKATRU_PR_META_FILE: ${{ github.workspace }}/../.nikatru-shell/pr-meta.json
           NIKATRU_SHELL_DIGEST_FILE: ${{ github.workspace }}/../.nikatru-shell/shell-steps.sha256
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.5 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.6 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/gate-pr-body.mjs
           NIKATRU_QUIET_EOF
       - name: Hand this job's red detail to the report job, sealed (generated)
@@ -1256,7 +1268,7 @@ jobs:
   platform-db-migrate:
     name: platform-db-migrate
     needs: [nikatru-pin, ci-gate, money-gate]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && !cancelled() && !failure() && needs.nikatru-pin.result == 'success' && needs.ci-gate.result == 'success' && needs.money-gate.result == 'success' && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
     uses: ./.github/workflows/migrate-platform-db.yml
     permissions:
       contents: read
@@ -1272,7 +1284,7 @@ jobs:
   deploy-web:
     name: deploy-web
     needs: [nikatru-pin, ci-gate, platform-db-migrate, money-gate]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && !cancelled() && !failure() && needs.nikatru-pin.result == 'success' && needs.ci-gate.result == 'success' && needs.platform-db-migrate.result == 'success' && needs.money-gate.result == 'success' && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
     uses: ./.github/workflows/deploy-web.yml
     permissions:
       contents: read
@@ -1483,7 +1495,7 @@ jobs:
     needs: [nikatru-pin, money-plan]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
     runs-on: ubuntu-24.04
-    timeout-minutes: 107
+    timeout-minutes: 180
     permissions:
       contents: read
       actions: read
@@ -1634,24 +1646,36 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: The clock of both waits starts
+        if: needs.money-plan.outputs.money == 'true'
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.sandbox-slot.4 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          echo "GATE_WAIT_FROM=$(date +%s)" >> "$GITHUB_ENV"
+          NIKATRU_QUIET_EOF
       - name: A D1 migration no passed ci-gate judged waits for this run's ci-gate before the sandbox
         if: needs.money-plan.outputs.money == 'true' && needs.money-plan.outputs.migrates != 'false'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TARGET_SHA: ${{ env.NIKATRU_SHA }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.sandbox-slot.4 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-gate-passed.mjs "$TARGET_SHA" --timeout-seconds 3000
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.sandbox-slot.5 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/assert-gate-passed.mjs "$TARGET_SHA" --timeout-seconds 9000
+          NIKATRU_QUIET_EOF
+      - name: The slot wait gets what the gate wait left
+        if: needs.money-plan.outputs.money == 'true'
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.sandbox-slot.6 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          left=$(( 170 - ($(date +%s) - GATE_WAIT_FROM) / 60 ))
+          echo "SLOT_CEILING=$(( left > 100 ? 100 : left ))" >> "$GITHUB_ENV"
           NIKATRU_QUIET_EOF
       - name: Wait until the deploy-sandbox group has no pending entry
         id: slot
         if: needs.money-plan.outputs.money == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          SLOT_CEILING: ${{ needs.money-plan.outputs.migrates != 'false' && '50' || '100' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.sandbox-slot.5 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/sandbox-slot.mjs --role main --run-id "$GITHUB_RUN_ID" --ceiling-minutes "$SLOT_CEILING" --history .slot-history
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.sandbox-slot.7 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/sandbox-slot.mjs --role main --run-id "$GITHUB_RUN_ID" --ceiling-minutes "${SLOT_CEILING:-100}" --history .slot-history
           NIKATRU_QUIET_EOF
       - name: Every setup step of this job succeeded (generated)
         id: nikatru-setup-ok
@@ -1661,7 +1685,7 @@ jobs:
         env:
           SUPERSEDED: ${{ steps.slot.outputs.superseded }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.sandbox-slot.6 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.sandbox-slot.8 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           echo "::notice title=sandbox-slot::superseded by $SUPERSEDED; money-sandbox and every job behind it skip"
           NIKATRU_QUIET_EOF
       - name: Hand this job's red detail to the report job, sealed (generated)
@@ -2011,7 +2035,7 @@ jobs:
   deploy-workers:
     name: deploy-workers
     needs: [nikatru-pin, ci-gate, platform-db-migrate, money-gate, money-plan]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && !cancelled() && !failure() && needs.nikatru-pin.result == 'success' && needs.ci-gate.result == 'success' && needs.platform-db-migrate.result == 'success' && needs.money-gate.result == 'success' && needs.money-plan.result == 'success' && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
     uses: ./.github/workflows/deploy-workers.yml
     with:
       money_hold: ${{ needs.money-plan.outputs.hold == 'true' }}

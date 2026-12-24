@@ -161,7 +161,7 @@ jobs:
     name: Laptop state, PR board, run ledger
     if: (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 170
+    timeout-minutes: 210
     permissions:
       contents: read
       statuses: read
@@ -250,7 +250,7 @@ jobs:
               esac
             fi
             waited=$(( $(date +%s) - start ))
-            if [ "$waited" -ge 9600 ]; then break; fi
+            if [ "$waited" -ge 12000 ]; then break; fi
             if [ "$waited" -lt 180 ]; then pause=5; else pause=30; fi
             sleep "$pause"
           done
@@ -338,7 +338,7 @@ jobs:
     name: E2E after a web deploy
     if: (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 165
+    timeout-minutes: 205
     permissions:
       contents: read
       actions: write
@@ -426,7 +426,7 @@ jobs:
               esac
             fi
             waited=$(( $(date +%s) - start ))
-            if [ "$waited" -ge 9600 ]; then break; fi
+            if [ "$waited" -ge 12000 ]; then break; fi
             if [ "$waited" -lt 180 ]; then pause=5; else pause=30; fi
             sleep "$pause"
           done
