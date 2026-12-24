@@ -257,7 +257,7 @@ jobs:
     needs: [nikatru-pin, branches]
     if: ${{ needs.branches.outputs.count != '0' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 70
     permissions:
       contents: read
       id-token: write
@@ -454,13 +454,24 @@ jobs:
     needs: [nikatru-pin, branches, guards]
     if: ${{ !cancelled() && needs.branches.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: read
       id-token: write
       actions: read
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 4
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}

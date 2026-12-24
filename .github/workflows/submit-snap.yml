@@ -159,6 +159,18 @@ jobs:
       id-token: write
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 4
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 20
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -272,6 +284,7 @@ jobs:
           APP_INPUT: ${{ inputs.app }}
           EVENT_NAME: ${{ (github.event.client_payload.event || github.event_name) }}
           WORKER_SLOT: ${{ inputs.worker_slot }}
+          CLASHING_WORDS: ${{ inputs.confirm == 'CHECK-SIGN-IN' && inputs.promote_confirm != '' }}
           STORE_WORDS: ${{ (inputs.confirm != '' && inputs.confirm != 'dry-run-only') || inputs.promote_confirm != '' }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -296,7 +309,7 @@ jobs:
   dry-run:
     name: Validate the submission path (${{ needs.gate.outputs.app }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     needs: [nikatru-pin, gate, build-arm64]
     if: needs.gate.outputs.held != 'true' && inputs.confirm != 'CHECK-SIGN-IN'
     permissions:
@@ -314,6 +327,18 @@ jobs:
       APP: ${{ needs.gate.outputs.app }}
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          fetch-depth: 0
+          ref: ${{ needs.gate.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -853,6 +878,17 @@ jobs:
       APP: ${{ needs.gate.outputs.app }}
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 4
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.gate.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -973,6 +1009,17 @@ jobs:
       APP: ${{ needs.gate.outputs.app }}
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 4
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.gate.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1135,6 +1182,17 @@ jobs:
       id-token: write
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 4
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.gate.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1485,7 +1543,7 @@ jobs:
   submit:
     name: Upload to the Snap Store (owner-approved)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     needs: [nikatru-pin, gate, dry-run, build-arm64]
     if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.confirm == 'SUBMIT-TO-SNAP-STORE'
     concurrency:
@@ -1500,6 +1558,18 @@ jobs:
       APP: ${{ needs.gate.outputs.app }}
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}

@@ -217,6 +217,17 @@ jobs:
       locale_legs: ${{ steps.locales.outputs.locale_legs }}
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 4
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -430,6 +441,17 @@ jobs:
         include: ${{ fromJSON(needs.gate.outputs.matrix) }}
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -574,6 +596,18 @@ jobs:
         include: ${{ fromJSON(needs.gate.outputs.matrix) }}
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1437,6 +1471,17 @@ jobs:
         include: ${{ fromJSON(needs.gate.outputs.matrix) }}
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 4
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1888,6 +1933,17 @@ jobs:
         include: ${{ fromJSON(needs.gate.outputs.matrix) }}
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 4
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -3018,6 +3074,17 @@ jobs:
         include: ${{ fromJSON(needs.gate.outputs.matrix) }}
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 4
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -4623,7 +4690,7 @@ jobs:
     if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && (inputs.video)
     needs: [nikatru-pin, nikatru-approve, gate, nikatru-detail-keys]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 70
     permissions:
       contents: read
     env:
@@ -4634,6 +4701,17 @@ jobs:
         app: ${{ fromJSON(needs.gate.outputs.apps) }}
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 4
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -4974,7 +5052,7 @@ jobs:
     defaults:
       run:
         working-directory: ${{ github.workspace }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
       actions: read

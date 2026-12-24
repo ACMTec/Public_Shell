@@ -122,7 +122,7 @@ jobs:
 
   burn-in:
     needs: [nikatru-pin]
-    name: Fixture reach, part ${{ matrix.part }} of 5
+    name: Fixture reach, part ${{ matrix.part }} of 6
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -132,7 +132,7 @@ jobs:
       max-parallel: 1
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -264,7 +264,7 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: The fixture crawl, this part's share of the runs, stopping at its first red
-        timeout-minutes: 165
+        timeout-minutes: 150
         env:
           RUNS: ${{ inputs.runs }}
           PART: ${{ matrix.part }}
@@ -272,7 +272,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          nice -n 19 node tooling/ops/repeat-test.mjs --runs "$RUNS" --part "$PART" --parts 5 -- tooling/e2e/review-crawl/test/fixture-reach.test.mjs --import "$SPAWN_CEILING" --test-timeout=600000
+          nice -n 19 node tooling/ops/repeat-test.mjs --runs "$RUNS" --part "$PART" --parts 6 --budget-min 145 -- tooling/e2e/review-crawl/test/fixture-reach.test.mjs --import "$SPAWN_CEILING" --test-timeout=600000
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name crawler-burn-in.burn-in.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"

@@ -9,6 +9,7 @@ verdict back to that repository. It is generated: a pull request here is not how
   pull request, a push of main or a push of a tag in the private repository), plus `workflow_dispatch`.
   `e2e.yml` also runs on `e2e`, against the head of a private pull request (sent by the bridge on a `run-e2e` label of the pull request, or the maintainer).
   `new-user-e2e.yml` also runs on `new-user-e2e`, against the head of a private pull request (sent by the bridge on a `run-new-user-e2e` label of the pull request, or the maintainer).
+  `update-goldens-auto.yml` also runs on `auto-goldens`, against the head of a private pull request (sent by the bridge after a pull request run whose only reds are golden mismatches, while its auto golden switch is on, or the maintainer).
   `claude-triage.yml` also runs on `claude-triage`, against the head of a private pull request (sent by the bridge when a ci or rehearsal run ends red and its claude_triage_auto variable is on, or the maintainer).
   `replay.yml` also runs on `replay`, against the head of a private pull request (sent by the maintainer).
   `claude-review.yml` also runs on `claude-review`, against the head of a private pull request (sent by the bridge on a `run-claude-review` label of the pull request, or the bridge after each ci dispatch of a pull request head when its claude_review_auto variable is on, or the maintainer).
@@ -59,8 +60,9 @@ verdict back to that repository. It is generated: a pull request here is not how
   `BRIDGE_ARTIFACT_SECRET` (signs a private artifact upload; held only by the private-artifact
   steps), plus what each workflow reads.
 
-## Workflows (75)
+## Workflows (77)
 
+- `android-key-proof.yml`
 - `apple-expiry-write.yml`
 - `apple-sitting-record.yml`
 - `appstore-listing-sync.yml`
@@ -133,6 +135,7 @@ verdict back to that repository. It is generated: a pull request here is not how
 - `time-travel.yml`
 - `translations-wave.yml`
 - `trufflehog.yml`
+- `update-goldens-auto.yml` — reports `update-goldens-auto`
 - `update-goldens.yml`
 - `web-crash-drill.yml`
 - `web-preview.yml` — reports `web-preview`

@@ -23,6 +23,13 @@
       ]
     },
     {
+      "job": "first-red",
+      "context": "rehearsal/first-red",
+      "members": [
+        "rehearsal.first-red."
+      ]
+    },
+    {
       "job": "lane-workers",
       "context": "rehearsal/lane-workers",
       "members": [

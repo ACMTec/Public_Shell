@@ -259,7 +259,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ops/box-capacity.mjs --report "$RUNNER_TEMP/boxa-watch.md"
+          node tooling/ops/box-capacity.mjs --seen "$RUNNER_TEMP/mirror/tree/lead-state/scratch/as-declared.json" --report "$RUNNER_TEMP/boxa-watch.md"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name boxa-watch.watch.13 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"

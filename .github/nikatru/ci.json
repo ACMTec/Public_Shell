@@ -23,6 +23,13 @@
       ]
     },
     {
+      "job": "first-red",
+      "context": "ci/first-red",
+      "members": [
+        "ci.first-red."
+      ]
+    },
+    {
       "job": "lane-workers",
       "context": "ci/lane-workers",
       "members": [

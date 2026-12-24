@@ -246,7 +246,7 @@ jobs:
     name: Take the extension's store pictures in every listing language
     needs: [nikatru-pin, gate, nikatru-detail-keys]
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 70
     permissions:
       contents: read
     steps:
@@ -676,7 +676,7 @@ jobs:
     defaults:
       run:
         working-directory: ${{ github.workspace }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
       actions: read

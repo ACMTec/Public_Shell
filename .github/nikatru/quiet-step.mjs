@@ -72,7 +72,7 @@
 // two lines the runner adds around a pwsh step.
 // ─────────────────────────────────────────────────────────────────────────────
 import { spawn } from 'node:child_process';
-import { appendFileSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, createWriteStream, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -241,15 +241,120 @@ function firstLines(lines, i, stop) {
   return out;
 }
 
-/** The failures and counts in a `flutter test` / `dart test` JSON reporter stream (`--file-reporter json:<path>`). */
-export function parseDartJson(text) {
+/** What a widget test's `error` event says, whatever failed: its reason is in the exception block the framework PRINTED. */
+export const DART_POINTER = 'Test failed. See exception logs above.';
+/** The last line of a Dart failure read whole from the JSON reporter; a cut one ends with a count of what is missing. */
+export const DART_WHOLE = '(the whole failure)';
+/** Stands under a block whose stack ran through `expectLater` or a golden comparator: a golden comparison is behind it. */
+export const DART_COMPARED = '(thrown through a golden comparison)';
+const DART_COMPARISON = /\(package:flutter_test\/src\/_goldens_\w+\.dart:|\bexpectLater\b.*\(package:flutter_test\/src\/widget_tester\.dart:/;
+/** What closes a failure's text that is not all there: `missing` lines, of the text and of what the cut took. */
+const moreLines = (missing) => `(${missing} more line(s) of this failure, in the full log)`;
+const MORE_LINES = /^\((\d+) more line\(s\) of this failure, in the full log\)$/;
+/** The lines of one error or one exception block, and of one test, that a failure's text shows. */
+const DART_BLOCK_LINES = 8;
+const DART_TEST_LINES = 48;
+const DART_BLOCK = /^══╡ (EXCEPTION CAUGHT BY [^╞]{1,80}) ╞═+$/;
+const DART_BLOCK_END = /^═{20,}$/;
+const DART_STACK = /^When the exception was thrown, this was the stack:/;
+
+/** The non-blank lines of one error, trimmed and clipped: a matcher's `Actual:` value (the widget's own dump, of any
+ *  length) on its one line, and the golden comparator's note on where it left its diff images left out. */
+function dartErrorLines(lines) {
+  const out = [];
+  let actual = false;
+  let path = false;
+  for (const raw of lines) {
+    const l = raw.trim();
+    if (!l) continue;
+    if (path && /^\/\S*\/failures$/.test(l)) {
+      path = false;
+      continue;
+    }
+    path = false;
+    if (/^Failure feedback can be found at(?: \/\S*\/failures)?$/.test(l)) {
+      path = l.endsWith(' at');
+      continue;
+    }
+    if (/^(?:Expected|Which): /.test(l)) actual = false;
+    if (actual) out[out.length - 1] += ` ${l}`;
+    else out.push(l);
+    if (/^Actual: /.test(l)) actual = true;
+  }
+  return out.map(clip);
+}
+
+/** PURE. Whether error event [e] of [test] is the framework's own pointer to the blocks it printed. The framework registers
+ *  it for a `testWidgets` test alone, names the test, throws nothing (no failure, an empty stack). A test that says the same
+ *  words with `fail` or `throw` differs in one of these. */
+function isDartPointer(e, test) {
+  const [head, ...rest] = `${e.error ?? ''}`.split('\n');
+  const described = /^The test description was: ([\s\S]*)$/.exec(rest.join('\n').trimEnd());
+  return head === DART_POINTER && described !== null && `${test?.name ?? ''}`.endsWith(described[1])
+    && e.isFailure === false && e.stackTrace === '' && test?.url === 'package:flutter_test/src/widget_tester.dart';
+}
+
+/**
+ * PURE. One failed Dart test's text, from its `error` events and what it printed. The errors come first, every one of
+ * them. Then the exception blocks the framework printed, each under its own `══╡ … ╞══` line and cut at the stack, with
+ * DART_COMPARED when that stack ran through a golden comparison: a widget test's error names no reason (DART_POINTER), its
+ * blocks do. Nothing else a test prints is shown: it is the test's own text, it proves nothing about why it failed, and it
+ * is in the full log. A line that only looks like one of this function's own (a block's head, DART_POINTER, DART_COMPARED,
+ * DART_WHOLE) is marked with `. `, so no error or block passes for more than it is. The last line is DART_WHOLE, or says
+ * how much is missing.
+ */
+export function dartFailureLines(errors, prints, test = null) {
+  const out = [];
+  let missing = 0;
+  const add = (lines, cap) => {
+    const room = Math.max(0, Math.min(cap, DART_TEST_LINES - out.length));
+    out.push(...lines.slice(0, room));
+    missing += Math.max(0, lines.length - room);
+  };
+  const own = (l) => (l.startsWith('══╡') || [DART_POINTER, DART_COMPARED, DART_WHOLE].includes(l) || MORE_LINES.test(l) ? `. ${l}` : l);
+  for (const e of errors) {
+    if (isDartPointer(e, test)) add([DART_POINTER], 1);
+    else add(dartErrorLines(`${e.error ?? ''}`.split('\n')).map(own), DART_BLOCK_LINES);
+  }
+  let block = null;
+  const close = (whole) => {
+    if (!block) return;
+    add([`══╡ ${block.by} ╞══`, ...dartErrorLines(block.lines).map(own)], DART_BLOCK_LINES + 1);
+    if (block.compared) add([DART_COMPARED], 1);
+    if (!whole) missing += 1;
+    block = null;
+  };
+  for (const l of prints.join('\n').split(LINE_BREAK)) {
+    const head = DART_BLOCK.exec(l);
+    if (head) {
+      close(false);
+      block = { by: head[1], lines: [], stack: false, compared: false };
+    } else if (block && DART_BLOCK_END.test(l)) close(true);
+    else if (block && DART_STACK.test(l)) block.stack = true;
+    else if (block && !block.stack) block.lines.push(l);
+    else if (block && DART_COMPARISON.test(l)) block.compared = true;
+  }
+  close(false);
+  return [...out, missing ? moreLines(missing) : DART_WHOLE];
+}
+
+/** What a JSON run's counts end with when no `done` event says that every test ran: how many failed is not known. */
+export const DART_NOT_ENDED = 'and the run never ended: more may have failed';
+/** The failures and counts in a `flutter test` / `dart test` JSON reporter stream (`--file-reporter json:<path>`).
+ *  `clean` masks a decoded string: a value the JSON escaped is not the text a mask over the raw stream looked for. */
+export function parseDartJson(text, clean = (s) => s) {
   const suites = new Map();
   const tests = new Map();
   const errors = new Map();
+  const prints = new Map();
+  const ended = new Set();
+  const late = new Map();
+  const push = (map, id, line) => (map.has(id) ? map.get(id).push(line) : map.set(id, [line]));
   const failures = [];
   let passed = 0;
   let skipped = 0;
   let any = false;
+  let whole = false;
   for (const raw of text.split('\n')) {
     let e;
     try {
@@ -260,22 +365,30 @@ export function parseDartJson(text) {
     if (!e || typeof e !== 'object') continue;
     if (e.type === 'suite' && e.suite) suites.set(e.suite.id, e.suite.path);
     else if (e.type === 'testStart' && e.test) tests.set(e.test.id, e.test);
-    else if (e.type === 'error' && !errors.has(e.testID)) errors.set(e.testID, `${e.error ?? ''}`);
+    else if (e.type === 'error') push(ended.has(e.testID) ? late : errors, e.testID, { ...e, error: clean(`${e.error ?? ''}`) });
+    else if (e.type === 'done') whole = typeof e.success === 'boolean';
+    else if (e.type === 'print') push(prints, e.testID, clean(`${e.message ?? ''}`));
     else if (e.type === 'testDone') {
       any = true;
+      ended.add(e.testID);
+      const said = errors.get(e.testID) ?? [];
+      const printed = prints.get(e.testID) ?? [];
+      prints.delete(e.testID);
       if (e.hidden) continue;
       if (e.skipped) skipped += 1;
       else if (e.result === 'success') passed += 1;
       else {
         const t = tests.get(e.testID) ?? {};
         const file = suites.get(t.suiteID) ?? t.root_url?.replace(/^file:\/\//, '') ?? '';
-        const lines = (errors.get(e.testID) ?? '').split('\n');
-        failures.push({ name: `${t.name ?? `test ${e.testID}`}`, file: `${file}${t.root_line ?? t.line ? `:${t.root_line ?? t.line}` : ''}`, lines: firstLines(lines, 0, () => false) });
+        const name = clean(`${t.name ?? `test ${e.testID}`}`);
+        failures.push({ name, file: `${file}${t.root_line ?? t.line ? `:${t.root_line ?? t.line}` : ''}`, lines: dartFailureLines(said, printed, { ...t, name }) });
       }
     }
   }
+  // An error a test threw after it had ended: its own result says success, and the run is red for it.
+  for (const [id, said] of late) failures.push({ name: clean(`${tests.get(id)?.name ?? `test ${id}`} (after it had ended)`), file: suites.get(tests.get(id)?.suiteID) ?? '', lines: dartFailureLines(said, []) });
   if (!any) return null;
-  return { failures, failed: failures.length, counts: `${passed} passed, ${skipped} skipped, ${failures.length} failed` };
+  return { failures, failed: failures.length, counts: `${passed} passed, ${skipped} skipped, ${failures.length} failed${whole ? '' : `, ${DART_NOT_ENDED}`}` };
 }
 
 const DART_PROGRESS = /^([\w.-]+: )?\d+:\d+ \+(\d+)(?: ~(\d+))?(?: -(\d+))?: (.*)$/;
@@ -478,12 +591,14 @@ function parseFlutterDrive(lines) {
  * The failing tests and counts in a red step's output and its machine-readable result files: a JSON result
  * wins over its text, and a test named by two readers is named once. Null when the output holds no test results.
  */
-export function testFailures(captured, resultFiles = []) {
+export function testFailures(captured, resultFiles = [], clean = (s) => s) {
   const lines = captured.replace(ANSI, '').split('\n').map((l) => l.replace(/\r$/, ''));
   const found = [];
+  const silent = [];
   for (const r of resultFiles) {
-    const got = parseDartJson(r.text);
+    const got = parseDartJson(r.text, clean);
     if (got) found.push({ ...got, counts: `flutter test (${r.name}): ${got.counts}` });
+    else silent.push(`flutter test (${r.name}): no result in its file: what it ran, and what failed, is not known`);
   }
   // The text is read too: a step can run more than one runner, and a result file is written only by the legs that ask.
   const fromText = [parseDartText, parseDartGithub, parseNodeTap, parseNodeSpec, parseVitest, parsePlaywright, parseFlutterDrive].map((p) => p(lines)).filter(Boolean);
@@ -513,22 +628,50 @@ export function testFailures(captured, resultFiles = []) {
     seen.add(key);
     failures.push(f);
   }
-  return { failures, counts: found.map((r) => r.counts).filter(Boolean) };
+  return { failures, counts: [...found.map((r) => r.counts).filter(Boolean), ...silent] };
 }
 
-/** The failures block of a red section: within MAX_FAILURES and FAILURES_MAX_BYTES, the rest counted, never silently dropped. */
+/** The room a text is given before a later one is served: about two exception blocks, so ordinary failures stay whole. */
+const FAILURE_FAIR_BYTES = 640;
+/**
+ * The failures block of a red section: within MAX_FAILURES and FAILURES_MAX_BYTES, the rest counted, never silently
+ * dropped. Every NAME gets its room before any text does, so one test's long text never costs another its name. Then every
+ * text gets its first lines, in order: up to a fair share, and the room left over goes to those that were cut. A text that
+ * does not fit is cut to fit and says how many lines are missing.
+ */
 export function failuresBlock(found) {
   const out = [`#### failing tests (${found.failures.length})`, ''];
-  let bytes = 0;
-  let shown = 0;
-  for (const f of found.failures) {
-    const entry = [`✖ ${clip(f.name)}${f.file ? ` — ${clip(f.file)}` : ''}`, ...f.lines.map((l) => `    ${l}`)];
-    const size = Buffer.byteLength(`${entry.join('\n')}\n`);
-    if (shown >= MAX_FAILURES || bytes + size > FAILURES_MAX_BYTES) break;
-    out.push(...entry);
-    bytes += size;
-    shown += 1;
+  const size = (l) => Buffer.byteLength(l) + 1;
+  const note = size(`    ${moreLines(99999)}`);
+  const named = [];
+  let room = FAILURES_MAX_BYTES;
+  for (const f of found.failures.slice(0, MAX_FAILURES)) {
+    const head = `✖ ${clip(f.name)}${f.file ? ` — ${clip(f.file)}` : ''}`;
+    const cost = size(head) + (f.lines.length ? note : 0);
+    if (cost > room) break;
+    room -= cost;
+    const cut = MORE_LINES.exec(f.lines.at(-1) ?? '');
+    named.push({ head, lines: (cut ? f.lines.slice(0, -1) : f.lines).map((l) => `    ${l}`), missing: Number(cut?.[1] ?? 0), shown: 0, bytes: 0 });
   }
+  const grow = (t, cap) => {
+    while (t.shown < t.lines.length) {
+      const next = size(t.lines[t.shown]);
+      if (next > room || t.bytes + next > cap) return;
+      t.bytes += next;
+      room -= next;
+      t.shown += 1;
+    }
+  };
+  const fair = Math.max(FAILURE_FAIR_BYTES, Math.floor(room / Math.max(1, named.length)));
+  for (const cap of [fair, Infinity]) for (const t of named) grow(t, cap);
+  for (const t of named) {
+    // DART_WHOLE closes a text that is all there, in the room its note would have taken; a cut text never shows it.
+    const closed = t.lines.at(-1) === `    ${DART_WHOLE}`;
+    const lines = closed ? t.lines.slice(0, -1) : t.lines;
+    const missing = Math.max(0, lines.length - t.shown) + t.missing;
+    out.push(t.head, ...lines.slice(0, t.shown), ...(missing ? [`    ${moreLines(missing)}`] : closed ? [t.lines.at(-1)] : []));
+  }
+  const shown = named.length;
   if (shown < found.failures.length) out.push(`(${found.failures.length - shown} more failing test(s) not shown; see the counts)`);
   if (found.failures.length === 0) out.push('(the runner reported failures, but no failing test could be read from its output)');
   out.push('', '#### counts', '', ...(found.counts.length ? found.counts.map(oneLine) : ['(no counts in the output)']), '');
@@ -677,7 +820,7 @@ export function detailSection(name, code, captured, summary, values, resultFiles
 
   // Masked BEFORE it is read, so a clipped line can never leave half a secret showing.
   const masked = mask(captured, values);
-  const found = testFailures(masked, resultFiles.map((r) => ({ name: r.name, text: mask(r.text, values) })));
+  const found = testFailures(masked, resultFiles.map((r) => ({ name: r.name, text: mask(r.text, values) })), (t) => mask(t, values));
   if (found) parts.push(...failuresBlock(found).map((l) => mask(l, values)));
   // fix1110b #1: then the finding lines of the WHOLE output, from any tool, above the tail, read from the masked text.
   const findings = findingsBlock(findingLines(masked));
@@ -691,13 +834,19 @@ export function detailSection(name, code, captured, summary, values, resultFiles
   return `${parts.join('\n')}\n`;
 }
 
-/** The JSON result files a step's runners wrote to its RESULTS_ENV directory, name-sorted; an oversized one is skipped. */
+/** The JSON result files a step's runners wrote to its RESULTS_ENV directory, name-sorted; one over RESULT_MAX_BYTES is not
+ *  read, and stands as a file with no result in it. */
 export function resultFiles(dir) {
   if (!existsSync(dir)) return [];
-  return listDir(dir)
-    .filter((f) => f.endsWith('.json') && statSync(join(dir, f)).isFile() && statSync(join(dir, f)).size <= RESULT_MAX_BYTES)
-    .sort()
-    .map((f) => ({ name: f.replace(/\.json$/, ''), text: readFileSync(join(dir, f), 'utf8') }));
+  return listDir(dir).filter((f) => f.endsWith('.json')).sort().flatMap((f) => {
+    const fd = openSync(join(dir, f), 'r');
+    try {
+      const st = fstatSync(fd);
+      return st.isFile() ? [{ name: f.replace(/\.json$/, ''), text: st.size > RESULT_MAX_BYTES ? '' : readFileSync(fd, 'utf8') }] : [];
+    } finally {
+      closeSync(fd);
+    }
+  });
 }
 
 /** The argv the runner's default shell would run `file` with, on `platform`. */

@@ -160,7 +160,7 @@ jobs:
     needs: [nikatru-pin]
     name: Refuse main, and an app that is not one of the workspace
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
@@ -835,7 +835,7 @@ jobs:
     needs: [nikatru-pin, gate, keys, regenerate]
     if: ${{ !cancelled() && needs.gate.result == 'success' && needs.keys.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write

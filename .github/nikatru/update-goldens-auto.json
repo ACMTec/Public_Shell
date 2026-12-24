@@ -1,0 +1,39 @@
+{
+  "_generated": "by tooling/ci/gen-public-shell.mjs; read by report.py beside it. Do not edit.",
+  "bridgeUrl": "https://gh-bridge.nikatru.workers.dev/report",
+  "postTimeoutS": 30,
+  "prefix": "nikatru-detail-",
+  "slots": 48,
+  "earlySlots": 4,
+  "sendBudgetS": 360,
+  "redLogBudgetS": 240,
+  "gate": {
+    "job": "propose",
+    "context": "update-goldens-auto",
+    "members": [
+      "update-goldens-auto.propose."
+    ]
+  },
+  "lanes": [
+    {
+      "job": "resolve",
+      "context": "update-goldens-auto/resolve",
+      "members": [
+        "update-goldens-auto.resolve."
+      ]
+    },
+    {
+      "job": "regenerate",
+      "context": "update-goldens-auto/regenerate",
+      "members": [
+        "update-goldens-auto.regenerate."
+      ],
+      "keptApart": {
+        "job": "nikatru-detail-store",
+        "name": "report-detail-update-goldens-auto.nikatru-detail-store.0.md"
+      }
+    }
+  ],
+  "leadDispatch": true,
+  "artifactUrl": "https://gh-bridge.nikatru.workers.dev/artifact"
+}

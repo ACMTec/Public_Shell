@@ -108,7 +108,7 @@ async function main() {
  * lived here (sendPushBounded) moved to owner-page-watch.mjs as sendPage, the ONE sender every CI-side owner page uses.
  * PURE. The page for one red run: `{ title, text }`. RUN_URL is the shell run's public URL; nothing secret is in it.
  */
-export function composeAlertPage(env, red = null, seen = null) {
+export function composeAlertPage(env, red = null, seen = null, inside = insideOf(env.RED_MARKS, red)) {
   const run = (env.RUN_URL ?? '').trim() || '(the run URL was not given)';
   const attempt = (env.GITHUB_RUN_ATTEMPT ?? '').trim();
   const where = [`An unattended ops-watch run failed${attempt ? ` (attempt ${attempt})` : ''}: ${run}`, "The private issue 'Scheduled duty is not reporting healthy' carries every red as a comment."];
@@ -116,11 +116,35 @@ export function composeAlertPage(env, red = null, seen = null) {
   const fresh = seen === null ? red : red.filter((r) => !seen.has(redMark(r)));
   const shown = (list) => [...list.slice(0, MAX_NAMED).map((r) => `- ${r.slice(0, 160)}`), ...(list.length > MAX_NAMED ? [`- and ${list.length - MAX_NAMED} more`] : [])];
   const old = red.filter((r) => !fresh.includes(r));
+  // A collective step red before too: what is new INSIDE it is as new as a step. One that said nothing counts as new.
+  const more = inside.filter((g) => old.some((r) => r.includes(g.step))).map((g) => ({ ...g, count: g.marks.filter((m) => !seen.has(m)).length })).filter((g) => g.count || !g.marks.length);
+  const news = [...more.map((g) => (g.marks.length ? `${g.count} more inside: ${g.step}` : `not said what is red inside: ${g.step}`)), ...fresh];
   return {
-    title: fresh.length ? `NIKATRU ops-watch: ${fresh.length} NEW red` : `NIKATRU ops-watch: still red, nothing new (${old.length})`,
-    text: [...(fresh.length ? [seen === null ? 'Red now (the last page could not be read, so all of it counts as new):' : 'New since the last page:', ...shown(fresh)] : []), ...(old.length ? [`Red before too: ${old.length}`, ...(fresh.length ? [] : shown(old))] : []), ...where, `${MARK_LINE}${red.map(redMark).join(' ')}`].join('\n'),
-    quiet: fresh.length === 0,
+    title: news.length ? `NIKATRU ops-watch: ${fresh.length + more.reduce((n, g) => n + (g.count || 1), 0)} NEW red` : `NIKATRU ops-watch: still red, nothing new (${old.length})`,
+    text: [...(news.length ? [seen === null ? 'Red now (the last page could not be read, so all of it counts as new):' : 'New since the last page:', ...shown(news)] : []), ...(old.length ? [`Red before too: ${old.length}`, ...(news.length ? [] : shown(old))] : []), ...where, `${MARK_LINE}${[...red.map(redMark), ...inside.flatMap((g) => g.marks)].join(' ')}`].join('\n'),
+    quiet: news.length === 0,
   };
+}
+
+/**
+ * The ops-watch steps that grade many duties each, by the heartbeats job's output that carries their marks
+ * (red-marks.mjs): one duty keeps such a step red for days, so the step's name alone hid every later one behind it.
+ */
+export const COLLECTIVE_STEPS = Object.freeze({
+  red_register: 'The whole ops register',
+  red_beats: 'Read the heartbeat table',
+  red_slots: 'Every Worker cron slot fired',
+  red_pages: 'A live-user, money, security or monthly workflow red on main',
+});
+/** PURE. `[{ step, marks }]` of each collective step red in this run; marks are empty when the job handed on none. */
+export function insideOf(raw, red) {
+  let out = {};
+  try {
+    out = JSON.parse(raw || '{}') ?? {};
+  } catch {
+    /* unreadable: every collective step then has no marks, which is loud */
+  }
+  return Object.entries(COLLECTIVE_STEPS).filter(([, step]) => red?.some((r) => r.includes(step))).map(([key, step]) => ({ step, marks: String(out[key] ?? '').split(' ').filter((m) => /^[0-9a-f]{8}$/.test(m)) }));
 }
 
 /** @ceiling none — how many reds a page names: a phone screen, not a platform limit (ntfy cuts a message at 4,096 bytes). */

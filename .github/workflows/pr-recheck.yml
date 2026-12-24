@@ -24,7 +24,7 @@ jobs:
     defaults:
       run:
         working-directory: ${{ github.workspace }}
-    timeout-minutes: 45
+    timeout-minutes: 85
     steps:
       - name: Re-run only ci-gate (generated)
         shell: bash

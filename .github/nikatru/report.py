@@ -2120,7 +2120,15 @@ def held_to_detail(item, cfg, results):
 
 def lost_detail(item, cfg, results, detail):
     """True when a red job's detail cannot tell a reader why it is red (fix1110b #3)."""
-    return held_to_detail(item, cfg, results) and not has_detail(detail)
+    return held_to_detail(item, cfg, results) and not has_detail(detail) and kept_apart(item, results) is None
+
+
+def kept_apart(item, results):
+    """The stored name of a lane's red detail that never passes through this report, or None. Such a lane runs a branch's
+    code with no secret, so it seals its detail for another job (the config's `keptApart`, gen-public-shell.mjs), which
+    stores it. Only while that job ended green: a store that failed, or whose result is not here, kept nothing known."""
+    kept = item.get('keptApart')
+    return kept['name'] if kept and results.get(kept['job']) == 'success' else None
 
 
 # ⏱ 2026-11-14 · O-CI-REPORTER-RED-ON-ALREADY-POSTED (lead acct1 03:02Z; owner spotted it on #1431 CI #4107 attempt 2).
@@ -2261,6 +2269,12 @@ def send(env, cfg, opener=urllib.request.urlopen, clock=time.monotonic):
             detail = (detail.rstrip('\n') + '\n\n' if detail.strip() else '') + (
                 f"{LOST_DETAIL} {item['context']}: this red job handed over no finding line and no stored full log. "
                 'Its job log is the public run\'s only record; read it with ' + RED_LOG_READER + ' ' + env.get('GITHUB_RUN_ID', '') + '.\n')
+        elif not lost and kept_apart(item, results) and held_to_detail(item, cfg, results) and not has_detail(detail):
+            print(f"-- {item['context']}: red; its red detail is sealed by its own job and kept in the bridge's private home")
+            detail = (detail.rstrip('\n') + '\n\n' if detail.strip() else '') + (
+                f"The red detail of {item['context']} is not in this report: the job runs the branch's code without a secret, so it seals "
+                f"its detail and the bridge's private home keeps it as `{kept_apart(item, results)}`. Read it with {RED_LOG_READER} {env.get('GITHUB_RUN_ID', '')}. "
+                "If it is not there, the job's log is the public run's only record.\n")
         unstored = unstored_logs(detail) if not lost and held_to_detail(item, cfg, results) and not held(item, cfg, results, detail, lost) else 0
         # fix1110b round 4: this log is PUBLIC — the context (the config's) and a count, never text of the detail.
         if unstored:
