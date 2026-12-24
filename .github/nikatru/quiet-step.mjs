@@ -861,6 +861,15 @@ export function defaultShellArgv(file, platform = process.platform) {
   return ['bash', '-e', file];
 }
 
+/** `--stdin-script` hands the step's script in as this process's stdin (a heredoc on the one line of the workflow): it is
+ *  written to a file of this run, and its path becomes the command's last argument. The script then reads an EMPTY stdin,
+ *  as a step on the runner does, never the rest of itself. */
+export function scriptFromStdin(cmd, work, text) {
+  const file = join(work, 'step.sh');
+  writeFileSync(file, text, { mode: 0o600, flag: 'wx' });
+  return [...cmd, file];
+}
+
 export function parseArgs(argv) {
   const out = { name: null, defaultShell: null, cmd: [], public: false };
   for (let i = 0; i < argv.length; i += 1) {
@@ -872,11 +881,13 @@ export function parseArgs(argv) {
     if (a === '--name') out.name = argv[++i] ?? null;
     else if (a === '--default-shell') out.defaultShell = argv[++i] ?? null;
     else if (a === '--public') out.public = true;
+    else if (a === '--stdin-script') out.stdinScript = true;
     else return { error: `unknown argument ${a}` };
   }
   if (!out.name || !STEP_NAME.test(out.name)) return { error: '--name <name> is required: letters, digits and ._()- only' };
   if (out.defaultShell && out.cmd.length) return { error: 'give --default-shell <file> or -- <cmd...>, not both' };
   if (!out.defaultShell && out.cmd.length === 0) return { error: 'no command after --' };
+  if (out.stdinScript && out.defaultShell) return { error: '--stdin-script needs the shell after --, not --default-shell' };
   return out;
 }
 
@@ -897,7 +908,10 @@ export async function runQuiet(opts, io = {}) {
   writeFileSync(summaryPath, '');
   const resultsDir = join(work, 'results');
   mkdirSync(resultsDir);
-  const cmd = opts.defaultShell ? defaultShellArgv(opts.defaultShell, io.platform) : opts.cmd;
+  const script = opts.stdinScript ? (io.readScript ?? (() => readFileSync(0, 'utf8')))() : null;
+  // A heredoc that arrived empty is a step that would do nothing and say ok: never a pass.
+  if (script !== null && script.trim() === '') throw new Error('--stdin-script got no script on stdin');
+  const cmd = opts.defaultShell ? defaultShellArgv(opts.defaultShell, io.platform) : script === null ? opts.cmd : scriptFromStdin(opts.cmd, work, script);
   const log = createWriteStream(logPath);
   const added = [];
   const notes = [];
@@ -925,7 +939,7 @@ export async function runQuiet(opts, io = {}) {
   const code = await new Promise((done) => {
     let child;
     try {
-      child = spawn(cmd[0], cmd.slice(1), { env: { ...env, GITHUB_STEP_SUMMARY: summaryPath, [RESULTS_ENV]: resultsDir }, stdio: ['inherit', 'pipe', 'pipe'] });
+      child = spawn(cmd[0], cmd.slice(1), { env: { ...env, GITHUB_STEP_SUMMARY: summaryPath, [RESULTS_ENV]: resultsDir }, stdio: [script === null ? 'inherit' : 'ignore', 'pipe', 'pipe'] });
     } catch (e) {
       log.write(`quiet-step: could not start ${cmd[0]}: ${e.message}\n`);
       done(127);
@@ -1002,10 +1016,14 @@ async function main() {
   if (opts.error) {
     // Nothing was run, so there is no verdict to pass through: not a pass, and not a red of the step's.
     console.error(`x COVERAGE LOST - quiet-step: ${opts.error}; nothing was run`);
-    process.exit(2);
+    return 2;
   }
-  const { code } = await runQuiet(opts);
-  process.exit(code);
+  try {
+    return (await runQuiet(opts)).code;
+  } catch (e) {
+    console.error(`x COVERAGE LOST - quiet-step: ${String(e.message ?? e).slice(0, 200)}`);
+    return 2;
+  }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main());

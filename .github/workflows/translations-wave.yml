@@ -203,18 +203,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -404,18 +394,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -555,18 +535,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -685,18 +655,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -890,18 +850,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1063,7 +1013,7 @@ jobs:
     needs: [nikatru-pin, plan, qa]
     if: ${{ !cancelled() && needs.plan.outputs.english_ref == '' && (needs.plan.outputs.fire == 'true' || needs.plan.outputs.import_run != '') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 121
+    timeout-minutes: 166
     concurrency:
       group: translations-wave-import
       cancel-in-progress: false
@@ -1101,18 +1051,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1270,8 +1210,21 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.6 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Open the answers of a red import (nothing imported or proposed)
+        id: red_answers
+        if: ${{ failure() && steps.import.outcome == 'failure' && needs.plan.outputs.dry_run != 'true' }}
+        timeout-minutes: 10
+        env:
+          WAVE_RUNS: ${{ needs.plan.outputs.import_run || github.run_id }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/i18n/wave/open-answers.mjs --in "$RUNNER_TEMP/wave-in" --runs "$WAVE_RUNS" --red --out "$RUNNER_TEMP/branch-answers"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.7 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store proposal-translations-wave.import in the bridge's private home (generated)
-        if: ${{ steps.answers.outcome == 'success' }}
+        if: ${{ !cancelled() && (steps.answers.outcome == 'success' || steps.red_answers.outcome == 'success') }}
         timeout-minutes: 5
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -1308,7 +1261,7 @@ jobs:
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Nothing to propose
         if: ${{ steps.import.outputs.count == '0' || needs.plan.outputs.dry_run == 'true' }}
         timeout-minutes: 1
@@ -1321,20 +1274,25 @@ jobs:
           echo "translations-wave: nothing proposed (count $WAVE_COUNT, dry run $WAVE_DRY_RUN)"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Fail on planned units the import dropped
         if: ${{ !cancelled() && needs.plan.outputs.dry_run != 'true' && steps.import.outputs.dropped != '' && steps.import.outputs.dropped != '0' }}
         timeout-minutes: 1
         env:
           WAVE_DROPPED: ${{ steps.import.outputs.dropped }}
+          WAVE_RED: ${{ steps.import.outputs.red }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          echo "::error title=translations-wave import::$WAVE_DROPPED planned unit(s) were dropped (not delivered); the import step's summary names each unit, locale and rule"
+          if [ "$WAVE_RED" = 0 ]; then
+            echo "::notice title=translations-wave import::$WAVE_DROPPED planned unit(s) wait for the next wave (refused by QA, or changed since the export); they stay owed and each is named in the import step's summary"
+            exit 0
+          fi
+          echo "::error title=translations-wave import::${WAVE_RED:-$WAVE_DROPPED} planned unit(s) were dropped (not delivered) and the next wave does not settle it by itself; the import step's summary names each unit, locale and rule"
           exit 1
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true

@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 332e2a6168b489eff2d85a28308de9be04756d0708e2c9582b19a3fd0bd8d093
+  NIKATRU_SHELL_FINGERPRINT: edd15a19dbbfe8c01bc48abef60620c995ae35b3726dfe50682e1eead3526915
 
 name: Part of CI · Deploy workers
 
@@ -65,6 +65,12 @@ jobs:
           ref: ${{ inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -93,18 +99,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -166,7 +162,7 @@ jobs:
       cancel-in-progress: false
     needs: workers
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     environment: production
     permissions:
       contents: read
@@ -188,6 +184,12 @@ jobs:
           filter: blob:none
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -218,18 +220,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out private main's composite actions (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -378,15 +370,25 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node tooling/ops/check-d1-accepts-live-sql.mjs
-      - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
+      - name: Deploy this Worker gradually — 10 %, then 100 %, rolled back on a red probe
         if: steps.plan.outputs.deploy == 'true'
         id: deploy
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          wranglerVersion: '4.149.0'
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: ${{ matrix.worker.dir }}
-          command: deploy --var GLITCHTIP_DSN:${{ secrets[matrix.worker.dsnSecret] }} --var RELEASE:${{ env.NIKATRU_SHA }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GLITCHTIP_DSN: ${{ secrets[matrix.worker.dsnSecret] }}
+          WORKER_WORKER: ${{ matrix.worker.worker }}
+          WORKER_DIR: ${{ matrix.worker.dir }}
+          WORKER_ORIGIN: ${{ matrix.worker.origin }}
+          WORKER_SMOKE_URL: ${{ matrix.worker.smokeUrl }}
+          PREVIOUS_SHA: ${{ steps.plan.outputs.last_success }}
+        run: >
+          node tooling/ops/gradual-deploy.mjs
+          --worker "$WORKER_WORKER" --cwd "$WORKER_DIR"
+          --origin "$WORKER_ORIGIN" --health-url "$WORKER_SMOKE_URL" --expect "${NIKATRU_SHA}"
+          --previous-sha "$PREVIOUS_SHA"
+          --steps 10,100 --window-seconds 120
+          --var GLITCHTIP_DSN:"$GLITCHTIP_DSN" --var RELEASE:"${NIKATRU_SHA}"
       - name: Smoke — the live Worker answers at THIS commit
         id: smoke
         if: steps.plan.outputs.deploy == 'true'
@@ -413,6 +415,36 @@ jobs:
           DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
           UNIT: ${{ matrix.worker.worker }}
         run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT"
+      - name: Page the owner — the rollback itself failed, so the red build may be live
+        if: failure() && steps.deploy.outputs.rollback_failed != ''
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
+          OLD_VERSION: ${{ steps.deploy.outputs.rollback_failed }}
+          UNIT: ${{ matrix.worker.worker }}
+        run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT" --rollback-failed "$OLD_VERSION"
+      - name: Page the owner — a red build went out all at once and was not rolled back
+        if: failure() && steps.deploy.outputs.no_rollback != ''
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
+          OLD_VERSION: ${{ steps.deploy.outputs.no_rollback }}
+          UNIT: ${{ matrix.worker.worker }}
+        run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT" --no-rollback "$OLD_VERSION"
+      - name: Page the owner — the canary went red past a rollback floor and was rolled back
+        if: failure() && steps.deploy.outputs.floor_rollback != ''
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
+          FLOOR_ROWS: ${{ steps.deploy.outputs.floor_rollback }}
+          UNIT: ${{ matrix.worker.worker }}
+        run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT" --floor-rollback "$FLOOR_ROWS"
 
   platform:
     name: Deploy platform
@@ -439,6 +471,12 @@ jobs:
           filter: blob:none
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -469,18 +507,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out private main's composite actions (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -649,7 +677,7 @@ jobs:
       group: deploy-workers-edge-shield
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     environment: production
     permissions:
       contents: read
@@ -667,6 +695,12 @@ jobs:
           filter: blob:none
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -697,18 +731,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out private main's composite actions (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -774,15 +798,23 @@ jobs:
       - name: The edge-shield bundle is within the Worker size limit
         if: steps.plan.outputs.deploy == 'true'
         run: node tooling/ci/assert-artifact-size.mjs --app edge-shield --channel worker:edge-shield "$RUNNER_TEMP/size-bundle-edge-shield/index.js"
-      - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
+      - name: Deploy edge-shield gradually — 10 %, then 100 %, rolled back on a red probe
         if: steps.plan.outputs.deploy == 'true'
         id: deploy
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          wranglerVersion: '4.149.0'
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: services/edge-shield
-          command: deploy --var GLITCHTIP_DSN:${{ secrets.GLITCHTIP_DSN }} --var RELEASE:${{ env.NIKATRU_SHA }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          CF_ACCESS_VAULT_CLIENT_ID: ${{ secrets.CF_ACCESS_VAULT_CLIENT_ID }}
+          CF_ACCESS_VAULT_CLIENT_SECRET: ${{ secrets.CF_ACCESS_VAULT_CLIENT_SECRET }}
+          PREVIOUS_SHA: ${{ steps.plan.outputs.last_success }}
+        run: >
+          node tooling/ops/gradual-deploy.mjs
+          --worker edge-shield --cwd services/edge-shield
+          --probe tooling/ops/gradual-probe-shield.mjs --expect "${NIKATRU_SHA}"
+          --previous-sha "$PREVIOUS_SHA"
+          --steps 10,100 --window-seconds 120
+          --var GLITCHTIP_DSN:"$GLITCHTIP_DSN" --var RELEASE:"${NIKATRU_SHA}"
       - name: Smoke — this commit's shield is in path on both routes
         id: smoke
         if: steps.plan.outputs.deploy == 'true'
@@ -832,3 +864,210 @@ jobs:
           DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
           UNIT: edge-shield
         run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT"
+      - name: Page the owner — the rollback itself failed, so the red build may be live
+        if: failure() && steps.deploy.outputs.rollback_failed != ''
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
+          OLD_VERSION: ${{ steps.deploy.outputs.rollback_failed }}
+        run: node tooling/ci/deploy-smoke-page.mjs --unit edge-shield --rollback-failed "$OLD_VERSION"
+      - name: Page the owner — a red build went out all at once and was not rolled back
+        if: failure() && steps.deploy.outputs.no_rollback != ''
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
+          OLD_VERSION: ${{ steps.deploy.outputs.no_rollback }}
+        run: node tooling/ci/deploy-smoke-page.mjs --unit edge-shield --no-rollback "$OLD_VERSION"
+
+  test-inbox:
+    name: Deploy test-inbox
+    concurrency:
+      group: deploy-workers-test-inbox
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 4
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
+          fetch-depth: 0
+          filter: blob:none
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
+          fetch-depth: 0
+          filter: blob:none
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Name the private commit (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_P_BASE_SHA: ${{ github.event.client_payload.base_sha }}
+          NIKATRU_P_BASE_REF: ${{ github.event.client_payload.base_ref }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_PR_CREATED_AT: ${{ github.event.client_payload.pr_created_at }}
+          NIKATRU_P_DRAFT: ${{ github.event.client_payload.draft }}
+          NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          if [ "$NIKATRU_P_EVENT" = pull_request ]; then
+            set -- $(git cat-file -p HEAD | sed -n '1,/^$/s/^parent //p')
+            if [ "${2:-}" != "$NIKATRU_P_SHA" ]; then
+              echo "::error::the checked-out merge of PR #$NIKATRU_P_PR is not the merge of the dispatched head $NIKATRU_P_SHA (its second parent is ${2:-none}); the nikatru-pin job pins it — re-run the whole workflow, not this job"
+              exit 1
+            fi
+          fi
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
+      - name: Check out private main's composite actions (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: refs/heads/main
+          path: .nikatru-trusted
+          sparse-checkout: .github/actions
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Keep private main's composite actions out of the branch's tree (generated)
+        id: nikatru-trusted-tree
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          NIKATRU_TRUSTED_GIT="$(command -v git)"; case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::git does not resolve to an absolute path ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          main="$(git -C .nikatru-trusted rev-parse HEAD:.github/actions)"
+          if [ -z "$tree" ] || [ "$tree" != "$main" ]; then echo "::error::.nikatru-trusted: the working tree ($tree) is not private main's .github/actions ($main)"; exit 1; fi
+          rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: Refuse any ref but main
+        run: node tooling/ci/assert-deploy-ref.mjs --allow main
+      - name: The shell running this deploy was generated from this commit
+        run: node tooling/ci/assert-shell-current.mjs deploy-workers.yml
+      - name: Plan from the Deployment ledger
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ci/plan-deploy.mjs test-inbox --recipe deploy-workers.yml
+      - name: Read this unit's public origin from the register
+        id: target
+        run: node tooling/ci/site-target.mjs --origin test-inbox >> "$GITHUB_OUTPUT"
+      - name: Verify private main's composite actions are the checked-out tree (generated)
+        if: steps.plan.outputs.deploy == 'true'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
+          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
+        run: |
+          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
+      - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
+        if: steps.plan.outputs.deploy == 'true'
+        env:
+          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - run: node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts
+        if: steps.plan.outputs.deploy == 'true'
+        working-directory: services/test-inbox
+      - run: node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --no-audit --no-fund --prefix services/_shared
+        if: steps.plan.outputs.deploy == 'true'
+      - name: Bundle test-inbox without deploying it
+        if: steps.plan.outputs.deploy == 'true'
+        working-directory: services/test-inbox
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/size-bundle-test-inbox"
+      - name: The test-inbox bundle is within the Worker size limit
+        if: steps.plan.outputs.deploy == 'true'
+        run: node tooling/ci/assert-artifact-size.mjs --app test-inbox --channel worker:test-inbox "$RUNNER_TEMP/size-bundle-test-inbox/index.js"
+      - name: Deploy test-inbox gradually — 10 %, then 100 %, rolled back on a red probe
+        if: steps.plan.outputs.deploy == 'true'
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          UNIT_ORIGIN: ${{ steps.target.outputs.origin }}
+          PREVIOUS_SHA: ${{ steps.plan.outputs.last_success }}
+        run: >
+          node tooling/ops/gradual-deploy.mjs
+          --worker test-inbox --cwd services/test-inbox
+          --origin "$UNIT_ORIGIN" --health-url "$UNIT_ORIGIN/health" --field release --expect "${NIKATRU_SHA}"
+          --previous-sha "$PREVIOUS_SHA"
+          --steps 10,100 --window-seconds 120
+          --var GLITCHTIP_DSN:"$GLITCHTIP_DSN" --var RELEASE:"${NIKATRU_SHA}"
+      - name: Smoke — the live Worker answers at THIS commit
+        id: smoke
+        if: steps.plan.outputs.deploy == 'true'
+        env:
+          UNIT_ORIGIN: ${{ steps.target.outputs.origin }}
+        run: >
+          node tooling/ops/post-deploy-smoke.mjs
+          --url "$UNIT_ORIGIN/health"
+          --field release --expect "${NIKATRU_SHA}" --require-ok
+      - name: Record the deployed SHA
+        if: always() && steps.deploy.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_OUTPUT: ${{ steps.deploy.outputs.command-output }}
+          UNIT_ORIGIN: ${{ steps.target.outputs.origin }}
+        run: node tooling/ci/record-deployment.mjs test-inbox "$UNIT_ORIGIN" --wrangler-output-env DEPLOY_OUTPUT --recipe deploy-workers.yml --smoke-outcome "${{ steps.smoke.outcome }}"
+      - name: Page the owner — this build is live and its smoke failed
+        if: failure() && steps.deploy.outcome == 'success' && steps.smoke.outcome == 'failure'
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
+          UNIT: test-inbox
+        run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT"
+      - name: Page the owner — the rollback itself failed, so the red build may be live
+        if: failure() && steps.deploy.outputs.rollback_failed != ''
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
+          OLD_VERSION: ${{ steps.deploy.outputs.rollback_failed }}
+        run: node tooling/ci/deploy-smoke-page.mjs --unit test-inbox --rollback-failed "$OLD_VERSION"
+      - name: Page the owner — a red build went out all at once and was not rolled back
+        if: failure() && steps.deploy.outputs.no_rollback != ''
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOYED_SHA: ${{ env.NIKATRU_SHA }}
+          OLD_VERSION: ${{ steps.deploy.outputs.no_rollback }}
+        run: node tooling/ci/deploy-smoke-page.mjs --unit test-inbox --no-rollback "$OLD_VERSION"

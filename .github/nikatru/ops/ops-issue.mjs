@@ -238,7 +238,9 @@ export async function fileRecord(record, env, report, log) {
  */
 export async function pageAlert(env = process.env, deps = {}) {
   const { log = (line) => process.stdout.write(`${line}\n`) } = deps;
-  const send = deps.send ?? ((url, token, title, text, opts) => sendPage(url, token, title, text, deps.fetch, opts));
+  const send = deps.send ?? ((url, token, title, text, opts) => sendPage(url, token, title, text, deps.fetch, { wakes: false, ...opts }));
+  // why wakes false: these checks run every six hours, 05:30 and 23:30 in India among them, and an outage a customer meets
+  // is the minute runner's own page. A note about a store page must not break through Do Not Disturb.
   // The step summary is the record quiet-step cannot hide (it swallows a green step's stdout).
   const summary = deps.summary ?? ((line) => env.GITHUB_STEP_SUMMARY && appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`));
   const readZone = deps.readZone ?? (() => JSON.parse(readFileSync(ZONE_FILE, 'utf8')));

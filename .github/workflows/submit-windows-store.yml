@@ -5,7 +5,7 @@ env:
 
 name: "Store submit: Microsoft Store"
 
-run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Store submit: Microsoft Store · ${{ inputs.app }}${{ inputs.confirm == 'SUBMIT-TO-MICROSOFT-STORE' && ' · SUBMIT' || inputs.promote_confirm == 'ROLLOUT-MICROSOFT-STORE' && ' · PROMOTE' || ' · dry run' }}${{ inputs.rollout_percentage && inputs.confirm == 'SUBMIT-TO-MICROSOFT-STORE' && format(' · rollout {0}%', inputs.rollout_percentage) || '' }}${{ inputs.promote && inputs.promote != 'none' && format(' · promote {0}', inputs.promote) || '' }}${{ inputs.release_tag && format(' · tag {0}', inputs.release_tag) || '' }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}"
+run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Store submit: Microsoft Store · ${{ inputs.app }}${{ inputs.confirm == 'SUBMIT-TO-MICROSOFT-STORE' && ' · SUBMIT' || inputs.promote_confirm == 'ROLLOUT-MICROSOFT-STORE' && ' · PROMOTE' || ' · dry run' }}${{ inputs.rollout_percentage && inputs.confirm == 'SUBMIT-TO-MICROSOFT-STORE' && format(' · rollout {0}%', inputs.rollout_percentage) || '' }}${{ inputs.promote && inputs.promote != 'none' && format(' · promote {0}', inputs.promote) || '' }}${{ inputs.listing_texts && inputs.confirm == 'SUBMIT-TO-MICROSOFT-STORE' && format(' · listing texts {0}', inputs.listing_texts) || '' }}${{ inputs.listing_pictures && inputs.confirm == 'SUBMIT-TO-MICROSOFT-STORE' && format(' · listing pictures {0}', inputs.listing_pictures) || '' }}${{ inputs.release_tag && format(' · tag {0}', inputs.release_tag) || '' }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}"
 
 on:
   workflow_dispatch:
@@ -44,6 +44,16 @@ on:
         required: false
         default: ''
         type: string
+      listing_texts:
+        description: 'With a submission: also send the reviewed listing texts of every language, and a new listing with its own pictures where the store page has none. false sends the package only.'
+        required: false
+        default: false
+        type: boolean
+      listing_pictures:
+        description: 'With a submission: also replace the pictures of every language whose page shows another set than ours. false leaves the pictures.'
+        required: false
+        default: false
+        type: boolean
       release_tag:
         description: 'The release tag whose bytes the store receives, e.g. <app>-v1.2.3. REQUIRED with SUBMIT-TO-MICROSOFT-STORE (empty is refused before any store call); ignored by the dry run.'
         required: false
@@ -184,6 +194,12 @@ jobs:
           fetch-depth: 20
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -213,18 +229,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -283,12 +289,13 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           EVENT_NAME: ${{ (github.event.client_payload.event || github.event_name) }}
-          GATE_MODE: ${{ inputs.worker_slot != '' && 'newest-green' || '' }}
+          GATE_MODE: ${{ (inputs.worker_slot != '' || (inputs.promote == 'halt' && inputs.promote_confirm == 'ROLLOUT-MICROSOFT-STORE' && inputs.confirm != 'SUBMIT-TO-MICROSOFT-STORE')) && 'newest-green' || '' }}
+          HOLD: ${{ !(inputs.promote == 'halt' && inputs.promote_confirm == 'ROLLOUT-MICROSOFT-STORE' && inputs.confirm != 'SUBMIT-TO-MICROSOFT-STORE') && 'yes' || '' }}
           NIKATRU_SHELL_DIGEST_FILE: ${{ github.workspace }}/../.nikatru-shell/shell-steps.sha256
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-gate-passed.mjs "${NIKATRU_SHA}" --schedule-lookback 20 --event "$EVENT_NAME" --output sha --timeout-seconds 2700 --gate-mode "$GATE_MODE" --held-output held
+          node tooling/ci/assert-gate-passed.mjs "${NIKATRU_SHA}" --schedule-lookback 20 --event "$EVENT_NAME" --output sha --timeout-seconds 2700 --gate-mode "$GATE_MODE" ${HOLD:+--held-output held}
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.gate.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -324,7 +331,7 @@ jobs:
   build-arm64:
     name: Build the arm64 MSIX (${{ needs.gate.outputs.app }})
     runs-on: windows-11-arm
-    timeout-minutes: 30
+    timeout-minutes: 36
     needs: [nikatru-pin, gate]
     if: needs.gate.outputs.held != 'true' && inputs.confirm != 'CHECK-SIGN-IN'
     permissions:
@@ -394,6 +401,12 @@ jobs:
           USERDOMAIN: ${{ steps.nikatru-key-account.outputs.domain }}
           USERNAME: ${{ steps.nikatru-key-account.outputs.user }}
           PATH: ${{ steps.nikatru-key-account.outputs.path }}
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -426,18 +439,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -702,6 +705,12 @@ jobs:
           ref: ${{ needs.gate.outputs.sha }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -731,18 +740,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -998,13 +997,26 @@ jobs:
           $bundle = Join-Path (Resolve-Path "apps/${env:APP}/build/windows/msix") "${env:APP}.msixbundle"
           & $makeappx bundle /d $stage /p $bundle /bv $env:BUNDLE_VERSION /o
           if ($LASTEXITCODE -ne 0) { Write-Error "makeappx bundle exited $LASTEXITCODE" }
+      - name: Install the Microsoft Store Developer CLI (pinned by version AND by digest)
+        env:
+          PINNED_TOOL_GITHUB_TOKEN: ${{ github.token }}
+        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.16 --default-shell {0}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'msstore-cli'
+          node tooling/ci/install-pinned-tool.mjs msstore-cli --out "$dir"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -Path $env:GITHUB_PATH -Value $dir
+      - name: The store's own program knows every option the submission hands it (sends nothing, signs in nowhere)
+        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.17 --default-shell {0}
+        run: node tooling/ci/check-store-cli.mjs --program msstore
       - name: Dry-run the Microsoft Store submission
         env:
           MS_STORE_TENANT_ID: ${{ secrets.MS_STORE_TENANT_ID }}
           MS_STORE_CLIENT_ID: ${{ secrets.MS_STORE_CLIENT_ID }}
           MS_STORE_SELLER_ID: ${{ secrets.MS_STORE_SELLER_ID }}
           ROLLOUT_PERCENTAGE: ${{ inputs.rollout_percentage }}
-        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.16 --default-shell {0}
+        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.18 --default-shell {0}
         run: node tooling/release/submit-windows-store.mjs --dry-run --app "${env:APP}" --rollout-percentage "$env:ROLLOUT_PERCENTAGE"
       - name: Rehearse the rollout move (prints the call, sends nothing)
         if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.promote != 'none'
@@ -1017,14 +1029,14 @@ jobs:
           node tooling/release/submit-windows-store.mjs --promote "$PROMOTE" --dry-run --app "$APP"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.17 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.19 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Name clearance holds for windows-store (owner HELD or PROVEN-FREE)
-        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.18 --default-shell {0}
+        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.20 --default-shell {0}
         run: node tooling/ci/assert-name-clearance.mjs --for-submission=windows-store
       - name: Every supported language is translated by the pipeline (windows-store, dry run; glossary non-vacuous, floor advisory)
         id: translations-windows-store
         continue-on-error: ${{ inputs.confirm != 'SUBMIT-TO-MICROSOFT-STORE' }}
-        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.19 --default-shell {0}
+        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.21 --default-shell {0}
         run: node tooling/ci/assert-translations-generated.mjs --for-submission=windows-store --real-submission --glossary
       - name: The app's Partner Center declarations are recorded (--for-submission)
         shell: bash
@@ -1034,7 +1046,7 @@ jobs:
           node tooling/ci/assert-sworn-store-files.mjs --for-submission=windows-store --app "$APP"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.20 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.22 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: The Microsoft Store screenshot set covers its declared device types
         shell: bash
         run: |
@@ -1043,7 +1055,7 @@ jobs:
           node tooling/ci/assert-play-device-coverage.mjs --for-submission=windows-store
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.21 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.23 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: The windows-store screenshot set shows the screens of this commit (dry run, verdict printed)
         shell: bash
         run: |
@@ -1052,7 +1064,7 @@ jobs:
           node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission=windows-store || echo "::warning title=Stale screenshot set::assert-listing-assets --for-submission=windows-store refused (verdict above); the submit job refuses it"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.22 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.24 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Every listing language's own screenshot set is present in the tree, uploaded by hand (windows-store)
         shell: bash
         run: |
@@ -1061,7 +1073,7 @@ jobs:
           node tooling/store/locale-sets.mjs plan --app "$APP" --channel windows-store
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.23 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.25 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: A build that cannot sign in is not committed for certification (windows-store)
         shell: bash
         run: |
@@ -1070,7 +1082,7 @@ jobs:
           node tooling/ci/assert-channel-register.mjs --for-submission=windows-store
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.24 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.26 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Every target this channel ships to has its golden-path legs graded (windows-store)
         shell: bash
         run: |
@@ -1079,11 +1091,11 @@ jobs:
           node tooling/ci/assert-e2e-legs.mjs --for-submission=windows-store
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.25 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.27 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Every deferred dry-run gate held (translations-windows-store)
         env:
           STEPS: ${{ toJSON(steps) }}
-        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.26 --default-shell {0}
+        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.dry-run.28 --default-shell {0}
         run: node tooling/ci/dry-run-deferred-gates.mjs translations-windows-store
       - name: Hand the submit job this package's name and sha256
         id: bytes
@@ -1100,7 +1112,7 @@ jobs:
           echo "${sum}  ${MSIX}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.27 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.29 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Stage ${{ steps.bytes.outputs.artifact }} for this run's later jobs (generated)
         id: nikatru-stage-6
         shell: bash
@@ -1139,7 +1151,7 @@ jobs:
           node tooling/ci/record-deployment.mjs "${APP}-windows-store" --mode dry-run
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.30 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.dry-run.32 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -1181,6 +1193,12 @@ jobs:
           fetch-depth: 0
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1210,18 +1228,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out private main's composite actions (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1416,6 +1424,10 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           MSIX: apps/${{ needs.gate.outputs.app }}/build/windows/msix/${{ needs.gate.outputs.app }}.msixbundle
         run: node tooling/ci/assert-artifact-size.mjs --app "$APP" --channel windows-store "$MSIX"
+      - name: Frame the pictures with a line of words, in every language the store lists
+        if: inputs.listing_texts || inputs.listing_pictures
+        shell: bash
+        run: node tooling/store/compose-store-shots.mjs --app "$APP" --targets microsoft-desktop --out "${RUNNER_TEMP}/store-pictures"
       - name: Install the Microsoft Store Developer CLI (pinned by version AND by digest)
         shell: pwsh
         env:
@@ -1438,6 +1450,8 @@ jobs:
           CONFIRM: ${{ inputs.confirm }}
           ROLLOUT_PERCENTAGE: ${{ inputs.rollout_percentage }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          LISTING_TEXTS: ${{ inputs.listing_texts }}
+          LISTING_PICTURES: ${{ inputs.listing_pictures }}
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           R2_RELEASE_ACCESS_KEY_ID: ${{ secrets.R2_RELEASE_ACCESS_KEY_ID }}
@@ -1447,7 +1461,11 @@ jobs:
             Write-Error 'FAIL a Microsoft Store submission runs only inside GitHub Actions (GITHUB_ACTIONS=true and GITHUB_REPOSITORY set). The publish gate is the store-publish environment, whose approval exists nowhere else.'
             exit 1
           }
-          node tooling/release/submit-windows-store.mjs --submit --app "${env:APP}" --confirm "$env:CONFIRM" --rollout-percentage "$env:ROLLOUT_PERCENTAGE" --release-tag "$env:RELEASE_TAG"
+          $texts = @()
+          if ($env:LISTING_TEXTS -eq 'true') { $texts += '--with-listing-texts' }
+          if ($env:LISTING_PICTURES -eq 'true') { $texts += '--with-listing-pictures' }
+          if ($texts.Count -gt 0) { $texts += '--pictures', "$env:RUNNER_TEMP/store-pictures" }
+          node tooling/release/submit-windows-store.mjs --submit --app "${env:APP}" --confirm "$env:CONFIRM" --rollout-percentage "$env:ROLLOUT_PERCENTAGE" --release-tag "$env:RELEASE_TAG" @texts
           exit $LASTEXITCODE
       - name: Record the submission in the [10]D-9 ledger
         if: always() && steps.submit.outcome == 'success'
@@ -1486,6 +1504,12 @@ jobs:
           ref: ${{ needs.gate.outputs.sha }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1514,18 +1538,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out private main's composite actions (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1597,7 +1611,7 @@ jobs:
     needs: [nikatru-pin, gate]
     if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.promote != 'none' && inputs.confirm != 'CHECK-SIGN-IN' && inputs.promote_confirm == 'ROLLOUT-MICROSOFT-STORE' && inputs.confirm != 'SUBMIT-TO-MICROSOFT-STORE' && needs.gate.outputs.held != 'true'
     concurrency:
-      group: store-cadence
+      group: ${{ inputs.promote == 'halt' && 'store-halt' || 'store-cadence' }}
       cancel-in-progress: false
     environment: store-publish
     permissions:
@@ -1616,6 +1630,12 @@ jobs:
           ref: ${{ needs.gate.outputs.sha }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1644,18 +1664,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out private main's composite actions (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

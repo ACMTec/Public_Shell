@@ -96,6 +96,19 @@ export function composePage(down, at) {
   return [`NIKATRU DOWN (off-Cloudflare watch, ${at}): ${down.length} check(s) failing.`, ...down.map((d) => `- ${d.id}: ${d.why}${d.next ? ` NEXT: ${d.next}` : ''}`), 'What to do, per part: docs/ops/night-runbook.md. A deploy went out? docs/ops/rollback.md first.'].join('\n');
 }
 
+/**
+ * PURE. Whether a page of these down rows must wake the owner. The minute runner's own words (live-probe.mjs `compose`),
+ * for a watch that keeps no state and pages every hour: a once-per-state row (a stale status page, a market book) never
+ * wakes; a `wakes: false` row (our alarm machine, no customer) wakes once, so not when the topic already holds its page
+ * (`sentTitles`, null when it could not be read); every other row always does.
+ */
+export function wakesNow(down, rows, title, sentTitles) {
+  const row = new Map(rows.map((r) => [r.id, r]));
+  const loud = down.filter((d) => row.get(d.id)?.alert !== 'once-per-state');
+  if (loud.some((d) => row.get(d.id)?.wakes !== false)) return true;
+  return loud.length > 0 && !sentTitles?.includes(title);
+}
+
 /** PURE. Whether an answer came through Cloudflare. */
 export const viaCloudflare = (headers) => Boolean(headers && (headers['cf-ray'] || /cloudflare/i.test(headers.server ?? '')));
 
@@ -113,13 +126,15 @@ export function redact(text, ...secrets) {
  * so one dropped connection does not lose the page and no page is sent twice. `{ ok, status, headers, id? }` (headers
  * lower-cased; `id` the delivery id of a delivered page), never throws. tooling/ci/test/ops-bounded-retry.test.mjs
  * refuses a new one-shot or a per-file copy (B8c, ONE PAGE SENDER).
+ * `wakes: false` is a page that can wait for the morning: ntfy `high`, loud by day, silent in Do Not Disturb. Only
+ * `urgent` can break through it, and only once the phone allows it (docs/ops/owner-paging.md, "What rings at night").
  * ⏱ 90bac3b0 · review minor 10: a failed send carries the error's MESSAGE (the URL and the token cut out, never
  * printed), and `mayHaveBeenDelivered: true` when an attempt may have reached the push service: one that hung to the
  * ceiling or failed on the wire after the connect (the send plan re-sends only a never-sent connect error). Such a
  * page is NOT "refused / NOT paged" — the owner may well have it — and the error text says so.
  */
-export async function sendPage(url, token, title, text, fetchImpl = globalThis.fetch, { quiet = false, actions, ...opts } = {}) {
-  const headers = { 'content-type': 'text/plain; charset=utf-8', title, priority: 'urgent', tags: 'rotating_light', ...(quiet ? { priority: 'low', tags: 'repeat' } : {}), ...(actions ? { actions } : {}) };
+export async function sendPage(url, token, title, text, fetchImpl = globalThis.fetch, { quiet = false, wakes = true, actions, delay, ...opts } = {}) {
+  const headers = { 'content-type': 'text/plain; charset=utf-8', title, priority: 'urgent', tags: 'rotating_light', ...(wakes ? {} : { priority: 'high', tags: 'warning' }), ...(quiet ? { priority: 'low', tags: 'repeat' } : {}), ...(actions ? { actions } : {}), ...(delay ? { delay } : {}) };
   if (token) headers.authorization = `Bearer ${token}`;
   // Did any attempt get past the connect? An attempt still pending (the ceiling ended it) or one that failed on the
   // wire without being provably unsent may have delivered the page.
@@ -262,7 +277,8 @@ export function markPaged(next, turned) {
 
 /**
  * One run. Every effect is injectable (the tests pass fakes; nothing real is reached):
- *   answer(row, timeoutMs) → {status, body} | {error}   send(url, token, title, text) → {ok, status, headers}
+ *   answer(row, timeoutMs) → {status, body} | {error}   send(url, token, title, text, fetch, {wakes}) → {ok, status, headers}
+ *   topic(url, token) → {messages} | {error}
  *   beat(url) → {ok, status}   readProbes() → the probes document   env, now() → Date, log(line)
  *   readState(path) → the previous run's once-per-state file or null   writeState(path, doc)
  * Returns `{ code, down, paged, beaten }`.
@@ -272,6 +288,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     env = process.env,
     answer = liveAnswer,
     send = sendPage,
+    topic = readTopic,
     beat: beatImpl = beat,
     now = () => new Date(),
     log = (line) => process.stdout.write(`${line}\n`),
@@ -391,7 +408,10 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     undelivered();
     return { code: 0, down, paged: true, beaten: false };
   }
-  const sent = await send(ch.push, ch.pushToken, `NIKATRU DOWN: ${down.map((d) => d.id).join(', ')}`.slice(0, 120), text);
+  const title = `NIKATRU DOWN: ${down.map((d) => d.id).join(', ')}`.slice(0, 120);
+  const soft = !wakesNow(down, doc.rows, title, [title]);
+  const wakes = soft ? wakesNow(down, doc.rows, title, (await topic(ch.push, ch.pushToken)).messages?.map((m) => m.title) ?? null) : true;
+  const sent = await send(ch.push, ch.pushToken, title, text, undefined, { wakes });
   if (!sent.ok) {
     undelivered();
     if (ch.heartbeat !== null) {

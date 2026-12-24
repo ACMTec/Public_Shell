@@ -151,18 +151,8 @@ jobs:
           NIKATRU_P_DRAFT: ${{ github.event.client_payload.draft }}
           NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
         run: |
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -270,18 +260,8 @@ jobs:
               exit 1
             fi
           fi
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -514,18 +494,8 @@ jobs:
           NIKATRU_P_DRAFT: ${{ github.event.client_payload.draft }}
           NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
         run: |
-          {
-            echo "NIKATRU_SHA=$(git rev-parse HEAD)"
-            echo "NIKATRU_HEAD_SHA=${NIKATRU_P_SHA:-$(git rev-parse HEAD)}"
-            echo "NIKATRU_EVENT_NAME=$NIKATRU_P_EVENT"
-            echo "NIKATRU_REF=$NIKATRU_P_REF"
-            echo "NIKATRU_REF_NAME=${NIKATRU_P_REF#refs/*/}"
-            echo "NIKATRU_BASE_SHA=$NIKATRU_P_BASE_SHA"
-            echo "NIKATRU_BASE_REF=$NIKATRU_P_BASE_REF"
-            echo "NIKATRU_PR=$NIKATRU_P_PR"
-            echo "NIKATRU_PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT"
-            echo "NIKATRU_DRAFT=$NIKATRU_P_DRAFT"
-          } >> "$GITHUB_ENV"
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -830,7 +800,7 @@ jobs:
           NIKATRU_RESULTS: resolve=${{ needs.resolve.result }} regenerate=${{ needs.regenerate.result }} propose=${{ needs.propose.result }}
         run: python3 .github/nikatru/report.py plan .github/nikatru/update-goldens-auto.json
       - name: Restore hand-off 0 (generated)
-        id: nikatru-slot-0
+        id: slot-0
         if: steps.plan.outputs.key_0 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -838,20 +808,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_0 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 0 again (generated)
-        if: steps.plan.outputs.key_0 != '' && steps.nikatru-slot-0.outcome == 'failure'
+      - name: Pause before hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 0 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_0 != '' && steps.nikatru-slot-0.outcome == 'failure'
+      - name: Restore hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_0 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 0 (generated)
         if: steps.plan.outputs.key_0 != ''
@@ -860,7 +828,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 1 (generated)
-        id: nikatru-slot-1
+        id: slot-1
         if: steps.plan.outputs.key_1 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -868,20 +836,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_1 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 1 again (generated)
-        if: steps.plan.outputs.key_1 != '' && steps.nikatru-slot-1.outcome == 'failure'
+      - name: Pause before hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 1 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_1 != '' && steps.nikatru-slot-1.outcome == 'failure'
+      - name: Restore hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_1 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 1 (generated)
         if: steps.plan.outputs.key_1 != ''
@@ -890,7 +856,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 2 (generated)
-        id: nikatru-slot-2
+        id: slot-2
         if: steps.plan.outputs.key_2 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -898,20 +864,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_2 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 2 again (generated)
-        if: steps.plan.outputs.key_2 != '' && steps.nikatru-slot-2.outcome == 'failure'
+      - name: Pause before hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 2 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_2 != '' && steps.nikatru-slot-2.outcome == 'failure'
+      - name: Restore hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_2 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 2 (generated)
         if: steps.plan.outputs.key_2 != ''
@@ -920,7 +884,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 3 (generated)
-        id: nikatru-slot-3
+        id: slot-3
         if: steps.plan.outputs.key_3 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -928,20 +892,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_3 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 3 again (generated)
-        if: steps.plan.outputs.key_3 != '' && steps.nikatru-slot-3.outcome == 'failure'
+      - name: Pause before hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 3 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_3 != '' && steps.nikatru-slot-3.outcome == 'failure'
+      - name: Restore hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_3 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 3 (generated)
         if: steps.plan.outputs.key_3 != ''
@@ -950,7 +912,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_3 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 4 (generated)
-        id: nikatru-slot-4
+        id: slot-4
         if: steps.plan.outputs.key_4 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -958,20 +920,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_4 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 4 again (generated)
-        if: steps.plan.outputs.key_4 != '' && steps.nikatru-slot-4.outcome == 'failure'
+      - name: Pause before hand-off 4 again (generated)
+        if: steps.slot-4.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 4 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_4 != '' && steps.nikatru-slot-4.outcome == 'failure'
+      - name: Restore hand-off 4 again (generated)
+        if: steps.slot-4.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_4 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 4 (generated)
         if: steps.plan.outputs.key_4 != ''
@@ -980,7 +940,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_4 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 5 (generated)
-        id: nikatru-slot-5
+        id: slot-5
         if: steps.plan.outputs.key_5 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -988,20 +948,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_5 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 5 again (generated)
-        if: steps.plan.outputs.key_5 != '' && steps.nikatru-slot-5.outcome == 'failure'
+      - name: Pause before hand-off 5 again (generated)
+        if: steps.slot-5.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 5 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_5 != '' && steps.nikatru-slot-5.outcome == 'failure'
+      - name: Restore hand-off 5 again (generated)
+        if: steps.slot-5.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_5 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 5 (generated)
         if: steps.plan.outputs.key_5 != ''
@@ -1010,7 +968,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_5 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 6 (generated)
-        id: nikatru-slot-6
+        id: slot-6
         if: steps.plan.outputs.key_6 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1018,20 +976,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_6 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 6 again (generated)
-        if: steps.plan.outputs.key_6 != '' && steps.nikatru-slot-6.outcome == 'failure'
+      - name: Pause before hand-off 6 again (generated)
+        if: steps.slot-6.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 6 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_6 != '' && steps.nikatru-slot-6.outcome == 'failure'
+      - name: Restore hand-off 6 again (generated)
+        if: steps.slot-6.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_6 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 6 (generated)
         if: steps.plan.outputs.key_6 != ''
@@ -1040,7 +996,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_6 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 7 (generated)
-        id: nikatru-slot-7
+        id: slot-7
         if: steps.plan.outputs.key_7 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1048,20 +1004,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_7 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 7 again (generated)
-        if: steps.plan.outputs.key_7 != '' && steps.nikatru-slot-7.outcome == 'failure'
+      - name: Pause before hand-off 7 again (generated)
+        if: steps.slot-7.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 7 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_7 != '' && steps.nikatru-slot-7.outcome == 'failure'
+      - name: Restore hand-off 7 again (generated)
+        if: steps.slot-7.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_7 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 7 (generated)
         if: steps.plan.outputs.key_7 != ''
@@ -1070,7 +1024,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_7 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 8 (generated)
-        id: nikatru-slot-8
+        id: slot-8
         if: steps.plan.outputs.key_8 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1078,20 +1032,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_8 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 8 again (generated)
-        if: steps.plan.outputs.key_8 != '' && steps.nikatru-slot-8.outcome == 'failure'
+      - name: Pause before hand-off 8 again (generated)
+        if: steps.slot-8.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 8 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_8 != '' && steps.nikatru-slot-8.outcome == 'failure'
+      - name: Restore hand-off 8 again (generated)
+        if: steps.slot-8.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_8 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 8 (generated)
         if: steps.plan.outputs.key_8 != ''
@@ -1100,7 +1052,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_8 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 9 (generated)
-        id: nikatru-slot-9
+        id: slot-9
         if: steps.plan.outputs.key_9 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1108,20 +1060,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_9 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 9 again (generated)
-        if: steps.plan.outputs.key_9 != '' && steps.nikatru-slot-9.outcome == 'failure'
+      - name: Pause before hand-off 9 again (generated)
+        if: steps.slot-9.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 9 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_9 != '' && steps.nikatru-slot-9.outcome == 'failure'
+      - name: Restore hand-off 9 again (generated)
+        if: steps.slot-9.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_9 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 9 (generated)
         if: steps.plan.outputs.key_9 != ''
@@ -1130,7 +1080,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_9 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 10 (generated)
-        id: nikatru-slot-10
+        id: slot-10
         if: steps.plan.outputs.key_10 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1138,20 +1088,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_10 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 10 again (generated)
-        if: steps.plan.outputs.key_10 != '' && steps.nikatru-slot-10.outcome == 'failure'
+      - name: Pause before hand-off 10 again (generated)
+        if: steps.slot-10.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 10 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_10 != '' && steps.nikatru-slot-10.outcome == 'failure'
+      - name: Restore hand-off 10 again (generated)
+        if: steps.slot-10.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_10 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 10 (generated)
         if: steps.plan.outputs.key_10 != ''
@@ -1160,7 +1108,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_10 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 11 (generated)
-        id: nikatru-slot-11
+        id: slot-11
         if: steps.plan.outputs.key_11 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1168,20 +1116,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_11 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 11 again (generated)
-        if: steps.plan.outputs.key_11 != '' && steps.nikatru-slot-11.outcome == 'failure'
+      - name: Pause before hand-off 11 again (generated)
+        if: steps.slot-11.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 11 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_11 != '' && steps.nikatru-slot-11.outcome == 'failure'
+      - name: Restore hand-off 11 again (generated)
+        if: steps.slot-11.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_11 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 11 (generated)
         if: steps.plan.outputs.key_11 != ''
@@ -1190,7 +1136,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_11 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 12 (generated)
-        id: nikatru-slot-12
+        id: slot-12
         if: steps.plan.outputs.key_12 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1198,20 +1144,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_12 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 12 again (generated)
-        if: steps.plan.outputs.key_12 != '' && steps.nikatru-slot-12.outcome == 'failure'
+      - name: Pause before hand-off 12 again (generated)
+        if: steps.slot-12.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 12 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_12 != '' && steps.nikatru-slot-12.outcome == 'failure'
+      - name: Restore hand-off 12 again (generated)
+        if: steps.slot-12.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_12 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 12 (generated)
         if: steps.plan.outputs.key_12 != ''
@@ -1220,7 +1164,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_12 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 13 (generated)
-        id: nikatru-slot-13
+        id: slot-13
         if: steps.plan.outputs.key_13 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1228,20 +1172,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_13 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 13 again (generated)
-        if: steps.plan.outputs.key_13 != '' && steps.nikatru-slot-13.outcome == 'failure'
+      - name: Pause before hand-off 13 again (generated)
+        if: steps.slot-13.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 13 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_13 != '' && steps.nikatru-slot-13.outcome == 'failure'
+      - name: Restore hand-off 13 again (generated)
+        if: steps.slot-13.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_13 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 13 (generated)
         if: steps.plan.outputs.key_13 != ''
@@ -1250,7 +1192,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_13 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 14 (generated)
-        id: nikatru-slot-14
+        id: slot-14
         if: steps.plan.outputs.key_14 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1258,20 +1200,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_14 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 14 again (generated)
-        if: steps.plan.outputs.key_14 != '' && steps.nikatru-slot-14.outcome == 'failure'
+      - name: Pause before hand-off 14 again (generated)
+        if: steps.slot-14.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 14 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_14 != '' && steps.nikatru-slot-14.outcome == 'failure'
+      - name: Restore hand-off 14 again (generated)
+        if: steps.slot-14.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_14 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 14 (generated)
         if: steps.plan.outputs.key_14 != ''
@@ -1280,7 +1220,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_14 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 15 (generated)
-        id: nikatru-slot-15
+        id: slot-15
         if: steps.plan.outputs.key_15 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1288,20 +1228,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_15 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 15 again (generated)
-        if: steps.plan.outputs.key_15 != '' && steps.nikatru-slot-15.outcome == 'failure'
+      - name: Pause before hand-off 15 again (generated)
+        if: steps.slot-15.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 15 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_15 != '' && steps.nikatru-slot-15.outcome == 'failure'
+      - name: Restore hand-off 15 again (generated)
+        if: steps.slot-15.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_15 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 15 (generated)
         if: steps.plan.outputs.key_15 != ''
@@ -1310,7 +1248,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_15 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 16 (generated)
-        id: nikatru-slot-16
+        id: slot-16
         if: steps.plan.outputs.key_16 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1318,20 +1256,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_16 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 16 again (generated)
-        if: steps.plan.outputs.key_16 != '' && steps.nikatru-slot-16.outcome == 'failure'
+      - name: Pause before hand-off 16 again (generated)
+        if: steps.slot-16.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 16 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_16 != '' && steps.nikatru-slot-16.outcome == 'failure'
+      - name: Restore hand-off 16 again (generated)
+        if: steps.slot-16.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_16 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 16 (generated)
         if: steps.plan.outputs.key_16 != ''
@@ -1340,7 +1276,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_16 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 17 (generated)
-        id: nikatru-slot-17
+        id: slot-17
         if: steps.plan.outputs.key_17 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1348,20 +1284,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_17 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 17 again (generated)
-        if: steps.plan.outputs.key_17 != '' && steps.nikatru-slot-17.outcome == 'failure'
+      - name: Pause before hand-off 17 again (generated)
+        if: steps.slot-17.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 17 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_17 != '' && steps.nikatru-slot-17.outcome == 'failure'
+      - name: Restore hand-off 17 again (generated)
+        if: steps.slot-17.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_17 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 17 (generated)
         if: steps.plan.outputs.key_17 != ''
@@ -1370,7 +1304,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_17 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 18 (generated)
-        id: nikatru-slot-18
+        id: slot-18
         if: steps.plan.outputs.key_18 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1378,20 +1312,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_18 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 18 again (generated)
-        if: steps.plan.outputs.key_18 != '' && steps.nikatru-slot-18.outcome == 'failure'
+      - name: Pause before hand-off 18 again (generated)
+        if: steps.slot-18.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 18 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_18 != '' && steps.nikatru-slot-18.outcome == 'failure'
+      - name: Restore hand-off 18 again (generated)
+        if: steps.slot-18.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_18 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 18 (generated)
         if: steps.plan.outputs.key_18 != ''
@@ -1400,7 +1332,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_18 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 19 (generated)
-        id: nikatru-slot-19
+        id: slot-19
         if: steps.plan.outputs.key_19 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1408,20 +1340,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_19 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 19 again (generated)
-        if: steps.plan.outputs.key_19 != '' && steps.nikatru-slot-19.outcome == 'failure'
+      - name: Pause before hand-off 19 again (generated)
+        if: steps.slot-19.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 19 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_19 != '' && steps.nikatru-slot-19.outcome == 'failure'
+      - name: Restore hand-off 19 again (generated)
+        if: steps.slot-19.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_19 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 19 (generated)
         if: steps.plan.outputs.key_19 != ''
@@ -1430,7 +1360,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_19 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 20 (generated)
-        id: nikatru-slot-20
+        id: slot-20
         if: steps.plan.outputs.key_20 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1438,20 +1368,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_20 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 20 again (generated)
-        if: steps.plan.outputs.key_20 != '' && steps.nikatru-slot-20.outcome == 'failure'
+      - name: Pause before hand-off 20 again (generated)
+        if: steps.slot-20.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 20 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_20 != '' && steps.nikatru-slot-20.outcome == 'failure'
+      - name: Restore hand-off 20 again (generated)
+        if: steps.slot-20.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_20 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 20 (generated)
         if: steps.plan.outputs.key_20 != ''
@@ -1460,7 +1388,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_20 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 21 (generated)
-        id: nikatru-slot-21
+        id: slot-21
         if: steps.plan.outputs.key_21 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1468,20 +1396,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_21 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 21 again (generated)
-        if: steps.plan.outputs.key_21 != '' && steps.nikatru-slot-21.outcome == 'failure'
+      - name: Pause before hand-off 21 again (generated)
+        if: steps.slot-21.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 21 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_21 != '' && steps.nikatru-slot-21.outcome == 'failure'
+      - name: Restore hand-off 21 again (generated)
+        if: steps.slot-21.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_21 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 21 (generated)
         if: steps.plan.outputs.key_21 != ''
@@ -1490,7 +1416,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_21 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 22 (generated)
-        id: nikatru-slot-22
+        id: slot-22
         if: steps.plan.outputs.key_22 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1498,20 +1424,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_22 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 22 again (generated)
-        if: steps.plan.outputs.key_22 != '' && steps.nikatru-slot-22.outcome == 'failure'
+      - name: Pause before hand-off 22 again (generated)
+        if: steps.slot-22.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 22 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_22 != '' && steps.nikatru-slot-22.outcome == 'failure'
+      - name: Restore hand-off 22 again (generated)
+        if: steps.slot-22.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_22 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 22 (generated)
         if: steps.plan.outputs.key_22 != ''
@@ -1520,7 +1444,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_22 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 23 (generated)
-        id: nikatru-slot-23
+        id: slot-23
         if: steps.plan.outputs.key_23 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1528,20 +1452,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_23 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 23 again (generated)
-        if: steps.plan.outputs.key_23 != '' && steps.nikatru-slot-23.outcome == 'failure'
+      - name: Pause before hand-off 23 again (generated)
+        if: steps.slot-23.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 23 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_23 != '' && steps.nikatru-slot-23.outcome == 'failure'
+      - name: Restore hand-off 23 again (generated)
+        if: steps.slot-23.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_23 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 23 (generated)
         if: steps.plan.outputs.key_23 != ''
@@ -1550,7 +1472,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_23 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 24 (generated)
-        id: nikatru-slot-24
+        id: slot-24
         if: steps.plan.outputs.key_24 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1558,20 +1480,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_24 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 24 again (generated)
-        if: steps.plan.outputs.key_24 != '' && steps.nikatru-slot-24.outcome == 'failure'
+      - name: Pause before hand-off 24 again (generated)
+        if: steps.slot-24.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 24 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_24 != '' && steps.nikatru-slot-24.outcome == 'failure'
+      - name: Restore hand-off 24 again (generated)
+        if: steps.slot-24.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_24 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 24 (generated)
         if: steps.plan.outputs.key_24 != ''
@@ -1580,7 +1500,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_24 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 25 (generated)
-        id: nikatru-slot-25
+        id: slot-25
         if: steps.plan.outputs.key_25 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1588,20 +1508,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_25 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 25 again (generated)
-        if: steps.plan.outputs.key_25 != '' && steps.nikatru-slot-25.outcome == 'failure'
+      - name: Pause before hand-off 25 again (generated)
+        if: steps.slot-25.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 25 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_25 != '' && steps.nikatru-slot-25.outcome == 'failure'
+      - name: Restore hand-off 25 again (generated)
+        if: steps.slot-25.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_25 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 25 (generated)
         if: steps.plan.outputs.key_25 != ''
@@ -1610,7 +1528,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_25 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 26 (generated)
-        id: nikatru-slot-26
+        id: slot-26
         if: steps.plan.outputs.key_26 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1618,20 +1536,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_26 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 26 again (generated)
-        if: steps.plan.outputs.key_26 != '' && steps.nikatru-slot-26.outcome == 'failure'
+      - name: Pause before hand-off 26 again (generated)
+        if: steps.slot-26.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 26 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_26 != '' && steps.nikatru-slot-26.outcome == 'failure'
+      - name: Restore hand-off 26 again (generated)
+        if: steps.slot-26.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_26 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 26 (generated)
         if: steps.plan.outputs.key_26 != ''
@@ -1640,7 +1556,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_26 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 27 (generated)
-        id: nikatru-slot-27
+        id: slot-27
         if: steps.plan.outputs.key_27 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1648,20 +1564,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_27 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 27 again (generated)
-        if: steps.plan.outputs.key_27 != '' && steps.nikatru-slot-27.outcome == 'failure'
+      - name: Pause before hand-off 27 again (generated)
+        if: steps.slot-27.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 27 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_27 != '' && steps.nikatru-slot-27.outcome == 'failure'
+      - name: Restore hand-off 27 again (generated)
+        if: steps.slot-27.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_27 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 27 (generated)
         if: steps.plan.outputs.key_27 != ''
@@ -1670,7 +1584,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_27 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 28 (generated)
-        id: nikatru-slot-28
+        id: slot-28
         if: steps.plan.outputs.key_28 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1678,20 +1592,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_28 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 28 again (generated)
-        if: steps.plan.outputs.key_28 != '' && steps.nikatru-slot-28.outcome == 'failure'
+      - name: Pause before hand-off 28 again (generated)
+        if: steps.slot-28.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 28 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_28 != '' && steps.nikatru-slot-28.outcome == 'failure'
+      - name: Restore hand-off 28 again (generated)
+        if: steps.slot-28.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_28 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 28 (generated)
         if: steps.plan.outputs.key_28 != ''
@@ -1700,7 +1612,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_28 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 29 (generated)
-        id: nikatru-slot-29
+        id: slot-29
         if: steps.plan.outputs.key_29 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1708,20 +1620,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_29 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 29 again (generated)
-        if: steps.plan.outputs.key_29 != '' && steps.nikatru-slot-29.outcome == 'failure'
+      - name: Pause before hand-off 29 again (generated)
+        if: steps.slot-29.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 29 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_29 != '' && steps.nikatru-slot-29.outcome == 'failure'
+      - name: Restore hand-off 29 again (generated)
+        if: steps.slot-29.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_29 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 29 (generated)
         if: steps.plan.outputs.key_29 != ''
@@ -1730,7 +1640,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_29 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 30 (generated)
-        id: nikatru-slot-30
+        id: slot-30
         if: steps.plan.outputs.key_30 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1738,20 +1648,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_30 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 30 again (generated)
-        if: steps.plan.outputs.key_30 != '' && steps.nikatru-slot-30.outcome == 'failure'
+      - name: Pause before hand-off 30 again (generated)
+        if: steps.slot-30.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 30 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_30 != '' && steps.nikatru-slot-30.outcome == 'failure'
+      - name: Restore hand-off 30 again (generated)
+        if: steps.slot-30.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_30 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 30 (generated)
         if: steps.plan.outputs.key_30 != ''
@@ -1760,7 +1668,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_30 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 31 (generated)
-        id: nikatru-slot-31
+        id: slot-31
         if: steps.plan.outputs.key_31 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1768,20 +1676,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_31 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 31 again (generated)
-        if: steps.plan.outputs.key_31 != '' && steps.nikatru-slot-31.outcome == 'failure'
+      - name: Pause before hand-off 31 again (generated)
+        if: steps.slot-31.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 31 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_31 != '' && steps.nikatru-slot-31.outcome == 'failure'
+      - name: Restore hand-off 31 again (generated)
+        if: steps.slot-31.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_31 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 31 (generated)
         if: steps.plan.outputs.key_31 != ''
@@ -1790,7 +1696,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_31 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 32 (generated)
-        id: nikatru-slot-32
+        id: slot-32
         if: steps.plan.outputs.key_32 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1798,20 +1704,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_32 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 32 again (generated)
-        if: steps.plan.outputs.key_32 != '' && steps.nikatru-slot-32.outcome == 'failure'
+      - name: Pause before hand-off 32 again (generated)
+        if: steps.slot-32.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 32 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_32 != '' && steps.nikatru-slot-32.outcome == 'failure'
+      - name: Restore hand-off 32 again (generated)
+        if: steps.slot-32.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_32 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 32 (generated)
         if: steps.plan.outputs.key_32 != ''
@@ -1820,7 +1724,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_32 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 33 (generated)
-        id: nikatru-slot-33
+        id: slot-33
         if: steps.plan.outputs.key_33 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1828,20 +1732,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_33 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 33 again (generated)
-        if: steps.plan.outputs.key_33 != '' && steps.nikatru-slot-33.outcome == 'failure'
+      - name: Pause before hand-off 33 again (generated)
+        if: steps.slot-33.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 33 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_33 != '' && steps.nikatru-slot-33.outcome == 'failure'
+      - name: Restore hand-off 33 again (generated)
+        if: steps.slot-33.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_33 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 33 (generated)
         if: steps.plan.outputs.key_33 != ''
@@ -1850,7 +1752,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_33 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 34 (generated)
-        id: nikatru-slot-34
+        id: slot-34
         if: steps.plan.outputs.key_34 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1858,20 +1760,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_34 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 34 again (generated)
-        if: steps.plan.outputs.key_34 != '' && steps.nikatru-slot-34.outcome == 'failure'
+      - name: Pause before hand-off 34 again (generated)
+        if: steps.slot-34.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 34 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_34 != '' && steps.nikatru-slot-34.outcome == 'failure'
+      - name: Restore hand-off 34 again (generated)
+        if: steps.slot-34.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_34 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 34 (generated)
         if: steps.plan.outputs.key_34 != ''
@@ -1880,7 +1780,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_34 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 35 (generated)
-        id: nikatru-slot-35
+        id: slot-35
         if: steps.plan.outputs.key_35 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1888,20 +1788,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_35 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 35 again (generated)
-        if: steps.plan.outputs.key_35 != '' && steps.nikatru-slot-35.outcome == 'failure'
+      - name: Pause before hand-off 35 again (generated)
+        if: steps.slot-35.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 35 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_35 != '' && steps.nikatru-slot-35.outcome == 'failure'
+      - name: Restore hand-off 35 again (generated)
+        if: steps.slot-35.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_35 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 35 (generated)
         if: steps.plan.outputs.key_35 != ''
@@ -1910,7 +1808,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_35 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 36 (generated)
-        id: nikatru-slot-36
+        id: slot-36
         if: steps.plan.outputs.key_36 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1918,20 +1816,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_36 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 36 again (generated)
-        if: steps.plan.outputs.key_36 != '' && steps.nikatru-slot-36.outcome == 'failure'
+      - name: Pause before hand-off 36 again (generated)
+        if: steps.slot-36.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 36 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_36 != '' && steps.nikatru-slot-36.outcome == 'failure'
+      - name: Restore hand-off 36 again (generated)
+        if: steps.slot-36.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_36 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 36 (generated)
         if: steps.plan.outputs.key_36 != ''
@@ -1940,7 +1836,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_36 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 37 (generated)
-        id: nikatru-slot-37
+        id: slot-37
         if: steps.plan.outputs.key_37 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1948,20 +1844,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_37 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 37 again (generated)
-        if: steps.plan.outputs.key_37 != '' && steps.nikatru-slot-37.outcome == 'failure'
+      - name: Pause before hand-off 37 again (generated)
+        if: steps.slot-37.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 37 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_37 != '' && steps.nikatru-slot-37.outcome == 'failure'
+      - name: Restore hand-off 37 again (generated)
+        if: steps.slot-37.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_37 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 37 (generated)
         if: steps.plan.outputs.key_37 != ''
@@ -1970,7 +1864,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_37 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 38 (generated)
-        id: nikatru-slot-38
+        id: slot-38
         if: steps.plan.outputs.key_38 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -1978,20 +1872,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_38 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 38 again (generated)
-        if: steps.plan.outputs.key_38 != '' && steps.nikatru-slot-38.outcome == 'failure'
+      - name: Pause before hand-off 38 again (generated)
+        if: steps.slot-38.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 38 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_38 != '' && steps.nikatru-slot-38.outcome == 'failure'
+      - name: Restore hand-off 38 again (generated)
+        if: steps.slot-38.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_38 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 38 (generated)
         if: steps.plan.outputs.key_38 != ''
@@ -2000,7 +1892,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_38 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 39 (generated)
-        id: nikatru-slot-39
+        id: slot-39
         if: steps.plan.outputs.key_39 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2008,20 +1900,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_39 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 39 again (generated)
-        if: steps.plan.outputs.key_39 != '' && steps.nikatru-slot-39.outcome == 'failure'
+      - name: Pause before hand-off 39 again (generated)
+        if: steps.slot-39.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 39 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_39 != '' && steps.nikatru-slot-39.outcome == 'failure'
+      - name: Restore hand-off 39 again (generated)
+        if: steps.slot-39.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_39 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 39 (generated)
         if: steps.plan.outputs.key_39 != ''
@@ -2030,7 +1920,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_39 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 40 (generated)
-        id: nikatru-slot-40
+        id: slot-40
         if: steps.plan.outputs.key_40 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2038,20 +1928,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_40 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 40 again (generated)
-        if: steps.plan.outputs.key_40 != '' && steps.nikatru-slot-40.outcome == 'failure'
+      - name: Pause before hand-off 40 again (generated)
+        if: steps.slot-40.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 40 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_40 != '' && steps.nikatru-slot-40.outcome == 'failure'
+      - name: Restore hand-off 40 again (generated)
+        if: steps.slot-40.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_40 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 40 (generated)
         if: steps.plan.outputs.key_40 != ''
@@ -2060,7 +1948,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_40 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 41 (generated)
-        id: nikatru-slot-41
+        id: slot-41
         if: steps.plan.outputs.key_41 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2068,20 +1956,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_41 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 41 again (generated)
-        if: steps.plan.outputs.key_41 != '' && steps.nikatru-slot-41.outcome == 'failure'
+      - name: Pause before hand-off 41 again (generated)
+        if: steps.slot-41.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 41 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_41 != '' && steps.nikatru-slot-41.outcome == 'failure'
+      - name: Restore hand-off 41 again (generated)
+        if: steps.slot-41.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_41 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 41 (generated)
         if: steps.plan.outputs.key_41 != ''
@@ -2090,7 +1976,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_41 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 42 (generated)
-        id: nikatru-slot-42
+        id: slot-42
         if: steps.plan.outputs.key_42 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2098,20 +1984,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_42 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 42 again (generated)
-        if: steps.plan.outputs.key_42 != '' && steps.nikatru-slot-42.outcome == 'failure'
+      - name: Pause before hand-off 42 again (generated)
+        if: steps.slot-42.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 42 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_42 != '' && steps.nikatru-slot-42.outcome == 'failure'
+      - name: Restore hand-off 42 again (generated)
+        if: steps.slot-42.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_42 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 42 (generated)
         if: steps.plan.outputs.key_42 != ''
@@ -2120,7 +2004,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_42 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 43 (generated)
-        id: nikatru-slot-43
+        id: slot-43
         if: steps.plan.outputs.key_43 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2128,20 +2012,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_43 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 43 again (generated)
-        if: steps.plan.outputs.key_43 != '' && steps.nikatru-slot-43.outcome == 'failure'
+      - name: Pause before hand-off 43 again (generated)
+        if: steps.slot-43.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 43 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_43 != '' && steps.nikatru-slot-43.outcome == 'failure'
+      - name: Restore hand-off 43 again (generated)
+        if: steps.slot-43.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_43 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 43 (generated)
         if: steps.plan.outputs.key_43 != ''
@@ -2150,7 +2032,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_43 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 44 (generated)
-        id: nikatru-slot-44
+        id: slot-44
         if: steps.plan.outputs.key_44 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2158,20 +2040,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_44 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 44 again (generated)
-        if: steps.plan.outputs.key_44 != '' && steps.nikatru-slot-44.outcome == 'failure'
+      - name: Pause before hand-off 44 again (generated)
+        if: steps.slot-44.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 44 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_44 != '' && steps.nikatru-slot-44.outcome == 'failure'
+      - name: Restore hand-off 44 again (generated)
+        if: steps.slot-44.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_44 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 44 (generated)
         if: steps.plan.outputs.key_44 != ''
@@ -2180,7 +2060,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_44 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 45 (generated)
-        id: nikatru-slot-45
+        id: slot-45
         if: steps.plan.outputs.key_45 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2188,20 +2068,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_45 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 45 again (generated)
-        if: steps.plan.outputs.key_45 != '' && steps.nikatru-slot-45.outcome == 'failure'
+      - name: Pause before hand-off 45 again (generated)
+        if: steps.slot-45.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 45 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_45 != '' && steps.nikatru-slot-45.outcome == 'failure'
+      - name: Restore hand-off 45 again (generated)
+        if: steps.slot-45.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_45 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 45 (generated)
         if: steps.plan.outputs.key_45 != ''
@@ -2210,7 +2088,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_45 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 46 (generated)
-        id: nikatru-slot-46
+        id: slot-46
         if: steps.plan.outputs.key_46 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2218,20 +2096,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_46 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 46 again (generated)
-        if: steps.plan.outputs.key_46 != '' && steps.nikatru-slot-46.outcome == 'failure'
+      - name: Pause before hand-off 46 again (generated)
+        if: steps.slot-46.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 46 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_46 != '' && steps.nikatru-slot-46.outcome == 'failure'
+      - name: Restore hand-off 46 again (generated)
+        if: steps.slot-46.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_46 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 46 (generated)
         if: steps.plan.outputs.key_46 != ''
@@ -2240,7 +2116,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_46 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 47 (generated)
-        id: nikatru-slot-47
+        id: slot-47
         if: steps.plan.outputs.key_47 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2248,20 +2124,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_47 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 47 again (generated)
-        if: steps.plan.outputs.key_47 != '' && steps.nikatru-slot-47.outcome == 'failure'
+      - name: Pause before hand-off 47 again (generated)
+        if: steps.slot-47.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 47 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_47 != '' && steps.nikatru-slot-47.outcome == 'failure'
+      - name: Restore hand-off 47 again (generated)
+        if: steps.slot-47.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_47 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 47 (generated)
         if: steps.plan.outputs.key_47 != ''
@@ -2359,7 +2233,7 @@ jobs:
           NIKATRU_RESULTS: resolve=${{ needs.resolve.result }}
         run: python3 .github/nikatru/report.py plan .github/nikatru/update-goldens-auto.json
       - name: Restore hand-off 0 (generated)
-        id: nikatru-slot-0
+        id: slot-0
         if: steps.plan.outputs.key_0 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2367,20 +2241,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_0 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 0 again (generated)
-        if: steps.plan.outputs.key_0 != '' && steps.nikatru-slot-0.outcome == 'failure'
+      - name: Pause before hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 0 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_0 != '' && steps.nikatru-slot-0.outcome == 'failure'
+      - name: Restore hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_0 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 0 (generated)
         if: steps.plan.outputs.key_0 != ''
@@ -2389,7 +2261,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 1 (generated)
-        id: nikatru-slot-1
+        id: slot-1
         if: steps.plan.outputs.key_1 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2397,20 +2269,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_1 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 1 again (generated)
-        if: steps.plan.outputs.key_1 != '' && steps.nikatru-slot-1.outcome == 'failure'
+      - name: Pause before hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 1 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_1 != '' && steps.nikatru-slot-1.outcome == 'failure'
+      - name: Restore hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_1 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 1 (generated)
         if: steps.plan.outputs.key_1 != ''
@@ -2419,7 +2289,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 2 (generated)
-        id: nikatru-slot-2
+        id: slot-2
         if: steps.plan.outputs.key_2 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2427,20 +2297,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_2 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 2 again (generated)
-        if: steps.plan.outputs.key_2 != '' && steps.nikatru-slot-2.outcome == 'failure'
+      - name: Pause before hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 2 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_2 != '' && steps.nikatru-slot-2.outcome == 'failure'
+      - name: Restore hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_2 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 2 (generated)
         if: steps.plan.outputs.key_2 != ''
@@ -2449,7 +2317,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 3 (generated)
-        id: nikatru-slot-3
+        id: slot-3
         if: steps.plan.outputs.key_3 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2457,20 +2325,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_3 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 3 again (generated)
-        if: steps.plan.outputs.key_3 != '' && steps.nikatru-slot-3.outcome == 'failure'
+      - name: Pause before hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 3 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_3 != '' && steps.nikatru-slot-3.outcome == 'failure'
+      - name: Restore hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_3 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 3 (generated)
         if: steps.plan.outputs.key_3 != ''
@@ -2552,7 +2418,7 @@ jobs:
           NIKATRU_RESULTS: regenerate=${{ needs.regenerate.result }}
         run: python3 .github/nikatru/report.py plan .github/nikatru/update-goldens-auto.json
       - name: Restore hand-off 0 (generated)
-        id: nikatru-slot-0
+        id: slot-0
         if: steps.plan.outputs.key_0 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2560,20 +2426,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_0 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 0 again (generated)
-        if: steps.plan.outputs.key_0 != '' && steps.nikatru-slot-0.outcome == 'failure'
+      - name: Pause before hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 0 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_0 != '' && steps.nikatru-slot-0.outcome == 'failure'
+      - name: Restore hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_0 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 0 (generated)
         if: steps.plan.outputs.key_0 != ''
@@ -2582,7 +2446,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 1 (generated)
-        id: nikatru-slot-1
+        id: slot-1
         if: steps.plan.outputs.key_1 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2590,20 +2454,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_1 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 1 again (generated)
-        if: steps.plan.outputs.key_1 != '' && steps.nikatru-slot-1.outcome == 'failure'
+      - name: Pause before hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 1 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_1 != '' && steps.nikatru-slot-1.outcome == 'failure'
+      - name: Restore hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_1 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 1 (generated)
         if: steps.plan.outputs.key_1 != ''
@@ -2612,7 +2474,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 2 (generated)
-        id: nikatru-slot-2
+        id: slot-2
         if: steps.plan.outputs.key_2 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2620,20 +2482,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_2 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 2 again (generated)
-        if: steps.plan.outputs.key_2 != '' && steps.nikatru-slot-2.outcome == 'failure'
+      - name: Pause before hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 2 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_2 != '' && steps.nikatru-slot-2.outcome == 'failure'
+      - name: Restore hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_2 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 2 (generated)
         if: steps.plan.outputs.key_2 != ''
@@ -2642,7 +2502,7 @@ jobs:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Restore hand-off 3 (generated)
-        id: nikatru-slot-3
+        id: slot-3
         if: steps.plan.outputs.key_3 != ''
         timeout-minutes: 1
         continue-on-error: true
@@ -2650,20 +2510,18 @@ jobs:
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_3 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Wait 20 s before restoring hand-off 3 again (generated)
-        if: steps.plan.outputs.key_3 != '' && steps.nikatru-slot-3.outcome == 'failure'
+      - name: Pause before hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
         run: sleep 20
-      - name: Restore hand-off 3 again, as its first download failed (generated)
-        if: steps.plan.outputs.key_3 != '' && steps.nikatru-slot-3.outcome == 'failure'
+      - name: Restore hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
         timeout-minutes: 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .nikatru-detail
           key: ${{ steps.plan.outputs.key_3 }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: File hand-off 3 (generated)
         if: steps.plan.outputs.key_3 != ''
