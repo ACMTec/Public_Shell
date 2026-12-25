@@ -170,7 +170,7 @@ jobs:
     name: The instants and the Worker set
     if: ${{ inputs.through == '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 16
     permissions:
       contents: read
     outputs:
@@ -194,9 +194,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -358,7 +375,7 @@ jobs:
     name: ${{ matrix.worker }} Worker at ${{ matrix.instant }}
     needs: [nikatru-pin, plan, nikatru-detail-keys]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 21
     permissions:
       contents: read
     strategy:
@@ -373,7 +390,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -386,9 +403,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -519,7 +553,7 @@ jobs:
     name: ${{ matrix.worker }} at 03:15Z today (the night shard)
     needs: [nikatru-pin, plan, nikatru-detail-keys]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 21
     permissions:
       contents: read
     strategy:
@@ -532,7 +566,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -545,9 +579,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -682,7 +733,7 @@ jobs:
     name: The stamped brick Worker at ${{ matrix.instant }}
     needs: [nikatru-pin, plan, nikatru-detail-keys]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 26
     permissions:
       contents: read
     strategy:
@@ -693,7 +744,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -706,9 +757,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -872,7 +940,7 @@ jobs:
     name: The stamped brick app at ${{ matrix.instant }}
     needs: [nikatru-pin, plan, nikatru-detail-keys]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 26
     permissions:
       contents: read
     strategy:
@@ -883,7 +951,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -896,9 +964,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1058,7 +1143,7 @@ jobs:
     name: The tooling suites at ${{ matrix.instant }} (shard ${{ matrix.shard }})
     needs: [nikatru-pin, plan, nikatru-detail-keys]
     runs-on: ubuntu-24.04
-    timeout-minutes: 43
+    timeout-minutes: 59
     permissions:
       contents: read
     strategy:
@@ -1084,9 +1169,27 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1256,7 +1359,7 @@ jobs:
     name: The Dart workspace (${{ matrix.group }}) at ${{ matrix.instant }}
     needs: [nikatru-pin, plan, nikatru-detail-keys]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 36
     permissions:
       contents: read
     strategy:
@@ -1268,7 +1371,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1281,9 +1384,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1457,7 +1577,7 @@ jobs:
     name: The clock-reading guards on the real tree at now+${{ matrix.days }}d
     if: ${{ ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.instant == '') && inputs.through == '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 32
+    timeout-minutes: 48
     permissions:
       contents: read
       issues: read
@@ -1484,9 +1604,27 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1619,7 +1757,7 @@ jobs:
     name: The suites that read a dated file, at now+1d, +2d and +7d (leg ${{ matrix.leg }} of 12)
     if: ${{ ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.instant == '') && inputs.through == '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 96
     permissions:
       contents: read
     strategy:
@@ -1644,9 +1782,27 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1768,7 +1924,7 @@ jobs:
     name: The daily drill's first day
     if: ${{ inputs.through != '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 16
     permissions:
       contents: read
     outputs:
@@ -1789,9 +1945,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1871,7 +2044,7 @@ jobs:
     needs: [nikatru-pin, drill-day, nikatru-detail-keys]
     if: ${{ inputs.through != '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 135
+    timeout-minutes: 151
     permissions:
       contents: read
       issues: read
@@ -1898,9 +2071,27 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -2060,7 +2251,7 @@ jobs:
     needs: [nikatru-pin, drill-day, nikatru-detail-keys]
     if: ${{ inputs.through != '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 135
+    timeout-minutes: 151
     permissions:
       contents: read
     strategy:
@@ -2085,9 +2276,27 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}

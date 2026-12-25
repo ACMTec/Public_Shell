@@ -186,29 +186,24 @@ jobs:
       sha: ${{ steps.verdict.outputs.sha }}
     steps:
       - name: Check out the private tree (generated)
-        id: nikatru-tree-1
-        timeout-minutes: 4
-        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
           fetch-depth: 20
-          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
-          persist-credentials: false
-      - name: Stop the git that nikatru-tree-1 left running (generated)
-        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
-        continue-on-error: true
-        shell: bash
-        working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
-      - name: Check out the private tree, second try (generated)
-        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 20
+          filter: blob:limit=32k
+          sparse-checkout: |
+            .github
+            shell/.github
+            contracts
+            services/gh-bridge
+            tooling/app-yaml
+            tooling/ci
+            tooling/generated
+            tooling/kit
+            tooling/lib
+            tooling/ops
+            tooling/scripts
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -288,7 +283,7 @@ jobs:
     name: Derive the app set from the pub workspace
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 16
     needs: [nikatru-pin, gate]
     outputs:
       apps: ${{ steps.workspace.outputs.apps }}
@@ -310,9 +305,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.gate.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -440,7 +452,7 @@ jobs:
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
     runs-on: ubuntu-24.04
     environment: signing
-    timeout-minutes: 109
+    timeout-minutes: 115
     needs: [nikatru-pin, prepare]
     strategy:
       fail-fast: false
@@ -454,7 +466,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -467,9 +479,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.prepare.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -698,7 +727,8 @@ jobs:
           project="${RUNNER_TEMP}/snapcraft-${APP}"
           collected="${GITHUB_WORKSPACE}/apps/${APP}/build/linux/snap/${APP}.snap"
           cd "$project"
-          sudo snapcraft pack --destructive-mode
+          # why: SNAPCRAFT_BUILD_INFO=1 writes snap/manifest.yaml, which the licence step below reads out of the packed snap.
+          sudo env SNAPCRAFT_BUILD_INFO=1 snapcraft pack --destructive-mode
           count="$(find "$project" -maxdepth 1 -type f -name '*.snap' | wc -l)"
           if [ "$count" -ne 1 ]; then
             echo "FAIL snapcraft exited 0 and left ${count} .snap file(s) in ${project}; exactly one is required." >&2
@@ -711,13 +741,22 @@ jobs:
           sudo chown "$(id -u):$(id -g)" "$collected"
           ls -l "$collected"
           NIKATRU_QUIET_EOF
+      - name: Every package in the amd64 snap has a licence somebody read
+        timeout-minutes: 2
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.14 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          bash tooling/ci/snap-staged-licences.sh amd64
+          NIKATRU_QUIET_EOF
       - name: The .snap is inside its size budget
         timeout-minutes: 1
         env:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.14 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.15 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-app-size-budget.mjs --channel linux-snap --artifact apps/"${APP}"/build/linux/snap/"${APP}".snap
           NIKATRU_QUIET_EOF
       - name: The packed snap loads only libraries it carries (ldd on the primed binary)
@@ -726,7 +765,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.15 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.16 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           bash tooling/ci/snap-primed-libs.sh
           NIKATRU_QUIET_EOF
       - name: Prepare the Android upload key
@@ -739,7 +778,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.16 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.17 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/android-signing.mjs --app "${APP}" --channel android-play --github-output "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
       - name: Build android (apk — sideloadable build proof)
@@ -755,7 +794,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.17 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.18 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/flutter-release-build.mjs "${APP}" apk android-play
           NIKATRU_QUIET_EOF
       - name: Build android (aab — the Google Play artifact)
@@ -772,7 +811,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.18 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.19 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/flutter-release-build.mjs "${APP}" appbundle android-play
           NIKATRU_QUIET_EOF
       - name: Stamp the .aab with the channel its build compiled in
@@ -780,7 +819,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.19 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.20 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/stamp-channel.mjs --channel android-play --build-step build_aab apps/"${APP}"/build/app/outputs/bundle/release/*.aab
           NIKATRU_QUIET_EOF
       - name: Prepare the apps.gov.in signing key (its own key, never the upload key)
@@ -793,7 +832,7 @@ jobs:
           APPSGOVIN_KEY_PASSWORD: ${{ secrets.APPSGOVIN_KEY_PASSWORD }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.20 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.21 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           scratch="${RUNNER_TEMP}/apps-gov-in-signing.env"
           : > "$scratch"
@@ -823,7 +862,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.21 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.22 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           bash tooling/ci/steps/apps-gov-in-apk.sh set-aside
           NIKATRU_QUIET_EOF
       - name: Build android (apk — apps.gov.in, its own key, sells on the India rail)
@@ -840,7 +879,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.22 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.23 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/flutter-release-build.mjs "${APP}" apk apps-gov-in
           NIKATRU_QUIET_EOF
       - name: Take the apps.gov.in .apk out, and put the Play .apk back
@@ -850,7 +889,7 @@ jobs:
           BUILD_NAME: ${{ steps.ver.outputs.release_line }}.${{ github.run_number }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.23 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.24 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           bash tooling/ci/steps/apps-gov-in-apk.sh take-out
           NIKATRU_QUIET_EOF
       - name: Collect the apps.gov.in .apk's unstripped native libraries for the crash sink
@@ -858,7 +897,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.24 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.25 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           src="apps/${APP}/build/app/intermediates/merged_native_libs/release"
           dest="apps/${APP}/build/native-symbols/android-apk-apps-gov-in"
@@ -881,7 +920,7 @@ jobs:
           APK: ${{ steps.agi_apk.outputs.apk }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.25 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.26 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/stamp-channel.mjs --channel apps-gov-in --build-step build_apk_agi "$APK"
           NIKATRU_QUIET_EOF
       - name: Stage symbols-${{ matrix.app }}-linux-android for this run's later jobs (generated)
@@ -921,7 +960,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.27 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.28 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-artifact-signed.mjs apps/"${APP}"/build/app/outputs/bundle/release/app-release.aab
           NIKATRU_QUIET_EOF
       - name: Every artifact this lane claims exists, and is not empty
@@ -929,7 +968,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.28 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.29 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-artifact-shape.mjs --app "${APP}" --platform linux_web_android
           NIKATRU_QUIET_EOF
       - name: Every native library is aligned for a 16 KB memory page
@@ -937,7 +976,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.29 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.30 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node --single-threaded tooling/ci/assert-elf-page-alignment.mjs apps/"${APP}"/build/app/outputs/bundle/release/app-release.aab
           NIKATRU_QUIET_EOF
       - name: Dump the .aab's merged permissions, cross-checked against the Play .apk
@@ -946,7 +985,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.30 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.31 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/dump-aab-permissions.mjs --aab apps/"${APP}"/build/app/outputs/bundle/release/app-release.aab --apk apps/"${APP}"/build/app/outputs/flutter-apk/app-release.apk --out "${RUNNER_TEMP}"/android-permissions.json --run-id ${{ github.run_id }} --commit "${NIKATRU_SHA}" --artifact store-"${APP}"-android-aab-${{ env.ANDROID_SIGNING_POSTURE }}
           NIKATRU_QUIET_EOF
       - name: The Data safety merged set equals this build's .aab
@@ -954,7 +993,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.31 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.32 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-play-declarations.mjs --merged-dump "${RUNNER_TEMP}"/android-permissions.json --app "${APP}"
           NIKATRU_QUIET_EOF
       - name: The built .apk passes the static apps.gov.in VAPT items
@@ -963,14 +1002,14 @@ jobs:
           VAPT_APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.33 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.34 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-android-vapt-manifest.mjs
           NIKATRU_QUIET_EOF
       - name: Install glitchtip-cli (pinned by version AND by digest)
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.34 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.35 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/install-pinned-tool.mjs glitchtip-cli --out "$RUNNER_TEMP"
           NIKATRU_QUIET_EOF
       - name: Upload the native debug symbols to GlitchTip
@@ -981,7 +1020,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.35 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.36 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           gt_org="$(node -p "require('./tooling/ops/glitchtip-project.json').org")"
           gt_project="$(node -p "require('./tooling/ops/glitchtip-project.json').project")"
@@ -1000,7 +1039,7 @@ jobs:
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.37 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.38 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           echo "builds, Play checks and the native-symbols upload passed"
           NIKATRU_QUIET_EOF
       - name: The apps.gov.in .apk passes the static apps.gov.in VAPT items
@@ -1009,21 +1048,21 @@ jobs:
           VAPT_APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.38 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.39 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-android-vapt-manifest.mjs
           NIKATRU_QUIET_EOF
       - name: The apps.gov.in .apk's native libraries are aligned for a 16 KB memory page
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.39 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.40 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node --single-threaded tooling/ci/assert-elf-page-alignment.mjs ${{ steps.agi_apk.outputs.apk }}
           NIKATRU_QUIET_EOF
       - name: The apps.gov.in listing media is still the derivation of the Play set
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.40 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.41 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node --single-threaded tooling/ci/assert-apps-gov-in-media.mjs
           NIKATRU_QUIET_EOF
       - name: The apps.gov.in .apk — its signer against the pin, its minSdk against the form
@@ -1032,7 +1071,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.41 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.42 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-apps-gov-in-apk.mjs --apk ${{ steps.agi_apk.outputs.apk }} --app "${APP}" --posture ${{ steps.agi_key.outputs.posture }} --kit-dir "${RUNNER_TEMP}"/apps-gov-in-upload-kit
           NIKATRU_QUIET_EOF
       - name: The apps.gov.in .apk is within its size budget
@@ -1041,7 +1080,7 @@ jobs:
           APK: ${{ steps.agi_apk.outputs.apk }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.42 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.43 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-artifact-size.mjs --app "$APP" --channel apps-gov-in "$APK"
           NIKATRU_QUIET_EOF
       - name: Verify private main's composite actions are the checked-out tree (generated)
@@ -1071,7 +1110,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.44 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.45 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           API_LEVEL="$(node tooling/ci/native-device-levels.mjs android --app "$APP" --level targetSdk)"
           echo "api_level=$API_LEVEL" >> "$GITHUB_OUTPUT"
@@ -1086,7 +1125,7 @@ jobs:
           API_LEVEL: ${{ steps.rl_boot.outputs.api_level }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.45 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.46 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/smoke/release-launch/launch.mjs --launch-channel apps-gov-in --app "$APP" --api "$API_LEVEL" --artifact "$AGI_APK" --out "$RUNNER_TEMP/release-launch"
           NIKATRU_QUIET_EOF
       - name: Stage ${{ steps.agi_verify.outputs.artifact_name }} for this run's later jobs (generated)
@@ -1204,7 +1243,7 @@ jobs:
           AGI_APK: ${{ steps.agi_apk.outputs.apk }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.54 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.55 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/smoke/release-launch/force-update-wall.mjs --app "$APP" --artifact "$AGI_APK" --out "$RUNNER_TEMP/release-launch"
           NIKATRU_QUIET_EOF
       - name: The force-update wall's red control (floor NOT raised → no wall, exit 1)
@@ -1215,7 +1254,7 @@ jobs:
           AGI_APK: ${{ steps.agi_apk.outputs.apk }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.55 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.56 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/smoke/release-launch/force-update-wall.mjs --app "$APP" --artifact "$AGI_APK" \
             --out "$RUNNER_TEMP/release-launch" --control floor-not-raised | tee "$RUNNER_TEMP/fuw-control.txt"
@@ -1234,7 +1273,7 @@ jobs:
           PINNED_TOOL_GITHUB_TOKEN: ${{ github.token }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.56 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.57 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/install-pinned-tool.mjs bundletool --out "$RUNNER_TEMP/bundletool"
           NIKATRU_QUIET_EOF
       - name: Say why the Play release launch is skipped (no upload key in this run)
@@ -1243,7 +1282,7 @@ jobs:
           POSTURE: ${{ env.ANDROID_SIGNING_POSTURE }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.57 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.58 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           echo "::notice title=release launch android-play::SKIPPED, signing posture '${POSTURE:-unset}' is not release-signed, so no pinned key can sign the universal .apk"
           NIKATRU_QUIET_EOF
       - name: Launch the Play release once (universal .apk from the signed .aab)
@@ -1259,7 +1298,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.58 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.59 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           node tooling/smoke/release-launch/launch.mjs --launch-channel android-play --app "$APP" --api "$API_LEVEL" --signer upload --bundletool "$RUNNER_TEMP/bundletool/bundletool.jar" --artifact "apps/$APP/build/app/outputs/bundle/release/app-release.aab" --out "$RUNNER_TEMP/release-launch"
           NIKATRU_QUIET_EOF
@@ -1272,7 +1311,7 @@ jobs:
           API_LEVEL: ${{ steps.rl_boot.outputs.api_level }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.59 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.60 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           node tooling/smoke/release-launch/launch.mjs --launch-channel android-play --app "$APP" --api "$API_LEVEL" --signer throwaway --expect gate --bundletool "$RUNNER_TEMP/bundletool/bundletool.jar" --artifact "apps/$APP/build/app/outputs/bundle/release/app-release.aab" --out "$RUNNER_TEMP/release-launch/foreign-signed-control"
           NIKATRU_QUIET_EOF
@@ -1314,7 +1353,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.62 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.63 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/smoke/release-launch/launch.mjs --launch-channel linux-snap --app "$APP" --artifact "apps/$APP/build/linux/snap/$APP.snap" --out "$RUNNER_TEMP/release-launch"
           NIKATRU_QUIET_EOF
       - name: Stage store-${{ matrix.app }}-linux-snap for this run's later jobs (generated)
@@ -1351,7 +1390,7 @@ jobs:
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.64 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.65 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           "${BOOT_EMULATOR_ADB:-adb}" emu kill || echo "emulator already gone"
           NIKATRU_QUIET_EOF
       - name: Store ci-proof-release-launch-${{ matrix.app }}-linux-android in the bridge's private home (generated)
@@ -1399,7 +1438,7 @@ jobs:
           POSTURE: ${{ steps.agi_key.outputs.posture }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.67 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_web_android.68 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           if [ -z "${KEY_FILE}" ]; then
             echo "no apps.gov.in keystore was written (posture ${POSTURE:-not exported}): nothing to remove"
@@ -1439,7 +1478,7 @@ jobs:
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
     runs-on: ubuntu-24.04
     environment: signing
-    timeout-minutes: 55
+    timeout-minutes: 61
     needs: [nikatru-pin, prepare]
     permissions:
       contents: read
@@ -1454,7 +1493,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1467,9 +1506,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.prepare.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1783,7 +1839,7 @@ jobs:
     name: Windows
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 41
     needs: [nikatru-pin, prepare]
     strategy:
       fail-fast: false
@@ -1797,7 +1853,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1810,9 +1866,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.prepare.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -2829,7 +2902,8 @@ jobs:
           project="${RUNNER_TEMP}/snapcraft-${APP}"
           collected="${GITHUB_WORKSPACE}/apps/${APP}/build/linux/snap/${APP}-arm64.snap"
           cd "$project"
-          sudo snapcraft pack --destructive-mode
+          # why: SNAPCRAFT_BUILD_INFO=1 writes snap/manifest.yaml, which the licence step below reads out of the packed snap.
+          sudo env SNAPCRAFT_BUILD_INFO=1 snapcraft pack --destructive-mode
           count="$(find "$project" -maxdepth 1 -type f -name '*_arm64.snap' | wc -l)"
           if [ "$count" -ne 1 ]; then
             echo "FAIL snapcraft exited 0 and left ${count} arm64 .snap file(s) in ${project}; exactly one is required." >&2
@@ -2842,13 +2916,22 @@ jobs:
           sudo chown "$(id -u):$(id -g)" "$collected"
           ls -l "$collected"
           NIKATRU_QUIET_EOF
+      - name: Every package in the arm64 snap has a licence somebody read
+        timeout-minutes: 2
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.12 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          bash tooling/ci/snap-staged-licences.sh arm64
+          NIKATRU_QUIET_EOF
       - name: The arm64 .snap is inside its size budget
         timeout-minutes: 1
         env:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.12 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.13 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-app-size-budget.mjs --channel linux-snap --artifact apps/"${APP}"/build/linux/snap/"${APP}"-arm64.snap
           NIKATRU_QUIET_EOF
       - name: The packed snap loads only libraries it carries (ldd on the primed binary)
@@ -2858,7 +2941,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.13 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.14 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           bash tooling/ci/snap-primed-libs.sh
           NIKATRU_QUIET_EOF
       - name: Launch the packed arm64 snap once (snap install --dangerous, under Xvfb)
@@ -2868,7 +2951,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.14 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.15 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/smoke/release-launch/launch.mjs --launch-channel linux-snap --app "$APP" --artifact "apps/$APP/build/linux/snap/$APP-arm64.snap" --out "$RUNNER_TEMP/release-launch"
           NIKATRU_QUIET_EOF
       - name: Store ci-proof-release-launch-${{ matrix.app }}-linux-arm64 in the bridge's private home (generated)
@@ -2889,7 +2972,7 @@ jobs:
           APP: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.16 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.linux_arm64.17 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-artifact-shape.mjs --app "${APP}" --platform linux-artifacts --arch arm64
           NIKATRU_QUIET_EOF
       - name: Stage store-${{ matrix.app }}-linux-snap-arm64 for this run's later jobs (generated)
@@ -2946,7 +3029,7 @@ jobs:
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
     runs-on: macos-26
     environment: signing
-    timeout-minutes: 44
+    timeout-minutes: 50
     needs: [nikatru-pin, prepare]
     strategy:
       fail-fast: false
@@ -2962,7 +3045,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -2975,9 +3058,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.prepare.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -3553,11 +3653,196 @@ jobs:
           key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-build-platforms.apple.${{ strategy.job-index }}
           enableCrossOsArchive: true
 
+  send_checks:
+    name: What the real send would refuse
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
+    needs: [nikatru-pin, gate, prepare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 66
+    env:
+      APP: subscriptiontracker
+      ASK: ${{ (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') != 'tag' && inputs.worker_slot == '' && 'yes' || 'no' }}
+    steps:
+      - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+          filter: blob:limit=300k
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+          filter: blob:limit=300k
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+          filter: blob:limit=300k
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Name the private commit (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_P_BASE_SHA: ${{ github.event.client_payload.base_sha }}
+          NIKATRU_P_BASE_REF: ${{ github.event.client_payload.base_ref }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_PR_CREATED_AT: ${{ github.event.client_payload.pr_created_at }}
+          NIKATRU_P_DRAFT: ${{ github.event.client_payload.draft }}
+          NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          if [ "$NIKATRU_P_EVENT" = pull_request ]; then
+            set -- $(git cat-file -p HEAD | sed -n '1,/^$/s/^parent //p')
+            if [ "${2:-}" != "$NIKATRU_P_SHA" ]; then
+              echo "::error::the checked-out merge of PR #$NIKATRU_P_PR is not the merge of the dispatched head $NIKATRU_P_SHA (its second parent is ${2:-none}); the nikatru-pin job pins it — re-run the whole workflow, not this job"
+              exit 1
+            fi
+          fi
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
+      - name: Check out this shell repository's own step wrapper and reporter (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: .nikatru-shell
+          sparse-checkout: .github/nikatru
+          persist-credentials: false
+      - name: Stage the shell's own copies outside the private checkout (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+        run: |
+          rm -rf ../.nikatru-shell
+          mv .nikatru-shell/.github/nikatru ../.nikatru-shell
+          rm -rf .nikatru-shell
+          py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+          "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" derive
+      - name: Check out private main's composite actions (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: refs/heads/main
+          path: .nikatru-trusted
+          sparse-checkout: .github/actions
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Keep private main's composite actions out of the branch's tree (generated)
+        id: nikatru-trusted-tree
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          NIKATRU_TRUSTED_GIT="$(command -v git)"; case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::git does not resolve to an absolute path ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          main="$(git -C .nikatru-trusted rev-parse HEAD:.github/actions)"
+          if [ -z "$tree" ] || [ "$tree" != "$main" ]; then echo "::error::.nikatru-trusted: the working tree ($tree) is not private main's .github/actions ($main)"; exit 1; fi
+          rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: Verify private main's composite actions are the checked-out tree (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
+          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
+        run: |
+          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
+      - uses: ./.nikatru-trusted/.github/actions/setup-node
+        env:
+          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: The real send to Google Play would refuse nothing
+        if: ${{ !cancelled() && env.ASK == 'yes' }}
+        timeout-minutes: 12
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.send_checks.3 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/real-submission-refusals.mjs --refuse --workflow .github/workflows/submit-play.yml --app "$APP"
+          NIKATRU_QUIET_EOF
+      - name: The real send to the App Store and the Mac App Store would refuse nothing
+        if: ${{ !cancelled() && env.ASK == 'yes' }}
+        timeout-minutes: 12
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.send_checks.4 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/real-submission-refusals.mjs --refuse --workflow .github/workflows/submit-appstore.yml --app "$APP"
+          NIKATRU_QUIET_EOF
+      - name: The real send to the Microsoft Store would refuse nothing
+        if: ${{ !cancelled() && env.ASK == 'yes' }}
+        timeout-minutes: 12
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.send_checks.5 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/real-submission-refusals.mjs --refuse --workflow .github/workflows/submit-windows-store.yml --app "$APP"
+          NIKATRU_QUIET_EOF
+      - name: The real send to the Snap Store would refuse nothing
+        if: ${{ !cancelled() && env.ASK == 'yes' }}
+        timeout-minutes: 12
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.send_checks.6 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/real-submission-refusals.mjs --refuse --workflow .github/workflows/submit-snap.yml --app "$APP"
+          NIKATRU_QUIET_EOF
+      - name: Hand this job's red detail to the report job, sealed (generated)
+        id: nikatru-handoff
+        if: always()
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_HANDOFF: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-build-platforms.send_checks.${{ strategy.job-index }}
+        run: |
+          if [ -s "$RUNNER_TEMP/report-detail.md" ]; then
+            py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+            "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" handoff
+          fi
+      - name: Save the hand-off (generated)
+        if: always() && steps.nikatru-handoff.outputs.has == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-build-platforms.send_checks.${{ strategy.job-index }}
+          enableCrossOsArchive: true
+
   all_platforms:
     name: all-platforms
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    needs: [nikatru-pin, gate, prepare, linux_web_android, play_sandbox, windows, windows_arm64, linux_arm64, apple, durable_symbols, release, attest]
+    timeout-minutes: 9
+    needs: [nikatru-pin, gate, prepare, linux_web_android, play_sandbox, windows, windows_arm64, linux_arm64, apple, send_checks, durable_symbols, release, attest]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v'))) && (always())
     steps:
       - name: Check out the private tree (generated)
@@ -3576,9 +3861,27 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 2
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -3629,7 +3932,7 @@ jobs:
       - name: Require every platform green
         if: needs.durable_symbols.outputs.apple_owed == ''
         run: |
-          echo "gate=${{ needs.gate.result }} prepare=${{ needs.prepare.result }} linux_web_android=${{ needs.linux_web_android.result }} play_sandbox=${{ needs.play_sandbox.result }} windows=${{ needs.windows.result }} windows_arm64=${{ needs.windows_arm64.result }} linux_arm64=${{ needs.linux_arm64.result }} apple=${{ needs.apple.result }} durable_symbols=${{ needs.durable_symbols.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }}"
+          echo "gate=${{ needs.gate.result }} prepare=${{ needs.prepare.result }} linux_web_android=${{ needs.linux_web_android.result }} play_sandbox=${{ needs.play_sandbox.result }} windows=${{ needs.windows.result }} windows_arm64=${{ needs.windows_arm64.result }} linux_arm64=${{ needs.linux_arm64.result }} apple=${{ needs.apple.result }} durable_symbols=${{ needs.durable_symbols.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} send_checks=${{ needs.send_checks.result }}"
           # 'skipped' added by review 2026-07-31: a job-level `if:` on any
           # platform job would otherwise let this print "All 8 platform builds green"
           # over a platform that never built.
@@ -3641,7 +3944,7 @@ jobs:
         if: needs.durable_symbols.outputs.apple_owed != ''
         env:
           APPLE_OWED: ${{ needs.durable_symbols.outputs.apple_owed }}
-          RESULTS: gate=${{ needs.gate.result }} prepare=${{ needs.prepare.result }} linux_web_android=${{ needs.linux_web_android.result }} play_sandbox=${{ needs.play_sandbox.result }} windows=${{ needs.windows.result }} windows_arm64=${{ needs.windows_arm64.result }} linux_arm64=${{ needs.linux_arm64.result }} durable_symbols=${{ needs.durable_symbols.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }}
+          RESULTS: gate=${{ needs.gate.result }} prepare=${{ needs.prepare.result }} linux_web_android=${{ needs.linux_web_android.result }} play_sandbox=${{ needs.play_sandbox.result }} windows=${{ needs.windows.result }} windows_arm64=${{ needs.windows_arm64.result }} linux_arm64=${{ needs.linux_arm64.result }} send_checks=${{ needs.send_checks.result }} durable_symbols=${{ needs.durable_symbols.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }}
         run: |
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.all_platforms.2 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           echo "$RESULTS"
@@ -3675,7 +3978,7 @@ jobs:
     name: Attest and verify every release file (${{ matrix.app }})
     runs-on: ubuntu-24.04
     environment: production
-    timeout-minutes: 25
+    timeout-minutes: 31
     needs: [nikatru-pin, prepare, release]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v'))) && (!cancelled() && needs.prepare.result == 'success' && needs.release.result == 'success')
     permissions:
@@ -3689,7 +3992,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -3702,9 +4005,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.prepare.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -3792,7 +4112,7 @@ jobs:
     name: Durable symbols and store bytes (tag pushes only)
     runs-on: ubuntu-24.04
     environment: production
-    timeout-minutes: 100
+    timeout-minutes: 106
     needs: [nikatru-pin, gate, prepare, linux_web_android, windows, windows_arm64, linux_arm64, apple]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v'))) && (!cancelled() && needs.gate.result == 'success' && needs.prepare.result == 'success' && needs.linux_web_android.result == 'success' && needs.windows.result == 'success' && needs.windows_arm64.result == 'success' && needs.linux_arm64.result == 'success')
     outputs:
@@ -3809,7 +4129,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -3822,9 +4142,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.prepare.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -4223,7 +4560,7 @@ jobs:
     name: Durable release artifacts
     runs-on: ubuntu-24.04
     environment: production
-    timeout-minutes: 20
+    timeout-minutes: 26
     needs: [nikatru-pin, gate, prepare, linux_web_android, windows, durable_symbols]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v'))) && (!cancelled() && needs.gate.result == 'success' && needs.prepare.result == 'success' && needs.linux_web_android.result == 'success' && needs.windows.result == 'success' && needs.durable_symbols.result == 'success')
     outputs:
@@ -4240,7 +4577,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -4253,9 +4590,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.prepare.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -4519,7 +4873,7 @@ jobs:
 
   nikatru-ran:
     name: Fail this run if it ran nothing (generated)
-    needs: [gate, prepare, linux_web_android, play_sandbox, windows, windows_arm64, linux_arm64, apple, all_platforms, attest, durable_symbols, release]
+    needs: [gate, prepare, linux_web_android, play_sandbox, windows, windows_arm64, linux_arm64, apple, send_checks, all_platforms, attest, durable_symbols, release]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v'))) && !cancelled() && github.event_name != 'repository_dispatch'
     runs-on: ubuntu-24.04
     defaults:
@@ -4539,7 +4893,7 @@ jobs:
       - name: Fail when every job of this run was skipped (generated)
         shell: bash
         env:
-          NIKATRU_RESULTS: gate=${{ needs.gate.result }} prepare=${{ needs.prepare.result }} linux_web_android=${{ needs.linux_web_android.result }} play_sandbox=${{ needs.play_sandbox.result }} windows=${{ needs.windows.result }} windows_arm64=${{ needs.windows_arm64.result }} linux_arm64=${{ needs.linux_arm64.result }} apple=${{ needs.apple.result }} all_platforms=${{ needs.all_platforms.result }} attest=${{ needs.attest.result }} durable_symbols=${{ needs.durable_symbols.result }} release=${{ needs.release.result }}
+          NIKATRU_RESULTS: gate=${{ needs.gate.result }} prepare=${{ needs.prepare.result }} linux_web_android=${{ needs.linux_web_android.result }} play_sandbox=${{ needs.play_sandbox.result }} windows=${{ needs.windows.result }} windows_arm64=${{ needs.windows_arm64.result }} linux_arm64=${{ needs.linux_arm64.result }} apple=${{ needs.apple.result }} send_checks=${{ needs.send_checks.result }} all_platforms=${{ needs.all_platforms.result }} attest=${{ needs.attest.result }} durable_symbols=${{ needs.durable_symbols.result }} release=${{ needs.release.result }}
         run: |
           for r in $NIKATRU_RESULTS; do
             if [ "${r#*=}" != skipped ]; then echo "ran: $NIKATRU_RESULTS"; exit 0; fi
@@ -4549,7 +4903,7 @@ jobs:
 
   nikatru-collect:
     name: Collect the red detail, without the report secret (generated)
-    needs: [gate, prepare, linux_web_android, play_sandbox, windows, windows_arm64, linux_arm64, apple, durable_symbols, release, attest, all_platforms]
+    needs: [gate, prepare, linux_web_android, play_sandbox, windows, windows_arm64, linux_arm64, apple, send_checks, durable_symbols, release, attest, all_platforms]
     if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
     runs-on: ubuntu-24.04
     defaults:
@@ -4578,7 +4932,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          NIKATRU_RESULTS: gate=${{ needs.gate.result }} prepare=${{ needs.prepare.result }} linux_web_android=${{ needs.linux_web_android.result }} play_sandbox=${{ needs.play_sandbox.result }} windows=${{ needs.windows.result }} windows_arm64=${{ needs.windows_arm64.result }} linux_arm64=${{ needs.linux_arm64.result }} apple=${{ needs.apple.result }} durable_symbols=${{ needs.durable_symbols.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} all_platforms=${{ needs.all_platforms.result }}
+          NIKATRU_RESULTS: gate=${{ needs.gate.result }} prepare=${{ needs.prepare.result }} linux_web_android=${{ needs.linux_web_android.result }} play_sandbox=${{ needs.play_sandbox.result }} windows=${{ needs.windows.result }} windows_arm64=${{ needs.windows_arm64.result }} linux_arm64=${{ needs.linux_arm64.result }} apple=${{ needs.apple.result }} send_checks=${{ needs.send_checks.result }} durable_symbols=${{ needs.durable_symbols.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} all_platforms=${{ needs.all_platforms.result }}
         run: python3 .github/nikatru/report.py plan .github/nikatru/build-platforms.json
       - name: Restore hand-off 0 (generated)
         id: slot-0
@@ -5933,13 +6287,13 @@ jobs:
 
   nikatru-report:
     name: Report to the private repository (generated)
-    needs: [gate, prepare, linux_web_android, play_sandbox, windows, windows_arm64, linux_arm64, apple, durable_symbols, release, attest, all_platforms, nikatru-collect]
+    needs: [gate, prepare, linux_web_android, play_sandbox, windows, windows_arm64, linux_arm64, apple, send_checks, durable_symbols, release, attest, all_platforms, nikatru-collect]
     if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
     runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: ${{ github.workspace }}
-    timeout-minutes: 18
+    timeout-minutes: 59
     permissions:
       contents: read
       id-token: write
@@ -5966,7 +6320,7 @@ jobs:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_RESULTS: '{"gate": "${{ needs.gate.result }}", "prepare": "${{ needs.prepare.result }}", "linux_web_android": "${{ needs.linux_web_android.result }}", "play_sandbox": "${{ needs.play_sandbox.result }}", "windows": "${{ needs.windows.result }}", "windows_arm64": "${{ needs.windows_arm64.result }}", "linux_arm64": "${{ needs.linux_arm64.result }}", "apple": "${{ needs.apple.result }}", "durable_symbols": "${{ needs.durable_symbols.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "all_platforms": "${{ needs.all_platforms.result }}"}'
+          NIKATRU_RESULTS: '{"gate": "${{ needs.gate.result }}", "prepare": "${{ needs.prepare.result }}", "linux_web_android": "${{ needs.linux_web_android.result }}", "play_sandbox": "${{ needs.play_sandbox.result }}", "windows": "${{ needs.windows.result }}", "windows_arm64": "${{ needs.windows_arm64.result }}", "linux_arm64": "${{ needs.linux_arm64.result }}", "apple": "${{ needs.apple.result }}", "send_checks": "${{ needs.send_checks.result }}", "durable_symbols": "${{ needs.durable_symbols.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "all_platforms": "${{ needs.all_platforms.result }}"}'
         run: /usr/bin/python3 -I .github/nikatru/report.py send .github/nikatru/build-platforms.json
       - name: Report every lane and the gate without detail, as the step above did not run to its end (generated)
         if: always() && steps.send.outputs.reported != 'true'
@@ -5976,7 +6330,7 @@ jobs:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_RESULTS: '{"gate": "${{ needs.gate.result }}", "prepare": "${{ needs.prepare.result }}", "linux_web_android": "${{ needs.linux_web_android.result }}", "play_sandbox": "${{ needs.play_sandbox.result }}", "windows": "${{ needs.windows.result }}", "windows_arm64": "${{ needs.windows_arm64.result }}", "linux_arm64": "${{ needs.linux_arm64.result }}", "apple": "${{ needs.apple.result }}", "durable_symbols": "${{ needs.durable_symbols.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "all_platforms": "${{ needs.all_platforms.result }}"}'
+          NIKATRU_RESULTS: '{"gate": "${{ needs.gate.result }}", "prepare": "${{ needs.prepare.result }}", "linux_web_android": "${{ needs.linux_web_android.result }}", "play_sandbox": "${{ needs.play_sandbox.result }}", "windows": "${{ needs.windows.result }}", "windows_arm64": "${{ needs.windows_arm64.result }}", "linux_arm64": "${{ needs.linux_arm64.result }}", "apple": "${{ needs.apple.result }}", "send_checks": "${{ needs.send_checks.result }}", "durable_symbols": "${{ needs.durable_symbols.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "all_platforms": "${{ needs.all_platforms.result }}"}'
         run: /usr/bin/python3 -I .github/nikatru/report.py send .github/nikatru/build-platforms.json
 
   nikatru-collect-gate:
@@ -6040,90 +6394,6 @@ jobs:
         continue-on-error: true
         env:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 1 (generated)
-        id: slot-1
-        if: steps.plan.outputs.key_1 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_1 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 1 again (generated)
-        if: steps.slot-1.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 1 again (generated)
-        if: steps.slot-1.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_1 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 1 (generated)
-        if: steps.plan.outputs.key_1 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 2 (generated)
-        id: slot-2
-        if: steps.plan.outputs.key_2 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_2 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 2 again (generated)
-        if: steps.slot-2.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 2 again (generated)
-        if: steps.slot-2.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_2 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 2 (generated)
-        if: steps.plan.outputs.key_2 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 3 (generated)
-        id: slot-3
-        if: steps.plan.outputs.key_3 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_3 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 3 again (generated)
-        if: steps.slot-3.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 3 again (generated)
-        if: steps.slot-3.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_3 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 3 (generated)
-        if: steps.plan.outputs.key_3 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_3 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Carry the sealed detail to the report job (generated)
         id: collect
@@ -6225,90 +6495,6 @@ jobs:
         continue-on-error: true
         env:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 1 (generated)
-        id: slot-1
-        if: steps.plan.outputs.key_1 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_1 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 1 again (generated)
-        if: steps.slot-1.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 1 again (generated)
-        if: steps.slot-1.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_1 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 1 (generated)
-        if: steps.plan.outputs.key_1 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 2 (generated)
-        id: slot-2
-        if: steps.plan.outputs.key_2 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_2 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 2 again (generated)
-        if: steps.slot-2.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 2 again (generated)
-        if: steps.slot-2.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_2 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 2 (generated)
-        if: steps.plan.outputs.key_2 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 3 (generated)
-        id: slot-3
-        if: steps.plan.outputs.key_3 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_3 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 3 again (generated)
-        if: steps.slot-3.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 3 again (generated)
-        if: steps.slot-3.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_3 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 3 (generated)
-        if: steps.plan.outputs.key_3 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_3 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Carry the sealed detail to the report job (generated)
         id: collect
@@ -7457,6 +7643,107 @@ jobs:
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
           NIKATRU_LANE: apple
+        run: /usr/bin/python3 -I .github/nikatru/report.py partial .github/nikatru/build-platforms.json
+
+  nikatru-collect-send_checks:
+    name: Collect the early red detail of send_checks, without the report secret (generated)
+    needs: [send_checks]
+    if: always() && needs.send_checks.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      detail: ${{ steps.collect.outputs.detail }}
+      detail_2: ${{ steps.collect.outputs.detail_2 }}
+      detail_3: ${{ steps.collect.outputs.detail_3 }}
+      red_logs: ${{ steps.collect.outputs.red_logs }}
+      red_logs_2: ${{ steps.collect.outputs.red_logs_2 }}
+      red_logs_3: ${{ steps.collect.outputs.red_logs_3 }}
+      red_logs_4: ${{ steps.collect.outputs.red_logs_4 }}
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: List the red detail this run handed over (generated)
+        id: plan
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIKATRU_LANE: send_checks
+          NIKATRU_RESULTS: send_checks=${{ needs.send_checks.result }}
+        run: python3 .github/nikatru/report.py plan .github/nikatru/build-platforms.json
+      - name: Restore hand-off 0 (generated)
+        id: slot-0
+        if: steps.plan.outputs.key_0 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 0 (generated)
+        if: steps.plan.outputs.key_0 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Carry the sealed detail to the report job (generated)
+        id: collect
+        if: always()
+        env:
+          NIKATRU_OVERFLOW: ${{ steps.plan.outputs.overflow }}
+        run: python3 .github/nikatru/report.py collect .github/nikatru/build-platforms.json
+
+  nikatru-report-send_checks:
+    name: Early red detail for build-platforms/send_checks (generated)
+    needs: [send_checks, nikatru-collect-send_checks]
+    if: always() && needs.send_checks.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Send this lane's red detail now, a comment only (generated)
+        env:
+          BRIDGE_REPORT_SECRET: ${{ secrets.BRIDGE_REPORT_SECRET }}
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL: ${{ needs.nikatru-collect-send_checks.outputs.detail }}
+          NIKATRU_DETAIL_2: ${{ needs.nikatru-collect-send_checks.outputs.detail_2 }}
+          NIKATRU_DETAIL_3: ${{ needs.nikatru-collect-send_checks.outputs.detail_3 }}
+          NIKATRU_HEAD_SHA: ${{ github.event.client_payload.sha }}
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
+          NIKATRU_LANE: send_checks
         run: /usr/bin/python3 -I .github/nikatru/report.py partial .github/nikatru/build-platforms.json
 
   nikatru-collect-durable_symbols:

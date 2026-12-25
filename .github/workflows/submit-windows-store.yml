@@ -184,29 +184,24 @@ jobs:
       id-token: write
     steps:
       - name: Check out the private tree (generated)
-        id: nikatru-tree-1
-        timeout-minutes: 4
-        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
           fetch-depth: 20
-          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
-          persist-credentials: false
-      - name: Stop the git that nikatru-tree-1 left running (generated)
-        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
-        continue-on-error: true
-        shell: bash
-        working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
-      - name: Check out the private tree, second try (generated)
-        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 20
+          filter: blob:limit=32k
+          sparse-checkout: |
+            .github
+            shell/.github
+            contracts
+            services/gh-bridge
+            tooling/app-yaml
+            tooling/ci
+            tooling/generated
+            tooling/kit
+            tooling/lib
+            tooling/ops
+            tooling/scripts
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -331,7 +326,7 @@ jobs:
   build-arm64:
     name: Build the arm64 MSIX (${{ needs.gate.outputs.app }})
     runs-on: windows-11-arm
-    timeout-minutes: 36
+    timeout-minutes: 42
     needs: [nikatru-pin, gate]
     if: needs.gate.outputs.held != 'true' && inputs.confirm != 'CHECK-SIGN-IN'
     permissions:
@@ -389,7 +384,7 @@ jobs:
           exit 0
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -406,9 +401,30 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.gate.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+        env:
+          USERDOMAIN: ${{ steps.nikatru-key-account.outputs.domain }}
+          USERNAME: ${{ steps.nikatru-key-account.outputs.user }}
+          PATH: ${{ steps.nikatru-key-account.outputs.path }}
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -679,7 +695,7 @@ jobs:
   dry-run:
     name: Validate the submission path (${{ needs.gate.outputs.app }})
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 51
     needs: [nikatru-pin, gate, build-arm64]
     if: needs.gate.outputs.held != 'true' && inputs.confirm != 'CHECK-SIGN-IN'
     permissions:
@@ -710,9 +726,27 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          fetch-depth: 0
+          ref: ${{ needs.gate.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1168,7 +1202,7 @@ jobs:
   submit:
     name: Submit to the Microsoft Store (owner-approved)
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 46
     needs: [nikatru-pin, gate, dry-run]
     if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.confirm == 'SUBMIT-TO-MICROSOFT-STORE'
     concurrency:
@@ -1198,9 +1232,27 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1482,7 +1534,7 @@ jobs:
   sign-in-check:
     name: Check the Microsoft Store sign-in (owner-approved, writes nothing)
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 21
     needs: [nikatru-pin, gate]
     if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.confirm == 'CHECK-SIGN-IN' && inputs.promote == 'none' && inputs.promote_confirm == '' && needs.gate.outputs.held != 'true'
     concurrency:
@@ -1496,7 +1548,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1509,9 +1561,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.gate.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -1607,7 +1676,7 @@ jobs:
   promote:
     name: Move the Microsoft Store package rollout (owner-approved)
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 21
     needs: [nikatru-pin, gate]
     if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.promote != 'none' && inputs.confirm != 'CHECK-SIGN-IN' && inputs.promote_confirm == 'ROLLOUT-MICROSOFT-STORE' && inputs.confirm != 'SUBMIT-TO-MICROSOFT-STORE' && needs.gate.outputs.held != 'true'
     concurrency:
@@ -1622,7 +1691,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1635,9 +1704,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.gate.outputs.sha }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}

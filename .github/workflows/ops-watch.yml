@@ -176,7 +176,7 @@ jobs:
     needs: [nikatru-pin, status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, renovate-backlog, code-scanning-age, tech-currency, self-review, restore-drill, store-corpus, digest]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    timeout-minutes: 111
     outputs:
       red_register: ${{ steps.register.outputs.red_marks }}
       red_beats: ${{ steps.beats.outputs.red_marks }}
@@ -202,9 +202,27 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -690,9 +708,10 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           NIKATRU_ADVISORY_OUT: ${{ runner.temp }}/pipeline-watch.md
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.29 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
-          node tooling/ops/expiry-forecast.mjs --advisory --fail-within-hours 12
+          node tooling/ops/expiry-forecast.mjs --advisory --fail-within-hours 12 --live
           NIKATRU_QUIET_EOF
       - name: No limit we live under has lapsed (limits register)
         if: ${{ !cancelled() }}
@@ -1394,6 +1413,12 @@ jobs:
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
           fetch-depth: 0
           filter: blob:none
+          sparse-checkout: |
+            /*
+            !/tooling/i18n/tm/
+            !/apps/*/store/
+            !/sites/nikatru/legal/
+          sparse-checkout-cone-mode: false
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -1531,6 +1556,12 @@ jobs:
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
           fetch-depth: 0
           filter: blob:none
+          sparse-checkout: |
+            /*
+            !/tooling/i18n/tm/
+            !/apps/*/store/
+            !/sites/nikatru/legal/
+          sparse-checkout-cone-mode: false
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -2121,6 +2152,12 @@ jobs:
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
           fetch-depth: 0
           filter: blob:none
+          sparse-checkout: |
+            /*
+            !/tooling/i18n/tm/
+            !/apps/*/store/
+            !/sites/nikatru/legal/
+          sparse-checkout-cone-mode: false
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -2932,7 +2969,9 @@ jobs:
     needs: [nikatru-pin, status, extension-stores-state]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    outputs:
+      red_listings: ${{ steps.listings.outputs.red_marks }}
     permissions:
       contents: read
     steps:
@@ -3066,6 +3105,7 @@ jobs:
           path: .cache/extension-stores
           key: extension-stores-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Every live store listing is shown live on the site
+        id: listings
         if: ${{ !cancelled() }}
         timeout-minutes: 6
         run: |
@@ -3080,6 +3120,13 @@ jobs:
             echo "::error title=The site shows a store listing wrong::Read the LIVE-SHOWN-SOON / SHOWN-LIVE-GONE line(s) above and fix the listing in its one source (catalog/apps.json via apps/<app>/app.yaml listings, or the tool.json listings)."
           fi
           exit "$code"
+          NIKATRU_QUIET_EOF
+      - name: The personal site is served as its files declare
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.extension-stores.8 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/check-personal-site-live.mjs
           NIKATRU_QUIET_EOF
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -3378,6 +3425,11 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
+    outputs:
+      red_monitors: ${{ steps.monitors.outputs.red_marks }}
+      red_mailboxes: ${{ steps.mailboxes.outputs.red_marks }}
+      red_rails: ${{ steps.rails.outputs.red_marks }}
+      red_errors: ${{ steps.errors.outputs.red_marks }}
     permissions:
       contents: read
       id-token: write
@@ -3516,6 +3568,7 @@ jobs:
           node tooling/ops/store-version-watch.mjs
           NIKATRU_QUIET_EOF
       - name: The register still matches the live GlitchTip monitors
+        id: monitors
         if: ${{ !cancelled() }}
         env:
           GLITCHTIP_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
@@ -3533,6 +3586,7 @@ jobs:
           exit "$code"
           NIKATRU_QUIET_EOF
       - name: …and every monitor can still reach a mailbox
+        id: mailboxes
         if: always()
         env:
           GLITCHTIP_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
@@ -3600,6 +3654,7 @@ jobs:
           exit "$code"
           NIKATRU_QUIET_EOF
       - name: Every live rail's key, prices and webhook destination still read back as the repo says
+        id: rails
         if: always()
         timeout-minutes: 3
         env:
@@ -3777,7 +3832,7 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
-      - name: No gh-bridge door threw an unhandled error in the last day
+      - name: No gh-bridge door and no platform failure went on unread in the last day
         if: ${{ !cancelled() }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
@@ -3789,9 +3844,9 @@ jobs:
           code=$?
           set -e
           if [ "$code" -eq 2 ]; then
-            echo "::error title=gh-bridge unhandled throws are UNKNOWN::Workers Logs could not be read (no token, no account id, or a token without Workers Observability Read), so nothing is known about gh-bridge doors answering 500. That is never a pass. The step log names the reason."
+            echo "::error title=What gh-bridge and the platform Worker failed at is UNKNOWN::Workers Logs could not be read (no token, no account id, or a token without Workers Observability Read), so nothing is known about gh-bridge doors answering 500, or about a checkout, refund or cancel that keeps failing. That is never a pass. The step log names the reason."
           elif [ "$code" -eq 1 ]; then
-            echo "::error title=A gh-bridge door threw, or keeps failing::CI reports, reviews, proposals, ops issues or a held main may be stuck. The step log names each door or event, its count and the newest error."
+            echo "::error title=The platform Worker or a gh-bridge door keeps failing::A payment, a refund, a cancel or a mail may not go through for customers; or CI reports, reviews, proposals, ops issues or a held main may be stuck. The step log names each door or event, its count and the newest error."
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
@@ -3833,6 +3888,7 @@ jobs:
           exit "$code"
           NIKATRU_QUIET_EOF
       - name: Every error has an answer, and quiet errors are armed again
+        id: errors
         if: ${{ !cancelled() }}
         timeout-minutes: 5
         env:
@@ -4112,7 +4168,7 @@ jobs:
     needs: [nikatru-pin, status]
     if: ${{ !cancelled() && (needs.status.outputs.weekly == 'true' || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.failure_ledger && needs.status.outputs.repeat_weekly != 'true')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 72
+    timeout-minutes: 88
     permissions:
       contents: read
       id-token: write
@@ -4136,9 +4192,27 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -5442,7 +5516,7 @@ jobs:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
-          RED_MARKS: ${{ toJSON(needs.heartbeats.outputs) }}
+          RED_MARKS: "${{ format('[{0},{1},{2}]', toJSON(needs.heartbeats.outputs), toJSON(needs.config-drift.outputs), toJSON(needs.extension-stores.outputs)) }}"
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           BRIDGE_READ_SECRET: ${{ (github.event.client_payload.event || github.event_name) != 'pull_request' && secrets.BRIDGE_READ_SECRET || '' }}
           BRIDGE_OPS_SECRET: ${{ (github.event.client_payload.event || github.event_name) != 'pull_request' && secrets.BRIDGE_OPS_SECRET || '' }}
@@ -6456,566 +6530,6 @@ jobs:
         env:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_27 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 28 (generated)
-        id: slot-28
-        if: steps.plan.outputs.key_28 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_28 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 28 again (generated)
-        if: steps.slot-28.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 28 again (generated)
-        if: steps.slot-28.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_28 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 28 (generated)
-        if: steps.plan.outputs.key_28 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_28 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 29 (generated)
-        id: slot-29
-        if: steps.plan.outputs.key_29 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_29 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 29 again (generated)
-        if: steps.slot-29.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 29 again (generated)
-        if: steps.slot-29.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_29 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 29 (generated)
-        if: steps.plan.outputs.key_29 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_29 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 30 (generated)
-        id: slot-30
-        if: steps.plan.outputs.key_30 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_30 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 30 again (generated)
-        if: steps.slot-30.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 30 again (generated)
-        if: steps.slot-30.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_30 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 30 (generated)
-        if: steps.plan.outputs.key_30 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_30 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 31 (generated)
-        id: slot-31
-        if: steps.plan.outputs.key_31 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_31 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 31 again (generated)
-        if: steps.slot-31.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 31 again (generated)
-        if: steps.slot-31.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_31 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 31 (generated)
-        if: steps.plan.outputs.key_31 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_31 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 32 (generated)
-        id: slot-32
-        if: steps.plan.outputs.key_32 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_32 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 32 again (generated)
-        if: steps.slot-32.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 32 again (generated)
-        if: steps.slot-32.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_32 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 32 (generated)
-        if: steps.plan.outputs.key_32 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_32 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 33 (generated)
-        id: slot-33
-        if: steps.plan.outputs.key_33 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_33 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 33 again (generated)
-        if: steps.slot-33.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 33 again (generated)
-        if: steps.slot-33.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_33 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 33 (generated)
-        if: steps.plan.outputs.key_33 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_33 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 34 (generated)
-        id: slot-34
-        if: steps.plan.outputs.key_34 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_34 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 34 again (generated)
-        if: steps.slot-34.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 34 again (generated)
-        if: steps.slot-34.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_34 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 34 (generated)
-        if: steps.plan.outputs.key_34 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_34 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 35 (generated)
-        id: slot-35
-        if: steps.plan.outputs.key_35 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_35 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 35 again (generated)
-        if: steps.slot-35.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 35 again (generated)
-        if: steps.slot-35.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_35 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 35 (generated)
-        if: steps.plan.outputs.key_35 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_35 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 36 (generated)
-        id: slot-36
-        if: steps.plan.outputs.key_36 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_36 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 36 again (generated)
-        if: steps.slot-36.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 36 again (generated)
-        if: steps.slot-36.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_36 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 36 (generated)
-        if: steps.plan.outputs.key_36 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_36 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 37 (generated)
-        id: slot-37
-        if: steps.plan.outputs.key_37 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_37 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 37 again (generated)
-        if: steps.slot-37.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 37 again (generated)
-        if: steps.slot-37.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_37 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 37 (generated)
-        if: steps.plan.outputs.key_37 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_37 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 38 (generated)
-        id: slot-38
-        if: steps.plan.outputs.key_38 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_38 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 38 again (generated)
-        if: steps.slot-38.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 38 again (generated)
-        if: steps.slot-38.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_38 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 38 (generated)
-        if: steps.plan.outputs.key_38 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_38 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 39 (generated)
-        id: slot-39
-        if: steps.plan.outputs.key_39 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_39 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 39 again (generated)
-        if: steps.slot-39.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 39 again (generated)
-        if: steps.slot-39.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_39 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 39 (generated)
-        if: steps.plan.outputs.key_39 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_39 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 40 (generated)
-        id: slot-40
-        if: steps.plan.outputs.key_40 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_40 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 40 again (generated)
-        if: steps.slot-40.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 40 again (generated)
-        if: steps.slot-40.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_40 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 40 (generated)
-        if: steps.plan.outputs.key_40 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_40 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 41 (generated)
-        id: slot-41
-        if: steps.plan.outputs.key_41 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_41 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 41 again (generated)
-        if: steps.slot-41.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 41 again (generated)
-        if: steps.slot-41.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_41 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 41 (generated)
-        if: steps.plan.outputs.key_41 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_41 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 42 (generated)
-        id: slot-42
-        if: steps.plan.outputs.key_42 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_42 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 42 again (generated)
-        if: steps.slot-42.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 42 again (generated)
-        if: steps.slot-42.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_42 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 42 (generated)
-        if: steps.plan.outputs.key_42 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_42 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 43 (generated)
-        id: slot-43
-        if: steps.plan.outputs.key_43 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_43 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 43 again (generated)
-        if: steps.slot-43.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 43 again (generated)
-        if: steps.slot-43.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_43 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 43 (generated)
-        if: steps.plan.outputs.key_43 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_43 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 44 (generated)
-        id: slot-44
-        if: steps.plan.outputs.key_44 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_44 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 44 again (generated)
-        if: steps.slot-44.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 44 again (generated)
-        if: steps.slot-44.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_44 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 44 (generated)
-        if: steps.plan.outputs.key_44 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_44 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 45 (generated)
-        id: slot-45
-        if: steps.plan.outputs.key_45 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_45 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 45 again (generated)
-        if: steps.slot-45.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 45 again (generated)
-        if: steps.slot-45.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_45 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 45 (generated)
-        if: steps.plan.outputs.key_45 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_45 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 46 (generated)
-        id: slot-46
-        if: steps.plan.outputs.key_46 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_46 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 46 again (generated)
-        if: steps.slot-46.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 46 again (generated)
-        if: steps.slot-46.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_46 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 46 (generated)
-        if: steps.plan.outputs.key_46 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_46 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 47 (generated)
-        id: slot-47
-        if: steps.plan.outputs.key_47 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_47 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 47 again (generated)
-        if: steps.slot-47.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 47 again (generated)
-        if: steps.slot-47.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_47 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 47 (generated)
-        if: steps.plan.outputs.key_47 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_47 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Carry the sealed detail to the report job (generated)
         id: collect
         if: always()
@@ -7031,7 +6545,7 @@ jobs:
     defaults:
       run:
         working-directory: ${{ github.workspace }}
-    timeout-minutes: 18
+    timeout-minutes: 59
     permissions:
       contents: read
       id-token: write

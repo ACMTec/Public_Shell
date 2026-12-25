@@ -330,7 +330,7 @@ jobs:
     name: plan
     if: (github.event_name != 'repository_dispatch' || github.event.client_payload.event == 'pull_request') && (github.event.client_payload.draft != true)
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 9
     permissions:
       contents: read
     outputs:
@@ -347,6 +347,12 @@ jobs:
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
           fetch-depth: 0
           filter: blob:none
+          sparse-checkout: |
+            /*
+            !/tooling/i18n/tm/
+            !/apps/*/store/
+            !/sites/nikatru/legal/
+          sparse-checkout-cone-mode: false
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1 left running (generated)
@@ -354,15 +360,46 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
           fetch-depth: 0
           filter: blob:none
+          sparse-checkout: |
+            /*
+            !/tooling/i18n/tm/
+            !/apps/*/store/
+            !/sites/nikatru/legal/
+          sparse-checkout-cone-mode: false
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/tooling/i18n/tm/
+            !/apps/*/store/
+            !/sites/nikatru/legal/
+          sparse-checkout-cone-mode: false
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -506,27 +543,22 @@ jobs:
       actions: read
     steps:
       - name: Check out the private tree (generated)
-        id: nikatru-tree-1
-        timeout-minutes: 4
-        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
-          persist-credentials: false
-      - name: Stop the git that nikatru-tree-1 left running (generated)
-        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
-        continue-on-error: true
-        shell: bash
-        working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
-      - name: Check out the private tree, second try (generated)
-        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          sparse-checkout: |
+            .github
+            shell/.github
+            contracts
+            services/gh-bridge
+            tooling/app-yaml
+            tooling/ci
+            tooling/generated
+            tooling/kit
+            tooling/lib
+            tooling/ops
+            tooling/scripts
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -606,7 +638,7 @@ jobs:
     needs: [nikatru-pin, plan, gate]
     if: (github.event_name != 'repository_dispatch' || github.event.client_payload.event == 'pull_request') && (needs.plan.outputs.site_count != '0' && vars.WEB_PREVIEWS == 'on')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 27
     environment: preview
     permissions:
       contents: read
@@ -618,7 +650,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -631,9 +663,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: main
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -681,7 +730,7 @@ jobs:
         run: node tooling/ci/assert-deploy-ref.mjs --allow preview
       - name: Check out the private tree (generated)
         id: nikatru-tree-3
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -695,9 +744,27 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-3.outcome == 'failure' }}
+        id: nikatru-tree-3b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          path: .nikatru-pr-tree
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-3b left running (generated)
+        if: ${{ steps.nikatru-tree-3b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-3b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -797,7 +864,7 @@ jobs:
     needs: [nikatru-pin, plan, gate, preview-site]
     if: (github.event_name != 'repository_dispatch' || github.event.client_payload.event == 'pull_request') && (always() && github.event.client_payload.draft != true)
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 9
     permissions:
       contents: read
     steps:
@@ -817,9 +884,27 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 2
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -913,14 +998,14 @@ jobs:
     name: Delete expired pr-<n> previews
     if: (github.event_name != 'repository_dispatch' || github.event.client_payload.event == 'pull_request') && (((github.event.client_payload.event || github.event_name) == 'schedule' || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.worker_slot != '')) && vars.WEB_PREVIEWS == 'on')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 21
     environment: preview
     permissions:
       contents: read
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 4
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -933,9 +1018,26 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ runner.temp }}
-        run: pkill -9 git || taskkill //F //IM git.exe || true
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: main
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -2428,7 +2530,7 @@ jobs:
     defaults:
       run:
         working-directory: ${{ github.workspace }}
-    timeout-minutes: 18
+    timeout-minutes: 59
     permissions:
       contents: read
       id-token: write
@@ -2530,90 +2632,6 @@ jobs:
         env:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 1 (generated)
-        id: slot-1
-        if: steps.plan.outputs.key_1 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_1 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 1 again (generated)
-        if: steps.slot-1.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 1 again (generated)
-        if: steps.slot-1.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_1 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 1 (generated)
-        if: steps.plan.outputs.key_1 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 2 (generated)
-        id: slot-2
-        if: steps.plan.outputs.key_2 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_2 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 2 again (generated)
-        if: steps.slot-2.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 2 again (generated)
-        if: steps.slot-2.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_2 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 2 (generated)
-        if: steps.plan.outputs.key_2 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 3 (generated)
-        id: slot-3
-        if: steps.plan.outputs.key_3 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_3 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 3 again (generated)
-        if: steps.slot-3.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 3 again (generated)
-        if: steps.slot-3.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_3 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 3 (generated)
-        if: steps.plan.outputs.key_3 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_3 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Carry the sealed detail to the report job (generated)
         id: collect
         if: always()
@@ -2714,90 +2732,6 @@ jobs:
         continue-on-error: true
         env:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 1 (generated)
-        id: slot-1
-        if: steps.plan.outputs.key_1 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_1 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 1 again (generated)
-        if: steps.slot-1.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 1 again (generated)
-        if: steps.slot-1.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_1 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 1 (generated)
-        if: steps.plan.outputs.key_1 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 2 (generated)
-        id: slot-2
-        if: steps.plan.outputs.key_2 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_2 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 2 again (generated)
-        if: steps.slot-2.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 2 again (generated)
-        if: steps.slot-2.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_2 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 2 (generated)
-        if: steps.plan.outputs.key_2 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 3 (generated)
-        id: slot-3
-        if: steps.plan.outputs.key_3 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_3 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 3 again (generated)
-        if: steps.slot-3.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 3 again (generated)
-        if: steps.slot-3.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_3 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 3 (generated)
-        if: steps.plan.outputs.key_3 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_3 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Carry the sealed detail to the report job (generated)
         id: collect

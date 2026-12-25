@@ -1576,6 +1576,62 @@ def sections_of(detail, header):
     return '\n'.join(out).strip('\n')
 
 
+# The head of a red report: one line for each red step, before the detail that can run to hundreds. A reader sees the file, what
+# is wrong and, for a guard suite, the command that shows it here. PRIVATE like the detail: it is part of it, never of the summary.
+SHORT_MAX_LINES = 6
+SHORT_LINE_CHARS = 420
+SHORT_HEAD = 'THE RED, IN SHORT (each step below in full):'
+_FAILED_CASE = re.compile(r'^✖ (?P<title>.+) — (?P<file>[\w./{}-]+\.test\.mjs):(?P<line>\d+):\d+$')
+
+
+def case_command(title, file):
+    """The command that runs one failed case: its title as a pattern, every character that is no plain text a `.`, so no
+    shell and no regular expression reads anything else into it."""
+    plain = re.sub(r'^\W+', '', title)[:80]
+    return f"node --test --test-name-pattern '{re.sub(r'[^A-Za-z0-9 ,:=_-]', '.', plain).strip()}' {file}"
+
+
+def red_in_short(section):
+    """One line for a `### RED` section, or None when it holds nothing but its header."""
+    lines = [x.rstrip() for x in lines_of(section)]
+    step = lines[0][len(RED_HEADER):].split(' exit ')[0].strip()
+    body = [x for x in lines[1:] if x.strip() and not x.startswith(('#### ', 'full log: ', 'DETAIL DROPPED ', '('))]
+    if not body:
+        return None
+    for x in body:
+        m = _FAILED_CASE.match(x)
+        if m:
+            return f"{m['file']}:{m['line']} · {m['title']} · {case_command(m['title'], m['file'])}"
+    for i, x in enumerate(body):
+        said = re.sub(r'^» L\d+: ', '', x)
+        if said.startswith(('✗ ', '::error')):
+            nxt = body[i + 1].strip() if i + 1 < len(body) and body[i + 1].startswith('    ') else ''
+            return f'{step} · {said[2:] if said.startswith("✗ ") else said}{f" {nxt}" if nxt else ""}'
+    last = re.sub(r'^» L\d+: ', '', body[-1]).strip()
+    return f'{step} · {last}'
+
+
+def short_of(detail):
+    """The head for `detail`, ending with an empty line, or '' when it holds no red section. A lane's verdict only repeats
+    the job above it, so it is told only when it stands alone."""
+    sections, cur = [], None
+    for line in lines_of(detail):
+        if line.startswith('### '):
+            cur = [line] if line.startswith(RED_HEADER) else None
+            if cur:
+                sections.append(cur)
+        elif cur is not None:
+            cur.append(line)
+    own = [x for x in sections if '.lane-verdict.' not in x[0]] or sections
+    told = [t for t in (red_in_short('\n'.join(x)) for x in own) if t]
+    if not told:
+        return ''
+    out = [t if len(t) <= SHORT_LINE_CHARS else f'{t[:SHORT_LINE_CHARS - 1]}…' for t in told[:SHORT_MAX_LINES]]
+    if len(told) > SHORT_MAX_LINES:
+        out.append(f'… and {len(told) - SHORT_MAX_LINES} more red step(s) below')
+    return '\n'.join([SHORT_HEAD, *(f'  {t}' for t in out), '', ''])
+
+
 def held(item, cfg, results, detail, lost):
     """True when the gate's failure is a HOLD and nothing else (see the header): its detail carries a HOLD section
     and no RED section, the bundle was read, and every lane of the config reported success."""
@@ -1614,14 +1670,15 @@ def build(context, state, env, detail, gate=False):
         hold = sections_of(detail, HOLD_HEADER).split('\n')
         body['summary'] = summary_of(f'{context}: pending, waits on {hold[0][len(HOLD_HEADER):].strip()} (public run {run_id})', env)
     elif state in ('failure', 'error') and detail.strip():
-        body['detail'] = fit_bytes(detail, DETAIL_MAX_BYTES)
+        short = short_of(detail)
+        body['detail'] = short + fit_bytes(detail, DETAIL_MAX_BYTES - len(short.encode('utf-8')))
     elif state == 'success' and gate and notes_of(detail):
         # ⏱ 2026-10-08 · gitleaks-pr-scoped-r2: a GREEN gate carries its NOTE sections, and only those.
         body['detail'] = fit_bytes(notes_of(detail), DETAIL_MAX_BYTES)
     return body
 
 
-def post(url, secret, body, timeout, opener=urllib.request.urlopen, sleep=None, now=None, stamp=False, clock=None, jitter=None, oidc=None):
+def post(url, secret, body, timeout, opener=urllib.request.urlopen, sleep=None, now=None, stamp=False, clock=None, jitter=None, oidc=None, again=True):
     """(status, why) of the report: a transient answer retried, RETRY_DELAYS apart (each jittered by ±RETRY_JITTER,
     `jitter` a draw in [0, 1)), no attempt starting past RETRY_WINDOW_S after the first (`clock`, monotonic seconds),
     then the last. A 429 waits RATE_DELAYS instead, unjittered (each must outlast the bridge's bucket), and only
@@ -1636,7 +1693,8 @@ def post(url, secret, body, timeout, opener=urllib.request.urlopen, sleep=None, 
     would not mint) ends the post there: (0, 'X-Bridge-OIDC: <why>; not posted unbound'), and nothing is sent. Never a
     post with no token in place of a bound one, and never retried (the window would only re-ask a runner that said no).
     ⏱ 2026-11-17 · O-REPORT-403-ONE-OF-NINE-REDS-THE-RUN: a 403 whose error is exactly NO_REPORT_JOB is re-sent ONCE,
-    after NO_REPORT_JOB_WAIT_S (unjittered, cut to the window like any wait); a second one is the answer."""
+    after NO_REPORT_JOB_WAIT_S (unjittered, cut to the window like any wait); a second one is the answer.
+    `again` False: one attempt (send_late has its own pauses)."""
     sleep = sleep or time.sleep
     now = now or time.time
     clock = clock or time.monotonic
@@ -1652,7 +1710,7 @@ def post(url, secret, body, timeout, opener=urllib.request.urlopen, sleep=None, 
         status, why, upstream = post_once(url, secret, raw, opener, timeout, token)
         lagging = status == 403 and why == NO_REPORT_JOB and not reread
         transient = lagging or status == 429 or (status in RETRY_STATUSES and (status != 502 or upstream is None or upstream in RETRY_UPSTREAMS))
-        if not transient or attempt == len(RETRY_DELAYS) or (status == 429 and attempt >= len(RATE_DELAYS)):
+        if not again or not transient or attempt == len(RETRY_DELAYS) or (status == 429 and attempt >= len(RATE_DELAYS)):
             return status, why
         if lagging:
             reread = True
@@ -1695,6 +1753,8 @@ def post_once(url, secret, raw, opener, timeout, token=None):
             why = str(answer.get('error', ''))[:200]
             got = answer.get('upstream')
             upstream = got if isinstance(got, int) and not isinstance(got, bool) else None
+            if upstream is not None:
+                why = f'{why}: GitHub answered {upstream}'
         except (ValueError, AttributeError):
             pass
         return e.code, why, upstream
@@ -1936,7 +1996,8 @@ def dispatch_detail(details, lost, results, cfg):
             sections.append(f"## {item['context']} — {result}\n\n" + (text.strip() or '(no red detail was handed over for this job)') + '\n')
     if lost:
         sections.append(f'## COVERAGE LOST\n\n{lost}\n')
-    return join_detail(sections)
+    short = short_of('\n'.join(sections))
+    return short + join_detail(sections, DETAIL_MAX_BYTES - len(short.encode('utf-8')))
 
 
 # The runs of the SHELL's own events that dispatched no private commit, so they write no status and file their red
@@ -2188,6 +2249,53 @@ def refused_on_green(item, cfg, state, status, why, gate_green):
     return gate_green and not is_gate(item, cfg) and state == 'success' and status == 403 and why == NO_REPORT_JOB
 
 
+def may_come_later(status, why):
+    """True for an answer another try minutes later may cure: none at all, a gateway's or the bridge's 502 (GitHub down, or its
+    hour of calls empty, which is a 403 or a 429 behind the 502), a 429. Never a mint that failed, the runner said no; and never
+    another 4xx of GitHub, which is its verdict on this very status."""
+    if str(why or '').startswith('X-Bridge-OIDC') or not (status in RETRY_STATUSES or status == 429):
+        return False
+    behind = re.search(r': GitHub answered (4\d\d)$', str(why or ''))
+    return behind is None or behind.group(1) in ('403', '429')
+
+
+def send_late(late, env, cfg, url, secret, opener, sleep=None, clock=time.monotonic):
+    """How many of `late` ([(item, state, detail)], the gate first) got through after all. The config's `lateWaitsS` are the
+    pauses, each followed by one try for each that is still owed, for at most `lateRoundS`. Main run 51494604134 was red, the
+    bridge answered 502 for the three minutes the send lasts, and the reason reached nobody. A status another run wrote
+    meanwhile is left as it is."""
+    sleep = sleep or time.sleep
+    owed, sent = list(late), 0
+    for wait in cfg.get('lateWaitsS', []):
+        if not owed:
+            break
+        print(f'-- {len(owed)} status(es) not taken; the next try is in {wait // 60} min', flush=True)
+        sleep(wait)
+        started = clock()
+        seen, _ = read_statuses(url, secret, env, cfg, opener)
+        rest = []
+        for item, state, detail in owed:
+            name = item['context']
+            if seen is not None and seen.get(name, 'pending') != 'pending':
+                sent += 1
+                print(f'ok {name}: it stands at this sha by now ({seen[name]})')
+                continue
+            if clock() - started + cfg['postTimeoutS'] > cfg.get('lateRoundS', 0):
+                rest.append((item, state, detail))
+                continue
+            status, why = post(url, secret, build(name, state, env, detail, is_gate(item, cfg)), cfg['postTimeoutS'], opener, stamp=True,
+                               oidc=lambda: report_token(env, opener), again=False)
+            if 200 <= status < 300 or status == 409:
+                sent += 1
+                print(f'ok {name} {state} -> HTTP {status}, sent late')
+            else:
+                print(f'x  {name} {state} -> HTTP {status}{f" ({why})" if why else ""}, late try')
+                if may_come_later(status, why):
+                    rest.append((item, state, detail))
+        owed = rest
+    return sent
+
+
 def send(env, cfg, opener=urllib.request.urlopen, clock=time.monotonic):
     hand = hand_main(env) if env.get('NIKATRU_P_PR', '') == '' else None
     if hand is not None:
@@ -2243,6 +2351,7 @@ def send(env, cfg, opener=urllib.request.urlopen, clock=time.monotonic):
     # O-REPORT-403-ONE-OF-NINE-REDS-THE-RUN: True once THIS send posted the gate `success` and the bridge took it (the
     # gate goes first, items()); a config with no gate, or a gate not posted success, never turns a refusal green.
     gate_green, warned, old_bridge = False, 0, 0
+    late = []
     for item in items(cfg):
         state = STATE_OF.get(results.get(item['job'], ''))
         if state is None:
@@ -2255,6 +2364,8 @@ def send(env, cfg, opener=urllib.request.urlopen, clock=time.monotonic):
         if budget is not None and clock() - started + post_worst_s(cfg) > budget:
             failed += 1
             print(f"x  {item['context']}: NOT reported — the send's {budget} s budget cannot fit another post")
+            if state == 'success' and not is_gate(item, cfg):
+                late.append((item, state, details.get(item['context'], '')))
             continue
         if is_gate(item, cfg) and not gate_origin_ok(env, cfg):
             failed += 1
@@ -2311,6 +2422,8 @@ def send(env, cfg, opener=urllib.request.urlopen, clock=time.monotonic):
                   f"after one re-send; ci-gate is success at this sha, so the run stays green (re-run the report job to post it)")
             continue
         failed += 0 if ok else 1
+        if not ok and may_come_later(status, why):
+            late.append((item, state, detail))
         print(f"{'ok' if ok else 'x '} {item['context']} {state} -> HTTP {status}{f' ({why})' if why and not ok else ''}")
     if skipped:
         print(f'-- {skipped} context(s) already reported at this sha, not posted again')
@@ -2329,6 +2442,7 @@ def send(env, cfg, opener=urllib.request.urlopen, clock=time.monotonic):
     if env.get('GITHUB_OUTPUT'):
         with open(env['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
             f.write('reported=true\n')
+    failed -= send_late(late, env, cfg, url, secret, opener, clock=clock)
     if lost:
         print(f'x COVERAGE LOST - report.py: {lost}', file=sys.stderr)
         return 2
@@ -2506,6 +2620,10 @@ def runner_sources_touched(run=subprocess.run):
 # (TIMEOUT_RESENDS + 1) x PR_META_TIMEOUT_S, never a hung step. Tests: tooling/ci/test/pr-meta-timeout-retry.test.mjs.
 RATE_WAITS_S = (20, 45)
 NETWORK_WAITS_S = (2, 6)
+# A 502, 503 or 504 is GitHub or the edge being down for a moment, no answer about this pull request: sent again after
+# each of these. A 500 and every 4xx stay an answer.
+SERVER_WAITS_S = (10, 30, 60)
+SERVER_DOWN = (502, 503, 504)
 TIMEOUT_RESENDS = 1
 
 
@@ -2515,7 +2633,7 @@ def _is_timeout(e):
 
 def read_pr_meta(env, opener=urllib.request.urlopen, now=time.time, sleep=time.sleep):
     """({answer} | None, why): a signed POST /pr-meta, carrying this job's OIDC token, re-sent on a 429 or on no
-    answer at all within RATE_WAITS_S / NETWORK_WAITS_S, and on a timeout TIMEOUT_RESENDS times."""
+    answer at all within RATE_WAITS_S / NETWORK_WAITS_S, on a SERVER_DOWN answer within SERVER_WAITS_S, and on a timeout TIMEOUT_RESENDS times."""
     url = env.get('NIKATRU_BRIDGE_READ_URL', '')
     secret = env.get('BRIDGE_READ_SECRET', '')
     pr, sha = env.get('NIKATRU_P_PR', ''), env.get('NIKATRU_P_SHA', '')
@@ -2525,7 +2643,7 @@ def read_pr_meta(env, opener=urllib.request.urlopen, now=time.time, sleep=time.s
         return None, 'BRIDGE_READ_SECRET is not set in this step: the read cannot be signed'
     if not re.fullmatch(r'[1-9][0-9]{0,9}', pr) or not SHA.match(sha):
         return None, 'the dispatch names no PR number and head sha'
-    rate, net, slow = 0, 0, 0
+    rate, net, slow, down = 0, 0, 0, 0
     while True:
         token, lost = caller_token(env, opener)
         if lost:
@@ -2551,19 +2669,24 @@ def read_pr_meta(env, opener=urllib.request.urlopen, now=time.time, sleep=time.s
                 continue
             if e.code == 429:
                 return None, f'the bridge\'s rate limit refused the read (HTTP 429) — after {len(RATE_WAITS_S) + 1} sends'
-            return None, f'the bridge refused the read (HTTP {e.code})'
+            if e.code in SERVER_DOWN and down < len(SERVER_WAITS_S):
+                sleep(SERVER_WAITS_S[down])
+                down += 1
+                continue
+            after = f' — after {down + 1} sends' if e.code in SERVER_DOWN else ''
+            return None, f'the bridge refused the read (HTTP {e.code}){after}'
         except (urllib.error.URLError, OSError) as e:
             if _is_timeout(e):
                 if slow < TIMEOUT_RESENDS:
                     slow += 1
                     continue
                 return None, (f'the bridge read failed ({type(e).__name__}): no answer within {PR_META_TIMEOUT_S}s, '
-                              f'{slow + 1} times — after {net + rate + slow + 1} sends')
+                              f'{slow + 1} times — after {net + rate + slow + down + 1} sends')
             if net < len(NETWORK_WAITS_S):
                 sleep(NETWORK_WAITS_S[net])
                 net += 1
                 continue
-            return None, f'the bridge read failed ({type(e).__name__}) — after {net + rate + slow + 1} sends'
+            return None, f'the bridge read failed ({type(e).__name__}) — after {net + rate + slow + down + 1} sends'
         except ValueError as e:
             return None, f'the bridge read failed ({type(e).__name__})'
     if not isinstance(answer, dict):

@@ -60,6 +60,10 @@ export const RATE_WAITS_MS = Object.freeze([20_000, 45_000]);
 /** @ceiling none — the waits before re-sending a read whose send got no answer at all (fetch's TypeError: a dropped
  *  connection or a DNS blip, PR #553); short, because the gate's other reads wait on this one. */
 export const NETWORK_WAITS_MS = Object.freeze([2_000, 6_000]);
+/** @ceiling none — the waits before re-sending a read answered 502, 503 or 504 (SERVER_DOWN): GitHub or the edge is
+ *  down for a moment, which says nothing about this pull request. A 500 and every 4xx stay an answer. */
+export const SERVER_WAITS_MS = Object.freeze([10_000, 30_000, 60_000]);
+const SERVER_DOWN = Object.freeze([502, 503, 504]);
 export const sleep = nap;
 
 /** The string the bridge verifies: `<number>.<sha>.<ts>` (services/gh-bridge/src/pr-meta.ts readMessage). */
@@ -93,13 +97,14 @@ function metaOf(raw, number) {
   return { number, head_sha: raw.head_sha, state: raw.state, draft: raw.draft, base_ref: raw.base_ref, created_at: raw.created_at ?? null, body: raw.body ?? '' };
 }
 
-export async function readPrMeta({ url, secret, number, sha, oidc = null, now = Date.now, fetchImpl = globalThis.fetch, timeoutMs = READ_TIMEOUT_MS, rateWaits = RATE_WAITS_MS, networkWaits = NETWORK_WAITS_MS, wait = sleep }) {
+export async function readPrMeta({ url, secret, number, sha, oidc = null, now = Date.now, fetchImpl = globalThis.fetch, timeoutMs = READ_TIMEOUT_MS, rateWaits = RATE_WAITS_MS, networkWaits = NETWORK_WAITS_MS, serverWaits = SERVER_WAITS_MS, wait = sleep }) {
   if (!url) return { lost: 'no bridge read URL (NIKATRU_BRIDGE_READ_URL) in this step' };
   if (!readUrlOk(url)) return { lost: 'the bridge read URL is not an https URL' };
   if (!secret) return { lost: 'BRIDGE_READ_SECRET is not set in this step: the read cannot be signed' };
   if (!Number.isSafeInteger(number) || number <= 0) return { lost: 'the PR number is not a positive integer' };
   if (typeof sha !== 'string' || !SHA.test(sha)) return { lost: 'the head sha is not 40 lowercase hex' };
   let res;
+  let down = 0;
   for (let i = 0, k = 0; ; ) {
     const caller = oidcHeaders(oidc ? await oidc() : null);
     if (caller.lost) return { lost: caller.lost };
@@ -120,15 +125,16 @@ export async function readPrMeta({ url, secret, number, sha, oidc = null, now = 
         await wait(networkWaits[k++]);
         continue;
       }
-      const sends = k + 1 + i;
+      const sends = k + 1 + i + down;
       return { lost: `the bridge read failed: ${e?.name ?? 'error'}${e?.name === 'TypeError' ? ` — after ${sends} sends` : ''}` };
     }
-    if (res.status !== 429 || i >= rateWaits.length) break;
+    const again = res.status === 429 ? rateWaits[i++] : SERVER_DOWN.includes(res.status) ? serverWaits[down++] : undefined;
+    if (again === undefined) break;
     await res.body?.cancel().catch(() => {});
-    await wait(rateWaits[i++]);
+    await wait(again);
   }
   if (res.status === 429) return { lost: `the bridge's rate limit refused the read (HTTP 429) — after ${rateWaits.length + 1} sends` };
-  if (res.status !== 200) return { lost: `the bridge refused the read (HTTP ${res.status})` };
+  if (res.status !== 200) return { lost: `the bridge refused the read (HTTP ${res.status})${SERVER_DOWN.includes(res.status) ? ` — after ${serverWaits.length + 1} sends` : ''}` };
   let raw;
   try {
     raw = await res.json();

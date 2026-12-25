@@ -5,7 +5,7 @@ env:
 
 name: Translations wave
 
-run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Translations wave${{ inputs.families && format(' · families {0}', inputs.families) || '' }}${{ inputs.keys && format(' · keys {0}', inputs.keys) || '' }}${{ inputs.max_units && inputs.max_units != '0' && format(' · max {0} units', inputs.max_units) || '' }}${{ inputs.accounts && format(' · accounts {0}', inputs.accounts) || '' }}${{ inputs.limits && format(' · limits {0}', inputs.limits) || '' }}${{ inputs.force && ' · forced' || '' }}${{ inputs.dry_run && ' · dry run' || '' }}${{ inputs.import_run && format(' · import run {0}', inputs.import_run) || '' }}${{ inputs.delivered_ref && format(' · delivered {0}', inputs.delivered_ref) || '' }}${{ inputs.qa_feedback_run && format(' · QA feedback from {0}', inputs.qa_feedback_run) || '' }}${{ inputs.english_ref && format(' · English from {0}', inputs.english_ref) || '' }}"
+run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Translations wave${{ inputs.english_ref && format(' · English from {0}', inputs.english_ref) || '' }}${{ inputs.families && format(' · families {0}', inputs.families) || '' }}${{ inputs.keys && format(' · keys {0}', inputs.keys) || '' }}${{ inputs.max_units && inputs.max_units != '0' && format(' · max {0} units', inputs.max_units) || '' }}${{ inputs.accounts && format(' · accounts {0}', inputs.accounts) || '' }}${{ inputs.limits && format(' · limits {0}', inputs.limits) || '' }}${{ inputs.force && ' · forced' || '' }}${{ inputs.dry_run && ' · dry run' || '' }}${{ inputs.import_run && format(' · import run {0}', inputs.import_run) || '' }}${{ inputs.delivered_ref && format(' · delivered {0}', inputs.delivered_ref) || '' }}${{ inputs.qa_feedback_run && format(' · QA feedback from {0}', inputs.qa_feedback_run) || '' }}"
 
 on:
   workflow_dispatch:
@@ -53,7 +53,7 @@ on:
         required: false
         default: ''
       english_ref:
-        description: 'Translate the English of this landing branch (land/batch-<name>) instead of main''s, before it lands. The run stops after QA; once the branch has landed, dispatch import_run=<this run''s id>. A unit whose English changed on the way stays owed, alone. Any other branch, or a run not on main, is refused. Empty = main. With import_run: the branch those runs are opened for.'
+        description: 'Translate the English of this branch instead of main''s, before it lands: a landing branch (land/batch-<name>), or a lane''s own (fix/<name>, feat/<name>) with the keys it adds, which runs beside other waves. The run opens its answers for the branch itself (private artifact issue) and imports nothing; they go in by wave/import-branch.mjs, or after the landing by import_run=<this run''s id>. A unit whose English changed on the way stays owed, alone. Any other branch, or a run not on main, is refused. Empty = main. With import_run: the branch those runs are opened for.'
         required: false
         default: ''
 
@@ -345,7 +345,7 @@ jobs:
     needs: [nikatru-pin, prove]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 13
+    timeout-minutes: 36
     permissions:
       contents: read
       actions: read
@@ -358,6 +358,7 @@ jobs:
       translate_model: ${{ steps.plan.outputs.translate_model }}
       qa_model: ${{ steps.plan.outputs.qa_model }}
       max_parallel: ${{ steps.plan.outputs.max_parallel }}
+      sessions: ${{ steps.plan.outputs.sessions }}
       import_run: ${{ steps.plan.outputs.import_run }}
       import_ref: ${{ steps.plan.outputs.import_ref }}
       delivered_ref: ${{ steps.plan.outputs.delivered_ref }}
@@ -366,6 +367,9 @@ jobs:
       english_sha: ${{ steps.plan.outputs.english_sha }}
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 8
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -373,7 +377,39 @@ jobs:
           fetch-depth: ${{ inputs.delivered_ref != '' && '0' || '1' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
         timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: ${{ inputs.delivered_ref != '' && '0' || '1' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: ${{ inputs.delivered_ref != '' && '0' || '1' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Name the private commit (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -752,18 +788,20 @@ jobs:
         timeout-minutes: 75
         env:
           NIKATRU_WAVE_MODE: translate
+          NIKATRU_WAVE_SESSIONS: ${{ needs.plan.outputs.sessions }}
           NIKATRU_WAVE_ACCOUNT: ${{ matrix.translator }}
           NIKATRU_WAVE_FALLBACK_ACCOUNT: ${{ matrix.fallback }}
           NIKATRU_WAVE_DIR: ${{ runner.temp }}/wave
           NIKATRU_WAVE_LANE: gha-t-${{ github.run_id }}-${{ matrix.id }}
           NIKATRU_WAVE_MODEL: ${{ needs.plan.outputs.translate_model }}
+          NIKATRU_WAVE_TREE: ${{ needs.plan.outputs.english_sha != '' && '.wave-english' || '.' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ (matrix.translator == 'acct1' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT1) || (matrix.translator == 'acct2' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT2) || (matrix.translator == 'acct3' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT3) || (matrix.translator == 'acct4' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT4) || '' }}
           NIKATRU_WAVE_FALLBACK_TOKEN: ${{ (matrix.fallback == 'acct1' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT1) || (matrix.fallback == 'acct2' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT2) || (matrix.fallback == 'acct3' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT3) || (matrix.fallback == 'acct4' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT4) || '' }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/i18n/wave/claude-step.mjs
+          node tooling/i18n/wave/sessions.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.translate.5 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -813,7 +851,7 @@ jobs:
     needs: [nikatru-pin, plan, translate]
     if: ${{ !cancelled() && needs.plan.outputs.fire == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 105
     permissions:
       contents: read
       id-token: write
@@ -892,6 +930,16 @@ jobs:
           rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: Check out the private tree (generated)
+        if: ${{ needs.plan.outputs.english_sha != '' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.plan.outputs.english_sha }}
+          path: .wave-english
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+        timeout-minutes: 5
       - name: Verify private main's composite actions are the checked-out tree (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -909,6 +957,18 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: The landing branch is read as data only
+        if: ${{ needs.plan.outputs.english_sha != '' }}
+        timeout-minutes: 1
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/i18n/wave/english-ref.mjs --tree .wave-english
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.qa.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Restore the wave-${{ matrix.id }}-answers hand-off from this run (generated)
         id: nikatru-restore-2
         timeout-minutes: 6
@@ -940,21 +1000,23 @@ jobs:
         timeout-minutes: 75
         env:
           NIKATRU_WAVE_MODE: qa
+          NIKATRU_WAVE_SESSIONS: ${{ needs.plan.outputs.sessions }}
           NIKATRU_WAVE_ACCOUNT: ${{ matrix.qa }}
           NIKATRU_WAVE_FALLBACK_ACCOUNT: ${{ matrix.fallback }}
           NIKATRU_WAVE_DIR: ${{ runner.temp }}/wave
           NIKATRU_WAVE_LANE: gha-q-${{ github.run_id }}-${{ matrix.id }}
           NIKATRU_WAVE_MODEL: ${{ needs.plan.outputs.qa_model }}
+          NIKATRU_WAVE_TREE: ${{ needs.plan.outputs.english_sha != '' && '.wave-english' || '.' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ (matrix.qa == 'acct1' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT1) || (matrix.qa == 'acct2' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT2) || (matrix.qa == 'acct3' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT3) || (matrix.qa == 'acct4' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT4) || '' }}
           NIKATRU_WAVE_FALLBACK_TOKEN: ${{ (matrix.fallback == 'acct1' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT1) || (matrix.fallback == 'acct2' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT2) || (matrix.fallback == 'acct3' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT3) || (matrix.fallback == 'acct4' && secrets.CLAUDE_CODE_OAUTH_TOKEN_ACCT4) || '' }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/i18n/wave/claude-step.mjs
+          node tooling/i18n/wave/sessions.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.qa.4 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.qa.6 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Bind each verdict to the answer it reviewed (no secret)
         if: ${{ !cancelled() }}
         timeout-minutes: 5
@@ -966,7 +1028,7 @@ jobs:
           node tooling/i18n/wave/packets.mjs seal-qa --dir "$RUNNER_TEMP/wave"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.qa.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.qa.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage wave-${{ matrix.id }}-qa for this run's later jobs (generated)
         id: nikatru-stage-3
         if: ${{ !cancelled() }}
@@ -1011,11 +1073,11 @@ jobs:
   import:
     name: Import, retire the auto-rulings, propose the train
     needs: [nikatru-pin, plan, qa]
-    if: ${{ !cancelled() && needs.plan.outputs.english_ref == '' && (needs.plan.outputs.fire == 'true' || needs.plan.outputs.import_run != '') }}
+    if: ${{ !cancelled() && (needs.plan.outputs.fire == 'true' || needs.plan.outputs.import_run != '') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 166
+    timeout-minutes: 182
     concurrency:
-      group: translations-wave-import
+      group: translations-wave-import${{ needs.plan.outputs.import_ref != '' && format('-open-{0}', github.run_id) || '' }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -1023,14 +1085,49 @@ jobs:
       actions: read
     steps:
       - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 8
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 0
+          fetch-depth: ${{ needs.plan.outputs.import_ref != '' && '1' || '0' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
         timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: ${{ needs.plan.outputs.import_ref != '' && '1' || '0' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: ${{ needs.plan.outputs.import_ref != '' && '1' || '0' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Name the private commit (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -1201,7 +1298,7 @@ jobs:
         if: ${{ needs.plan.outputs.import_ref != '' }}
         timeout-minutes: 10
         env:
-          WAVE_RUNS: ${{ needs.plan.outputs.import_run }}
+          WAVE_RUNS: ${{ needs.plan.outputs.import_run || github.run_id }}
           WAVE_REF: ${{ needs.plan.outputs.import_ref }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -1261,7 +1358,7 @@ jobs:
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name translations-wave.import.9 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Nothing to propose
         if: ${{ steps.import.outputs.count == '0' || needs.plan.outputs.dry_run == 'true' }}
         timeout-minutes: 1

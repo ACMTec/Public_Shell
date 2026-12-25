@@ -127,7 +127,7 @@ export function composeAlertPage(env, red = null, seen = null, inside = insideOf
 }
 
 /**
- * The ops-watch steps that grade many duties each, by the heartbeats job's output that carries their marks
+ * The ops-watch steps that grade many duties each, by the output of its job that carries their marks
  * (red-marks.mjs): one duty keeps such a step red for days, so the step's name alone hid every later one behind it.
  */
 export const COLLECTIVE_STEPS = Object.freeze({
@@ -135,12 +135,17 @@ export const COLLECTIVE_STEPS = Object.freeze({
   red_beats: 'Read the heartbeat table',
   red_slots: 'Every Worker cron slot fired',
   red_pages: 'A live-user, money, security or monthly workflow red on main',
+  red_listings: 'Every live store listing is shown live on the site',
+  red_monitors: 'The register still matches the live GlitchTip monitors',
+  red_mailboxes: '…and every monitor can still reach a mailbox',
+  red_rails: "Every live rail's key, prices and webhook destination still read back as the repo says",
+  red_errors: 'Every error has an answer, and quiet errors are armed again',
 });
 /** PURE. `[{ step, marks }]` of each collective step red in this run; marks are empty when the job handed on none. */
 export function insideOf(raw, red) {
   let out = {};
   try {
-    out = JSON.parse(raw || '{}') ?? {};
+    out = Object.assign({}, ...[JSON.parse(raw || '{}')].flat()); // one object, or a list with one of each job
   } catch {
     /* unreadable: every collective step then has no marks, which is loud */
   }

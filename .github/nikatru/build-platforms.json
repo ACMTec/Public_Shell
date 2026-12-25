@@ -7,6 +7,12 @@
   "earlySlots": 4,
   "sendBudgetS": 360,
   "redLogBudgetS": 240,
+  "lateWaitsS": [
+    300,
+    600,
+    1200
+  ],
+  "lateRoundS": 120,
   "gate": {
     "job": "all_platforms",
     "context": "all-platforms",
@@ -69,6 +75,13 @@
       "context": "build-platforms/apple",
       "members": [
         "build-platforms.apple."
+      ]
+    },
+    {
+      "job": "send_checks",
+      "context": "build-platforms/send_checks",
+      "members": [
+        "build-platforms.send_checks."
       ]
     },
     {

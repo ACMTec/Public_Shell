@@ -674,7 +674,7 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name regen-gradle-verify.regenerate.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: The file exists and is not empty
+      - name: The file is written, without the versions no app build loads
         timeout-minutes: 1
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -685,6 +685,7 @@ jobs:
             echo "::error title=No metadata::$f was not written."
             exit 1
           fi
+          node tooling/ops/drop-unloaded-versions.mjs "$f"
           echo "$f: $(grep -c '<component ' "$f") components, sha256 $(sha256sum < "$f" | cut -c1-64)"
           echo "trust rules: $(grep -c '<trust ' "$f" || true)"
           grep -q '<verify-metadata>true</verify-metadata>' "$f"

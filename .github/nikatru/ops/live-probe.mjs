@@ -132,6 +132,13 @@ export function validateProbes(doc) {
   if (Number.isInteger(a.failuresToPage) && a.failuresToPage < 2) errors.push('alerting.failuresToPage must be >= 2: one blip never pages');
   const rows = Array.isArray(doc?.rows) ? doc.rows : null;
   if (!rows || rows.length === 0) errors.push('rows must be a non-empty array');
+  if (a.slow !== undefined) {
+    const { afterMs, runsToPage, rows: named } = a.slow ?? {};
+    if (!Number.isInteger(afterMs) || afterMs < 1 || afterMs >= a.timeoutMs) errors.push('alerting.slow.afterMs must be a positive integer under timeoutMs: past that a row is down, not slow');
+    if (!Number.isInteger(runsToPage) || runsToPage <= a.failuresToPage) errors.push('alerting.slow.runsToPage must be over failuresToPage: slow waits longer than down');
+    if (!Array.isArray(named) || named.length === 0) errors.push('alerting.slow.rows must name at least one row');
+    for (const id of Array.isArray(named) ? named : []) if (!rows?.some((r) => r?.id === id)) errors.push(`alerting.slow.rows names ${JSON.stringify(id)}, which is no row`);
+  }
   const seen = new Set();
   for (const r of rows ?? []) {
     const id = r?.id;
@@ -360,6 +367,18 @@ export function judge(row, answer, ctx = {}) {
   return { ok: true, why: `HTTP ${answer.status}` };
 }
 
+/** PURE. A page that answers, right but slowly, loses the buyer a dead one loses. For each row `alerting.slow.rows` names and
+ *  that PASSED, one more result, judged by its time. A row that is down has its own page and says nothing here. */
+export function slowResults(slow, results, msById) {
+  if (!slow) return [];
+  return slow.rows
+    .filter((id) => results.find((r) => r.id === id)?.ok === true && Number.isFinite(msById[id]))
+    .map((id) => {
+      const ok = msById[id] <= slow.afterMs;
+      return { id: `${id} (slow)`, ok, why: `answered in ${(msById[id] / 1000).toFixed(1)} s, ${ok ? 'within' : 'over'} ${slow.afterMs / 1000} s`, slow: true, oncePerState: true, state: 'slow', failuresToPage: slow.runsToPage };
+    });
+}
+
 // ── deciding what to say ────────────────────────────────────────────────────
 
 export function emptyState() {
@@ -397,8 +416,8 @@ export function decide(prev, results, nowMs, alerting) {
     p.firstFailAt ??= at;
     p.lastWhy = r.why;
     if (!p.paged) {
-      if (p.fails >= alerting.failuresToPage) {
-        alerts.push({ kind: 'page', id: r.id, why: r.why, fails: p.fails, since: p.firstFailAt, ...next(r) });
+      if (p.fails >= (r.failuresToPage ?? alerting.failuresToPage)) {
+        alerts.push({ kind: 'page', id: r.id, why: r.why, fails: p.fails, since: p.firstFailAt, ...next(r), ...(r.slow ? { slow: true } : {}) });
         p.paged = { at, level: 'page', lastNotifiedAt: at, why: sameFailure(r) };
       }
       continue;
@@ -441,24 +460,30 @@ export function markDelivered(state, delivered) {
 
 const SEVERITY = { remind: 3, escalate: 3, page: 2, recover: 1 };
 
+/** @ceiling none — so many slow rows in one message point at the box that asks, not at the site. */
+const MANY_SLOW = 6;
 /** PURE. ONE message for every alert of a run: the owner's text and the lead watch's JSON line. A row that is down is
  *  `urgent`, the one ntfy level that breaks through Do Not Disturb, from its FIRST page: at 3 AM a `high` one is not
  *  heard, and the owner woke at the 15-minute escalation instead. `quiet` holds the rows that hurt no customer
  *  (`wakes: false`, and every once-per-state row): they page `high`. */
 export function compose(alerts, nowMs, quiet = new Set()) {
   if (alerts.length === 0) return null;
+  // Pages on different servers slow in the same minutes have one thing in common: the line of the box that asks.
+  const ourLine = alerts.filter((a) => a.slow && a.kind !== 'recover').length >= MANY_SLOW;
   const worst = Math.max(...alerts.map((a) => SEVERITY[a.kind]));
   const down = alerts.filter((a) => a.kind !== 'recover');
   const priority = down.some((a) => !quiet.has(a.id)) ? 'urgent' : down.length ? 'high' : 'default';
   const lines = alerts.map((a) => {
     // A row's own `next` (live-probes.json) is the step: a rollback cannot bring a dead box back.
+    if (a.slow) return `SLOW ${a.id.replace(' (slow)', '')}: ${a.why} (${a.fails} minutes in a row since ${a.since}). It works, but buyers wait. NEXT: compare it with the last deploy, then the box's load`;
     if (a.kind === 'page') return `DOWN ${a.id}: ${a.why} (${a.fails} runs since ${a.since})${a.next ? ` — NEXT: ${a.next}` : ''}`;
     if (a.kind === 'escalate') return `STILL DOWN ${a.id} for ${a.downMinutes} min: ${a.why} — CONTAIN NOW: ${a.next ?? 'roll back (docs/ops/rollback.md)'}`;
     if (a.kind === 'remind') return `STILL DOWN ${a.id} for ${a.downMinutes} min: ${a.why}`;
     return `RECOVERED ${a.id} after ${a.downMinutes} min`;
   });
+  if (ourLine) lines.push(`${MANY_SLOW} or more are slow at once: look at this box's own line first; from another network the site may be fine.`);
   const title = down.length
-    ? `${worst === 3 ? 'CONTAIN' : 'DOWN'}: ${down.map((a) => a.id).join(', ')}`
+    ? `${worst === 3 ? 'CONTAIN' : down.every((a) => a.slow) ? 'SLOW' : 'DOWN'}: ${down.map((a) => (a.slow ? a.id.replace(' (slow)', '') : a.id)).join(', ')}`
     : `RECOVERED: ${alerts.map((a) => a.id).join(', ')}`;
   const tags = worst === 3 ? 'rotating_light' : worst === 2 ? 'warning' : 'white_check_mark';
   return {
@@ -517,10 +542,11 @@ function writeStateTo(dir, state) {
 /** One probe's live answer, `{status, body}` or `{error}`. Exported for tooling/ops/owner-page-watch.mjs, the off-Cloudflare
  *  backstop that runs the same probes from GitHub's runners (T-65). */
 export async function liveAnswer(row, timeoutMs) {
+  const at = performance.now();
   try {
     const res = await fetch(row.url, { ...requestInit(row), redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) });
     const body = row.method === 'HEAD' ? '' : await res.text();
-    return { status: res.status, body };
+    return { status: res.status, body, ms: Math.round(performance.now() - at) };
   } catch (err) {
     return { error: err?.name === 'TimeoutError' ? `timed out after ${timeoutMs} ms` : (err?.cause?.code ?? err?.name ?? 'fetch failed') };
   }
@@ -627,8 +653,10 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     Promise.all(doc.rows.map((row) => answer(row))),
   ]);
   const trace = parseTrace(traceAnswer);
+  const msById = Object.fromEntries(doc.rows.map((row, i) => [row.id, answers[i]?.ms]));
   console.log(vantageLine(trace, vantage));
   const results = doc.rows.map((row, i) => ({ id: row.id, ...judge(row, answers[i], { ...trace, nowMs }), ...(row.alert === 'once-per-state' ? { oncePerState: true } : {}), ...(row.next ? { next: row.next } : {}) }));
+  results.push(...slowResults(doc.alerting.slow, results, msById));
   for (const r of results) console.log(`  ${r.ok ? 'ok  ' : 'FAIL'} ${r.id} — ${r.why}`);
   if (!dry) {
     const why = diskWhy === null ? `${stateDir} takes writes` : `the disk of the machine this check runs on takes no write (${diskWhy}, ${stateDir}): its other jobs and alarms are failing too. NEXT: docs/ops/night-runbook.md, A disk is full`;
@@ -641,8 +669,10 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   if (uncounted && new Date(nowMs).getUTCMinutes() % UNCOUNTED_PAGE_EVERY_MIN !== 0) return lost(`${stateDir} and ${memoryDir} take no write: this run cannot count consecutive failures (it pages at :00, :15, :30 and :45)`);
   const { state, alerts } = decide(prev, results, nowMs, uncounted ? { ...doc.alerting, failuresToPage: 1 } : doc.alerting);
   const quiet = new Set(doc.rows.filter((r) => r.wakes === false || r.alert === 'once-per-state').map((r) => r.id));
+  for (const r of results) if (r.slow) quiet.add(r.id);
   const msg = compose(alerts, nowMs, quiet);
-  const runLine = JSON.stringify({ v: 1, at: state.lastRunAt, vantage: vantage ?? 'undeclared', colo: trace.colo, loc: trace.loc, allGreen: results.every((r) => r.ok), results });
+  // `allGreen` says every probe was up AND, for the rows of alerting.slow, not slow; what is DOWN is in `results`.
+  const runLine = JSON.stringify({ v: 1, at: state.lastRunAt, vantage: vantage ?? 'undeclared', colo: trace.colo, loc: trace.loc, allGreen: results.every((r) => r.ok), results, ms: msById });
 
   if (dry) {
     console.log('live-probe: DRY RUN — nothing sent, no state written.');

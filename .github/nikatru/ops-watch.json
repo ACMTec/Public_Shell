@@ -3,7 +3,7 @@
   "detailOnly": true,
   "postTimeoutS": 30,
   "prefix": "nikatru-detail-",
-  "slots": 48,
+  "slots": 28,
   "sendBudgetS": 360,
   "redLogBudgetS": 240,
   "gate": {

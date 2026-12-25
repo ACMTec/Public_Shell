@@ -23,7 +23,7 @@ jobs:
   triage:
     name: Claude triage of a red run
     runs-on: ubuntu-24.04
-    timeout-minutes: 74
+    timeout-minutes: 90
     permissions:
       contents: read
       id-token: write
@@ -92,6 +92,9 @@ jobs:
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: Check out the private tree (generated)
+        id: nikatru-tree-2
+        timeout-minutes: 8
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -100,7 +103,41 @@ jobs:
           fetch-depth: 0
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Stop the git that nikatru-tree-2 left running (generated)
+        if: ${{ steps.nikatru-tree-2.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-2.outcome == 'failure' }}
+        id: nikatru-tree-2b
         timeout-minutes: 8
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main' }}
+          path: pr
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-2b left running (generated)
+        if: ${{ steps.nikatru-tree-2b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-2b.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main' }}
+          path: pr
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Verify private main's composite actions are the checked-out tree (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -120,6 +157,7 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Read the red run's bundle from the bridge
+        id: bundle
         timeout-minutes: 6
         env:
           NIKATRU_TRIAGE_MODE: bundle
@@ -133,6 +171,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name claude-triage.triage.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: First call on each red from the red playbooks (shadow, no tokens)
+        if: steps.bundle.outputs.read == 'true'
         timeout-minutes: 2
         continue-on-error: true
         env:
@@ -146,6 +185,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name claude-triage.triage.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Choose the account the lead named for this run
+        if: steps.bundle.outputs.read == 'true'
         id: account
         timeout-minutes: 2
         env:
@@ -159,6 +199,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name claude-triage.triage.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Triage the red run with Claude (read-only tools, list private)
+        if: steps.bundle.outputs.read == 'true'
         timeout-minutes: 40
         env:
           NIKATRU_TRIAGE_MODE: triage
@@ -178,7 +219,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name claude-triage.triage.7 --public -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store claude-triage-list in the bridge's private home (generated)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.bundle.outputs.read == 'true' }}
         timeout-minutes: 5
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -1602,7 +1643,7 @@ jobs:
     defaults:
       run:
         working-directory: ${{ github.workspace }}
-    timeout-minutes: 18
+    timeout-minutes: 59
     permissions:
       contents: read
       id-token: write

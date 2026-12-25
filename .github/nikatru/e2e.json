@@ -7,6 +7,12 @@
   "earlySlots": 4,
   "sendBudgetS": 360,
   "redLogBudgetS": 240,
+  "lateWaitsS": [
+    300,
+    600,
+    1200
+  ],
+  "lateRoundS": 120,
   "gate": {
     "job": "e2e",
     "context": "e2e",
