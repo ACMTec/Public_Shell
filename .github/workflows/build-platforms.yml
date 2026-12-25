@@ -3608,7 +3608,26 @@ jobs:
           fi
           s="$(git rev-parse HEAD)"
           printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
+      - name: Check out this shell repository's own step wrapper and reporter (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: .nikatru-shell
+          sparse-checkout: .github/nikatru
+          persist-credentials: false
+      - name: Stage the shell's own copies outside the private checkout (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+        run: |
+          rm -rf ../.nikatru-shell
+          mv .nikatru-shell/.github/nikatru ../.nikatru-shell
+          rm -rf .nikatru-shell
+          py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+          "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" derive
       - name: Require every platform green
+        if: needs.durable_symbols.outputs.apple_owed == ''
         run: |
           echo "gate=${{ needs.gate.result }} prepare=${{ needs.prepare.result }} linux_web_android=${{ needs.linux_web_android.result }} play_sandbox=${{ needs.play_sandbox.result }} windows=${{ needs.windows.result }} windows_arm64=${{ needs.windows_arm64.result }} linux_arm64=${{ needs.linux_arm64.result }} apple=${{ needs.apple.result }} durable_symbols=${{ needs.durable_symbols.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }}"
           # 'skipped' added by review 2026-07-31: a job-level `if:` on any
@@ -3618,14 +3637,47 @@ jobs:
             echo "::error::One or more platform builds failed"; exit 1
           fi
           echo "All 8 platform builds green: Android, iOS, macOS and Web, and Windows and Linux on x64 and arm64"
+      - name: Require every platform but Apple green, while Apple is owed
+        if: needs.durable_symbols.outputs.apple_owed != ''
+        env:
+          APPLE_OWED: ${{ needs.durable_symbols.outputs.apple_owed }}
+          RESULTS: gate=${{ needs.gate.result }} prepare=${{ needs.prepare.result }} linux_web_android=${{ needs.linux_web_android.result }} play_sandbox=${{ needs.play_sandbox.result }} windows=${{ needs.windows.result }} windows_arm64=${{ needs.windows_arm64.result }} linux_arm64=${{ needs.linux_arm64.result }} durable_symbols=${{ needs.durable_symbols.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.all_platforms.2 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          echo "$RESULTS"
+          for r in $RESULTS; do
+            [ "${r#*=}" = success ] || { echo "::error::${r}: only Apple may be owed"; exit 1; }
+          done
+          echo "::warning title=APPLE OWED::GitHub had no Mac for: ${APPLE_OWED}. Android, Web, and Windows and Linux on x64 and arm64 are green; no iPhone or Mac build of this version exists."
+          NIKATRU_QUIET_EOF
+      - name: Hand this job's red detail to the report job, sealed (generated)
+        id: nikatru-handoff
+        if: always()
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_HANDOFF: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-build-platforms.all_platforms.${{ strategy.job-index }}
+        run: |
+          if [ -s "$RUNNER_TEMP/report-detail.md" ]; then
+            py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+            "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" handoff
+          fi
+      - name: Save the hand-off (generated)
+        if: always() && steps.nikatru-handoff.outputs.has == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-build-platforms.all_platforms.${{ strategy.job-index }}
+          enableCrossOsArchive: true
 
   attest:
     name: Attest and verify every release file (${{ matrix.app }})
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 25
     needs: [nikatru-pin, prepare, release]
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v'))) && (!cancelled() && needs.prepare.result == 'success' && needs.release.result == 'success')
     permissions:
       contents: read
       id-token: write
@@ -3738,16 +3790,18 @@ jobs:
 
   durable_symbols:
     name: Durable symbols and store bytes (tag pushes only)
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 100
     needs: [nikatru-pin, gate, prepare, linux_web_android, windows, windows_arm64, linux_arm64, apple]
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v'))) && (!cancelled() && needs.gate.result == 'success' && needs.prepare.result == 'success' && needs.linux_web_android.result == 'success' && needs.windows.result == 'success' && needs.windows_arm64.result == 'success' && needs.linux_arm64.result == 'success')
     outputs:
       store_sums: ${{ steps.copy.outputs.store_sums }}
+      apple_owed: ${{ steps.mac.outputs.apple_owed }}
     permissions:
       contents: read
       actions: read
+      checks: read
     strategy:
       fail-fast: false
       matrix:
@@ -3799,6 +3853,13 @@ jobs:
           fi
           s="$(git rev-parse HEAD)"
           printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
+      - name: An Apple job that is not green lacked only a Mac
+        id: mac
+        if: needs.apple.result != 'success'
+        timeout-minutes: 5
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tooling/ci/mac-shortage.mjs --version "macOS + iOS"
       - name: Restore the symbols-${{ matrix.app }}-linux-android hand-off from this run (generated)
         id: nikatru-restore-16
         if: (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag'
@@ -4152,6 +4213,7 @@ jobs:
         env:
           APP: ${{ matrix.app }}
           TAG: ${{ env.NIKATRU_REF_NAME }}
+          APPLE_OWED: ${{ steps.mac.outputs.apple_owed }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           R2_RELEASE_ACCESS_KEY_ID: ${{ secrets.R2_RELEASE_ACCESS_KEY_ID }}
           R2_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.R2_RELEASE_SECRET_ACCESS_KEY }}
@@ -4159,11 +4221,11 @@ jobs:
 
   release:
     name: Durable release artifacts
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v')))
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 20
-    needs: [nikatru-pin, gate, prepare, linux_web_android, windows, apple, durable_symbols]
+    needs: [nikatru-pin, gate, prepare, linux_web_android, windows, durable_symbols]
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/subscriptiontracker-v'))) && (!cancelled() && needs.gate.result == 'success' && needs.prepare.result == 'success' && needs.linux_web_android.result == 'success' && needs.windows.result == 'success' && needs.durable_symbols.result == 'success')
     outputs:
       nothing_owed: ${{ steps.stage.outputs.nothing_owed }}
     permissions:
@@ -4382,6 +4444,15 @@ jobs:
           APP: ${{ matrix.app }}
           STORE_SUMS: ${{ needs.durable_symbols.outputs.store_sums }}
         run: node tooling/ci/r2-durable-copy.mjs --kind store --record-from-output --app "$APP" --tag "$RELEASE_TAG" --record-dir "${RUNNER_TEMP}/store-sums"
+      - name: Does this run add Apple's files to a published tag (tag pushes only)
+        if: (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag'
+        env:
+          APP: ${{ matrix.app }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STORE_RECORD: ${{ runner.temp }}/store-sums/STORE-SHA256SUMS
+          APPLE_RECORD_DIR: ${{ runner.temp }}/apple-later
+        run: bash "$GITHUB_WORKSPACE/tooling/ci/steps/build-platforms-release-apple-compare.sh"
       - name: Put every file on a draft GitHub Release (tag pushes only)
         if: (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag'
         env:
@@ -4436,6 +4507,15 @@ jobs:
             esac
             node tooling/ci/record-deployment.mjs "$environment" "$RELEASE_URL" "${state[@]}"
           done
+      - name: Apple's files go into the tag's companion release (tag pushes only)
+        if: (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag'
+        env:
+          APP: ${{ matrix.app }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STORE_RECORD: ${{ runner.temp }}/store-sums/STORE-SHA256SUMS
+          APPLE_RECORD_DIR: ${{ runner.temp }}/apple-later
+        run: bash "$GITHUB_WORKSPACE/tooling/ci/steps/build-platforms-release-apple-companion.sh"
 
   nikatru-ran:
     name: Fail this run if it ran nothing (generated)

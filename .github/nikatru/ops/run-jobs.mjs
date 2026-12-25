@@ -165,3 +165,22 @@ export async function collectRunJobsOrAttempt(runId, { fetchPage, fetchAttemptPa
     }
   }
 }
+
+// Did a job ask for a Mac, and did it never get one? One home for both words (ruling ci:mac-shortage-not-blocking-1225), here
+// because each reader of a run's jobs already loads this file: mac-shortage.mjs asks them of a lane, a version and a commit's
+// debts, gate-verdict.mjs of main's whole run before a store submit.
+const MAC_LABEL = /^macos-\d+(?:-[a-z0-9]+)*$/;
+
+/** PURE. Does every label of the job ask for one of GitHub's Macs? No label is no Mac. */
+export const asksForAMac = (job) => Array.isArray(job?.labels) && job.labels.length > 0 && job.labels.every((l) => MAC_LABEL.test(String(l)));
+
+/**
+ * PURE. Is this job one that a later attempt only wrote down again? When a person asks one job of a run again, GitHub lists
+ * every other one anew: it ends before it begins, and one that never had a machine says runner null, not 0, and has lost
+ * GitHub's message (run 51701855053, attempt 2). One that had a machine keeps its runner and its steps.
+ */
+export const writtenDownAgain = (job) => job?.runner_id === null && Date.parse(job.completed_at ?? '') < Date.parse(job.created_at ?? '');
+
+/** PURE. Did this job never get a machine, by the jobs API alone: cancelled, runner 0 without a name, and not one step. */
+export const noMachine = (job) =>
+  job?.status === 'completed' && job.conclusion === 'cancelled' && (job.runner_id === 0 || writtenDownAgain(job)) && (job.runner_name ?? '') === '' && Array.isArray(job.steps) && job.steps.length === 0;
