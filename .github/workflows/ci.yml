@@ -1165,7 +1165,7 @@ jobs:
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
       - name: Require all lanes green
-        if: ${{ !(((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' && contains(needs.*.result, 'cancelled')) }}
+        if: ${{ !(((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' && (contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'abandoned') || contains(needs.*.result, 'failure'))) }}
         run: |
           echo "first-pass=${{ needs.first-pass.result }}"
           echo "first-red=${{ needs.first-red.result }}"
@@ -1176,7 +1176,7 @@ jobs:
           echo "lane-build=${{ needs.lane-build.result }}"
           echo "extensions=${{ needs.extensions.result }}"
           echo "as-if-main=${{ needs.as-if-main.result }}"
-          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ] || [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ] || [ "${{ contains(needs.*.result, 'skipped') }}" = "true" ]; then
+          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ] || [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ] || [ "${{ contains(needs.*.result, 'abandoned') }}" = "true" ] || [ "${{ contains(needs.*.result, 'skipped') }}" = "true" ]; then
             echo "::error::One or more CI lanes failed, was cancelled, or never ran — see the verdicts above"; exit 1
           fi
           echo "All lanes green"
@@ -1193,7 +1193,7 @@ jobs:
           NIKATRU_PR_META_FILE: ${{ github.workspace }}/../.nikatru-shell/pr-meta.json
         run: /usr/bin/python3 -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" pr-meta
       - name: Every cancelled lane of main lacked only a Mac
-        if: ${{ ((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' && contains(needs.*.result, 'cancelled') }}
+        if: ${{ ((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' && (contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'abandoned') || contains(needs.*.result, 'failure')) }}
         env:
           GATE_NEEDS: ${{ toJSON(needs) }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -1268,7 +1268,7 @@ jobs:
   platform-db-migrate:
     name: platform-db-migrate
     needs: [nikatru-pin, ci-gate, money-gate]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && !cancelled() && !failure() && needs.nikatru-pin.result == 'success' && needs.ci-gate.result == 'success' && needs.money-gate.result == 'success' && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && !cancelled() && needs.nikatru-pin.result == 'success' && needs.ci-gate.result == 'success' && needs.money-gate.result == 'success' && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
     uses: ./.github/workflows/migrate-platform-db.yml
     permissions:
       contents: read
@@ -1284,7 +1284,7 @@ jobs:
   deploy-web:
     name: deploy-web
     needs: [nikatru-pin, ci-gate, platform-db-migrate, money-gate]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && !cancelled() && !failure() && needs.nikatru-pin.result == 'success' && needs.ci-gate.result == 'success' && needs.platform-db-migrate.result == 'success' && needs.money-gate.result == 'success' && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && !cancelled() && needs.nikatru-pin.result == 'success' && needs.ci-gate.result == 'success' && needs.platform-db-migrate.result == 'success' && needs.money-gate.result == 'success' && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
     uses: ./.github/workflows/deploy-web.yml
     permissions:
       contents: read
@@ -2035,7 +2035,7 @@ jobs:
   deploy-workers:
     name: deploy-workers
     needs: [nikatru-pin, ci-gate, platform-db-migrate, money-gate, money-plan]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && !cancelled() && !failure() && needs.nikatru-pin.result == 'success' && needs.ci-gate.result == 'success' && needs.platform-db-migrate.result == 'success' && needs.money-gate.result == 'success' && needs.money-plan.result == 'success' && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && !cancelled() && needs.nikatru-pin.result == 'success' && needs.ci-gate.result == 'success' && needs.platform-db-migrate.result == 'success' && needs.money-gate.result == 'success' && needs.money-plan.result == 'success' && (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
     uses: ./.github/workflows/deploy-workers.yml
     with:
       money_hold: ${{ needs.money-plan.outputs.hold == 'true' }}
@@ -7644,7 +7644,7 @@ jobs:
           NIKATRU_RELAY_ATTEMPT: ${{ github.run_attempt }}
           NIKATRU_RELAY_NAME: CI
           NIKATRU_RELAY_PATH: .github/workflows/ci.yml
-          NIKATRU_RELAY_CONCLUSION: ${{ contains(needs.*.result, 'cancelled') && 'cancelled' || contains(needs.*.result, 'failure') && 'failure' || 'success' }}
+          NIKATRU_RELAY_CONCLUSION: ${{ (contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'abandoned')) && 'cancelled' || contains(needs.*.result, 'failure') && 'failure' || 'success' }}
           NIKATRU_RELAY_HEAD_SHA: ${{ needs.nikatru-pin.outputs.sha }}
           NIKATRU_RELAY_EVENT: ${{ github.event.client_payload.event || github.event_name }}
         run: gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/autopilot-watch.yml/dispatches" -f ref=main -f "inputs[nikatru_relay_run]=$NIKATRU_RELAY_RUN" -f "inputs[nikatru_relay_attempt]=$NIKATRU_RELAY_ATTEMPT" -f "inputs[nikatru_relay_name]=$NIKATRU_RELAY_NAME" -f "inputs[nikatru_relay_path]=$NIKATRU_RELAY_PATH" -f "inputs[nikatru_relay_conclusion]=$NIKATRU_RELAY_CONCLUSION" -f "inputs[nikatru_relay_head_sha]=$NIKATRU_RELAY_HEAD_SHA" -f "inputs[nikatru_relay_event]=$NIKATRU_RELAY_EVENT" --silent || echo "::warning::could not start autopilot-watch.yml after run $NIKATRU_RELAY_RUN attempt $NIKATRU_RELAY_ATTEMPT"
@@ -7656,7 +7656,7 @@ jobs:
           NIKATRU_RELAY_ATTEMPT: ${{ github.run_attempt }}
           NIKATRU_RELAY_NAME: CI
           NIKATRU_RELAY_PATH: .github/workflows/ci.yml
-          NIKATRU_RELAY_CONCLUSION: ${{ contains(needs.*.result, 'cancelled') && 'cancelled' || contains(needs.*.result, 'failure') && 'failure' || 'success' }}
+          NIKATRU_RELAY_CONCLUSION: ${{ (contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'abandoned')) && 'cancelled' || contains(needs.*.result, 'failure') && 'failure' || 'success' }}
           NIKATRU_RELAY_HEAD_SHA: ${{ needs.nikatru-pin.outputs.sha }}
           NIKATRU_RELAY_EVENT: ${{ github.event.client_payload.event || github.event_name }}
         run: gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/main-healthy.yml/dispatches" -f ref=main -f "inputs[nikatru_relay_run]=$NIKATRU_RELAY_RUN" -f "inputs[nikatru_relay_attempt]=$NIKATRU_RELAY_ATTEMPT" -f "inputs[nikatru_relay_name]=$NIKATRU_RELAY_NAME" -f "inputs[nikatru_relay_path]=$NIKATRU_RELAY_PATH" -f "inputs[nikatru_relay_conclusion]=$NIKATRU_RELAY_CONCLUSION" -f "inputs[nikatru_relay_head_sha]=$NIKATRU_RELAY_HEAD_SHA" -f "inputs[nikatru_relay_event]=$NIKATRU_RELAY_EVENT" --silent || echo "::warning::could not start main-healthy.yml after run $NIKATRU_RELAY_RUN attempt $NIKATRU_RELAY_ATTEMPT"

@@ -879,7 +879,7 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           echo "plan=${PLAN} gate=${GATE} preview-site=${SITES} (${SITE_COUNT} planned) WEB_PREVIEWS=${SWITCH}"
           if [ "$PLAN" != "success" ]; then echo "::error::the plan did not succeed"; exit 1; fi
-          if [ "$GATE" = "failure" ] || [ "$GATE" = "cancelled" ]; then echo "::error::the pull request's ci-gate is not green, so nothing was previewed"; exit 1; fi
+          if [ "$GATE" = "failure" ] || [ "$GATE" = "cancelled" ] || [ "$GATE" = "abandoned" ]; then echo "::error::the pull request's ci-gate is not green, so nothing was previewed"; exit 1; fi
           if [ "$SITES" != "success" ] && ! { [ "$SITES" = "skipped" ] && { [ "$SITE_COUNT" = "0" ] || [ "$SWITCH" != "on" ]; }; }; then
             echo "::error::a planned preview job ended ${SITES}"; exit 1
           fi

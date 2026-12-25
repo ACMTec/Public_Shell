@@ -1962,7 +1962,7 @@ jobs:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_RESULTS: '{"tests": "${{ (needs.tests.outputs.result == ''success'' && ''success'') || (needs.tests.outputs.result == ''failure'' && ''failure'') || (needs.tests.outputs.result == ''cancelled'' && ''cancelled'') || (needs.tests.outputs.result == ''skipped'' && ''skipped'') || (needs.tests.result == ''success'' && ''failure'') || needs.tests.result }}", "review": "${{ needs.review.result }}"}'
+          NIKATRU_RESULTS: '{"tests": "${{ (needs.tests.outputs.result == ''success'' && ''success'') || (needs.tests.outputs.result == ''failure'' && ''failure'') || (needs.tests.outputs.result == ''cancelled'' && ''cancelled'') || (needs.tests.outputs.result == ''abandoned'' && ''abandoned'') || (needs.tests.outputs.result == ''skipped'' && ''skipped'') || (needs.tests.result == ''success'' && ''failure'') || needs.tests.result }}", "review": "${{ needs.review.result }}"}'
         run: /usr/bin/python3 -I .github/nikatru/report.py send .github/nikatru/claude-review.json
       - name: Report every lane and the gate without detail, as the step above did not run to its end (generated)
         if: always() && steps.send.outputs.reported != 'true'
@@ -1972,7 +1972,7 @@ jobs:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_RESULTS: '{"tests": "${{ (needs.tests.outputs.result == ''success'' && ''success'') || (needs.tests.outputs.result == ''failure'' && ''failure'') || (needs.tests.outputs.result == ''cancelled'' && ''cancelled'') || (needs.tests.outputs.result == ''skipped'' && ''skipped'') || (needs.tests.result == ''success'' && ''failure'') || needs.tests.result }}", "review": "${{ needs.review.result }}"}'
+          NIKATRU_RESULTS: '{"tests": "${{ (needs.tests.outputs.result == ''success'' && ''success'') || (needs.tests.outputs.result == ''failure'' && ''failure'') || (needs.tests.outputs.result == ''cancelled'' && ''cancelled'') || (needs.tests.outputs.result == ''abandoned'' && ''abandoned'') || (needs.tests.outputs.result == ''skipped'' && ''skipped'') || (needs.tests.result == ''success'' && ''failure'') || needs.tests.result }}", "review": "${{ needs.review.result }}"}'
         run: /usr/bin/python3 -I .github/nikatru/report.py send .github/nikatru/claude-review.json
 
   nikatru-collect-tests:

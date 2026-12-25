@@ -1578,12 +1578,12 @@ jobs:
           echo "extensions=${{ needs.extensions.result }}"
           echo "main-only-setup-plan=${{ needs.main-only-setup-plan.result }}"
           echo "main-only-setup=${{ needs.main-only-setup.result }}"
-          if [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ] || [ "${{ contains(needs.*.result, 'skipped') }}" = "true" ]; then
+          if [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ] || [ "${{ contains(needs.*.result, 'abandoned') }}" = "true" ] || [ "${{ contains(needs.*.result, 'skipped') }}" = "true" ]; then
           echo "::error::REHEARSAL: a lane never ran or was cancelled, so this rehearsal did not report every red - see the results above"; exit 1
           fi
           echo "Every lane reported: each red above is a finding of this rehearsal"
       - name: Require all lanes green
-        if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+        if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'abandoned') && !contains(needs.*.result, 'skipped') }}
         run: |
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name rehearsal.rehearsal-report.2 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           echo "first-pass=${{ needs.first-pass.result }}"
