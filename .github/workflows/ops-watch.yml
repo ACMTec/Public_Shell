@@ -176,7 +176,7 @@ jobs:
     needs: [nikatru-pin, status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, renovate-backlog, code-scanning-age, tech-currency, self-review, restore-drill, store-corpus, digest]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 111
+    timeout-minutes: 139
     outputs:
       red_register: ${{ steps.register.outputs.red_marks }}
       red_beats: ${{ steps.beats.outputs.red_marks }}
@@ -188,7 +188,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 8
+        timeout-minutes: 20
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -206,7 +206,7 @@ jobs:
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         id: nikatru-tree-1b
-        timeout-minutes: 8
+        timeout-minutes: 12
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -223,6 +223,7 @@ jobs:
         run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, third try (generated)
         if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        timeout-minutes: 12
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
@@ -4168,7 +4169,7 @@ jobs:
     needs: [nikatru-pin, status]
     if: ${{ !cancelled() && (needs.status.outputs.weekly == 'true' || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.failure_ledger && needs.status.outputs.repeat_weekly != 'true')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 88
+    timeout-minutes: 116
     permissions:
       contents: read
       id-token: write
@@ -4178,7 +4179,7 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 8
+        timeout-minutes: 20
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -4196,7 +4197,7 @@ jobs:
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         id: nikatru-tree-1b
-        timeout-minutes: 8
+        timeout-minutes: 12
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -4213,6 +4214,7 @@ jobs:
         run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, third try (generated)
         if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        timeout-minutes: 12
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
