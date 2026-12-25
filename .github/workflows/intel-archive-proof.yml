@@ -1,0 +1,93 @@
+# Does an Intel Mac build our iPhone and Mac archive? Asked once, by hand, on a branch of its own. No signing key, no store, no upload:
+# one read-only key for the checkout. What the build says stays in a file; on a red its end is printed sealed.
+name: Intel archive proof (25 December 2026)
+on:
+  push:
+    branches: [probe/intel-archive-1225]
+permissions:
+  contents: read
+jobs:
+  archive:
+    name: ${{ matrix.mac }} · ${{ matrix.target }}
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26-intel, macos-15-intel]
+        target: [ios, macos, app-lock]
+    defaults:
+      run:
+        shell: bash
+    env:
+      APP: subscriptiontracker
+      TARGET: ${{ matrix.target }}
+      SEAL_TO: MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAlsCwtP8LxaiCSB6IsHfU6GonOgH4Od8640RYt54OY7LjfbqShnt6Eimq0aKpkvLH32lQOuhWkX7J991otTIUfyj/VeAU+T62Uef7iGiDWEVn2w1VxrwmTUfQbIKGIlJb+sWOE2KBFCtlpagJZz8yfwRcSMV8lEqAgnf0yinC9sk67pL+0d5YZvSF/UUCDxM0VdUiV6wHdvQiC5CkvTacnakGq5RhbO7+PVfYJy/mzQAcEgWLzMlCDiw/5Jieej52Z3DY0pd+1ysePaAmaOgJbYuqUgqTUoECjkkxNTq9vhPWXKMspTs/z0uLx5iuP9NeJR4t6gbvGaaDKfisDgjDK0lxSR5WS0w3RIbOH243uhHnCY1zgOvHRQK8adtfw9xl5237bFDJ0xNPsSEnNegehBAxXh59tVZCBrcELNCP/7NwPFDo/nbnsM7keO8RE3bvzacm1JEWDUPXhTcds6i7Tal9yy72YmG67xpJbYxfHnNAGhZS1h6q5xv2jAEgk/5JAgMBAAE=
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: com-nikatru/Nikatru_Private
+          ref: e035d564c2d36aa7c66236ce8612f41769c86bb8
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-flutter
+        with:
+          cache: 'false'
+      - name: The tool that runs a step quietly
+        run: |
+          cat > "$RUNNER_TEMP/quiet.mjs" <<'NODE'
+          import { spawnSync } from 'node:child_process';
+          import { createCipheriv, createPublicKey, publicEncrypt, randomBytes } from 'node:crypto';
+          const [name, script] = process.argv.slice(2);
+          const at = Date.now();
+          const r = spawnSync('bash', ['-eo', 'pipefail', '-c', script], { encoding: 'utf8', maxBuffer: 1 << 28 });
+          const code = r.status ?? 1;
+          console.log(`${code === 0 ? 'ok ' : 'RED'} ${name} exit ${code} after ${Math.round((Date.now() - at) / 1000)} s`);
+          for (const l of String(r.stdout).split('\n')) if (l.startsWith('SAY ')) console.log(l.slice(4));
+          if (code !== 0) {
+            const all = String(r.stdout) + '\n==STDERR==\n' + String(r.stderr);
+            const errors = all.split('\n').filter((l) => /error|✗|FAIL/i.test(l)).slice(-80).join('\n');
+            const key = randomBytes(32), iv = randomBytes(12), c = createCipheriv('aes-256-gcm', key, iv);
+            const body = Buffer.concat([c.update(errors + '\n==END==\n' + all.slice(-30000)), c.final()]);
+            const to = createPublicKey({ key: Buffer.from(process.env.SEAL_TO, 'base64'), type: 'spki', format: 'der' });
+            console.log('SEALED ' + [publicEncrypt(to, key), iv, c.getAuthTag(), body].map((b) => b.toString('base64')).join('.'));
+          }
+          process.exitCode = code;
+          NODE
+      - name: The machine
+        run: sw_vers; uname -m; sysctl -n hw.ncpu; xcodebuild -version
+      - name: Resolve the workspace
+        run: node "$RUNNER_TEMP/quiet.mjs" resolve 'node tooling/ci/retry-transient.mjs -- flutter pub get --enforce-lockfile'
+      - name: Xcode 26
+        if: matrix.target != 'app-lock'
+        run: node "$RUNNER_TEMP/quiet.mjs" xcode 'node tooling/ci/select-xcode.mjs && node tooling/ci/assert-xcode-floor.mjs'
+      - name: The patch the Mac build needs
+        if: matrix.target == 'macos'
+        run: node "$RUNNER_TEMP/quiet.mjs" patch 'python3 tooling/ci/patch-flutter-macos-aot.py "$FLUTTER_ROOT"'
+      - name: The iPhone archive, unsigned
+        if: matrix.target == 'ios'
+        run: |
+          node "$RUNNER_TEMP/quiet.mjs" ios-archive '
+            export RELEASE_LINE="$(node tooling/ci/assert-app-versioning.mjs --emit "apps/$APP" | sed -n "s/^release_line=//p")"
+            c="$(node tooling/ci/flutter-release-build.mjs "$APP" ios ios-appstore --lane pr --print | grep "^flutter build ios ")"
+            cd "apps/$APP"; eval "${c/flutter build ios/flutter build ipa}"
+            a="$(find build/ios/archive -maxdepth 1 -name "*.xcarchive" | head -1)"; b="$(find "$a/Products/Applications" -maxdepth 1 -name "*.app" | head -1)"
+            echo "SAY archive made: $(basename "$a"), $(du -sm "$a" | cut -f1) MB, App.framework is $(lipo -archs "$b/Frameworks/App.framework/App"), SDK $(plutil -extract DTSDKName raw -o - "$b/Info.plist"), Xcode $(plutil -extract DTXcode raw -o - "$b/Info.plist")"'
+      - name: The Mac app, unsigned
+        if: matrix.target == 'macos'
+        env:
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
+          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'NO'
+          FLUTTER_XCODE_CODE_SIGN_IDENTITY: ''
+        run: |
+          node "$RUNNER_TEMP/quiet.mjs" macos-app '
+            export RELEASE_LINE="$(node tooling/ci/assert-app-versioning.mjs --emit "apps/$APP" | sed -n "s/^release_line=//p")"
+            node tooling/ci/flutter-release-build.mjs "$APP" macos macos-appstore --lane pr
+            b="$(find "apps/$APP/build/macos/Build/Products/Release" -maxdepth 1 -name "*.app" | head -1)"
+            echo "SAY app made, $(du -sm "$b" | cut -f1) MB, App.framework is $(lipo -archs "$b/Contents/Frameworks/App.framework/App"), SDK $(plutil -extract DTSDKName raw -o - "$b/Contents/Info.plist")"'
+      - name: The pods are the committed lock's
+        if: matrix.target != 'app-lock'
+        run: node "$RUNNER_TEMP/quiet.mjs" pods 'cd "apps/$APP"; if git ls-files --error-unmatch "$TARGET/Podfile.lock" >/dev/null 2>&1; then diff "$TARGET/Pods/Manifest.lock" <(git show "HEAD:./$TARGET/Podfile.lock"); fi'
+      - name: The app lock's tests
+        if: matrix.target == 'app-lock'
+        run: node "$RUNNER_TEMP/quiet.mjs" app-lock 'cd packages/app_lock && flutter test'
