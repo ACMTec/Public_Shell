@@ -110,7 +110,7 @@ shell/.github/workflows/extensions-beta.yml
 shell/.github/workflows/extensions-ci.yml
 35b436604eda4f2376b6bdbd99f9b0b7b35ef891d50992b9b67b09e5d213fb6f
 shell/.github/workflows/extensions.yml
-4912a2d6bfef8fb7c80909a447c595157a7a3c599915ca654f5b131bac37a08f
+cb5f0c376601ab705684e5b1ba9891c66e54371f1d17b82db75d8965a8271f7e
 shell/.github/workflows/guards-only.yml
 496cd4a60d439852087095ac7a93cdd86a2f300fb463625c4766e1ce708e078a
 shell/.github/workflows/heard.yml

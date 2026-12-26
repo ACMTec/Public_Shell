@@ -1521,8 +1521,9 @@ jobs:
       cancel-in-progress: false
     environment: store-publish
     permissions:
-      contents: read
+      contents: write
       attestations: read
+      actions: read
       deployments: write
     defaults:
       run:
@@ -1697,12 +1698,12 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf release-assets
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets --pattern '*.zip' --pattern 'SHA256SUMS.txt' --pattern 'SHA256SUMS'
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets/dist --pattern '*.zip' --pattern 'SHA256SUMS.txt' --pattern 'SHA256SUMS'
       - name: The downloaded assets are the bytes the Release published
         shell: bash
         run: |
           set -euo pipefail
-          cd release-assets
+          cd release-assets/dist
           sha256sum -c SHA256SUMS.txt
       - name: Every zip carries this workflow's signed provenance
         shell: bash
@@ -1713,7 +1714,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          zips=(release-assets/*.zip)
+          zips=(release-assets/dist/*.zip)
           if [ "${#zips[@]}" -eq 0 ]; then
             echo "::error::NOT PUBLISHED: the Release carries no .zip asset to verify."
             exit 1
@@ -1728,23 +1729,23 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: >
           node tooling/ops/post-deploy-smoke.mjs --release-repo "$REPO"
-          --release-tag "$TAG" --release-manifest release-assets/SHA256SUMS
+          --release-tag "$TAG" --release-manifest release-assets/dist/SHA256SUMS
       - name: Each store zip is within its store's size limit
         env:
           TOOL: ${{ steps.tag.outputs.id }}
         run: |
-          node tooling/ci/assert-artifact-size.mjs --app "$TOOL" --channel chrome-webstore "release-assets/${TOOL}-chromium.zip"
-          node tooling/ci/assert-artifact-size.mjs --app "$TOOL" --channel edge-addons "release-assets/${TOOL}-chromium.zip"
-          node tooling/ci/assert-artifact-size.mjs --app "$TOOL" --channel amo "release-assets/${TOOL}-firefox.zip"
+          node tooling/ci/assert-artifact-size.mjs --app "$TOOL" --channel chrome-webstore "release-assets/dist/${TOOL}-chromium.zip"
+          node tooling/ci/assert-artifact-size.mjs --app "$TOOL" --channel edge-addons "release-assets/dist/${TOOL}-chromium.zip"
+          node tooling/ci/assert-artifact-size.mjs --app "$TOOL" --channel amo "release-assets/dist/${TOOL}-firefox.zip"
       - name: Unpack the released Firefox package for the AMO signer
         shell: bash
         env:
           TOOL: ${{ steps.tag.outputs.id }}
         run: |
           set -euo pipefail
-          rm -rf release-assets/unpacked-firefox
-          mkdir -p release-assets/unpacked-firefox
-          unzip -q "release-assets/${TOOL}-firefox.zip" -d release-assets/unpacked-firefox
+          rm -rf release-assets/dist/unpacked-firefox
+          mkdir -p release-assets/dist/unpacked-firefox
+          unzip -q "release-assets/dist/${TOOL}-firefox.zip" -d release-assets/dist/unpacked-firefox
       - name: The AMO signer, from its locked island
         run: node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --prefix tooling/web-ext
       - name: Firefox (AMO) — the listing title is cleared (PROVEN-FREE or HELD)
@@ -1825,7 +1826,7 @@ jobs:
             exit 1
           fi
           code=0
-          out=$(node extensions/scripts/publish-amo.mjs --tool "$TOOL" --source-dir release-assets/unpacked-firefox --artifacts-dir release-assets/amo --submit 2>&1) || code=$?
+          out=$(node extensions/scripts/publish-amo.mjs --tool "$TOOL" --source-dir release-assets/dist/unpacked-firefox --artifacts-dir release-assets/dist/amo --submit 2>&1) || code=$?
           printf '%s\n' "$out"
           if [ "$code" -ne 0 ]; then
             echo "::error::NOT PUBLISHED to Firefox Add-ons: the AMO publisher exited ${code}."
@@ -1854,7 +1855,7 @@ jobs:
           LISTING_URL: ${{ steps.amo.outputs.listing_url }}
           RUN_NUMBER: ${{ github.run_number }}
           VERSION: ${{ steps.tag.outputs.version }}
-        run: node tooling/ci/record-deployment.mjs "$TOOL-amo" --state in_review --listing-url "$LISTING_URL" --mode production --artifact "release-assets/${TOOL}-firefox.zip" --build-number "$RUN_NUMBER" --release-version "$VERSION"
+        run: node tooling/ci/record-deployment.mjs "$TOOL-amo" --state in_review --listing-url "$LISTING_URL" --mode production --artifact "release-assets/dist/${TOOL}-firefox.zip" --build-number "$RUN_NUMBER" --release-version "$VERSION"
       - name: Chrome Web Store — the listing title is cleared (PROVEN-FREE or HELD)
         if: inputs.confirm == 'SUBMIT-TO-CHROME-WEB-STORE'
         env:
@@ -1895,7 +1896,7 @@ jobs:
             exit 1
           fi
           code=0
-          out=$(node extensions/scripts/publish-cws.mjs --tool "$TOOL" --zip "release-assets/${TOOL}-chromium.zip" 2>&1) || code=$?
+          out=$(node extensions/scripts/publish-cws.mjs --tool "$TOOL" --zip "release-assets/dist/${TOOL}-chromium.zip" 2>&1) || code=$?
           printf '%s\n' "$out"
           if [ "$code" -ne 0 ]; then
             echo "::error::NOT PUBLISHED to the Chrome Web Store: the Chrome publisher exited ${code}."
@@ -1916,7 +1917,7 @@ jobs:
           LISTING_URL: ${{ steps.cws.outputs.listing_url }}
           RUN_NUMBER: ${{ github.run_number }}
           VERSION: ${{ steps.tag.outputs.version }}
-        run: node tooling/ci/record-deployment.mjs "$TOOL-chrome-webstore" --state in_review --listing-url "$LISTING_URL" --mode production --artifact "release-assets/${TOOL}-chromium.zip" --build-number "$RUN_NUMBER" --release-version "$VERSION"
+        run: node tooling/ci/record-deployment.mjs "$TOOL-chrome-webstore" --state in_review --listing-url "$LISTING_URL" --mode production --artifact "release-assets/dist/${TOOL}-chromium.zip" --build-number "$RUN_NUMBER" --release-version "$VERSION"
       - name: Edge Add-ons — the listing title is cleared (PROVEN-FREE or HELD)
         if: inputs.confirm == 'SUBMIT-TO-EDGE-ADDONS'
         env:
@@ -1961,7 +1962,7 @@ jobs:
             exit 1
           fi
           code=0
-          out=$(node extensions/scripts/publish-edge.mjs --tool "$TOOL" --zip "release-assets/${TOOL}-chromium.zip" 2>&1) || code=$?
+          out=$(node extensions/scripts/publish-edge.mjs --tool "$TOOL" --zip "release-assets/dist/${TOOL}-chromium.zip" 2>&1) || code=$?
           printf '%s\n' "$out"
           if [ "$code" -ne 0 ]; then
             echo "::error::NOT PUBLISHED to Microsoft Edge Add-ons: the Edge publisher exited ${code}."
@@ -1982,7 +1983,7 @@ jobs:
           LISTING_URL: ${{ steps.edge.outputs.listing_url }}
           RUN_NUMBER: ${{ github.run_number }}
           VERSION: ${{ steps.tag.outputs.version }}
-        run: node tooling/ci/record-deployment.mjs "$TOOL-edge-addons" --state in_review --listing-url "$LISTING_URL" --mode production --artifact "release-assets/${TOOL}-chromium.zip" --build-number "$RUN_NUMBER" --release-version "$VERSION"
+        run: node tooling/ci/record-deployment.mjs "$TOOL-edge-addons" --state in_review --listing-url "$LISTING_URL" --mode production --artifact "release-assets/dist/${TOOL}-chromium.zip" --build-number "$RUN_NUMBER" --release-version "$VERSION"
       - name: Store publication — what this run did and did not publish
         if: always()
         shell: bash
