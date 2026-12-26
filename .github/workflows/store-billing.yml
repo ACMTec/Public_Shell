@@ -543,7 +543,7 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        rail: [apple, google-play, razorpay, paddle, open-pages]
+        rail: [apple, google-play, razorpay, paddle, open-pages, open-pages-plans]
         part: [1, 2, 3, 4]
     defaults:
       run:

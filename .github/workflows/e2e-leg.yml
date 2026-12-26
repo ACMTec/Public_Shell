@@ -1992,7 +1992,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --no-audit --no-fund
+          node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --no-audit --no-fund
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.ext-sign-in.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -3362,7 +3362,7 @@ jobs:
     if: inputs.leg == 'new-user'
     needs: apps
     runs-on: ubuntu-24.04
-    timeout-minutes: 61
+    timeout-minutes: 68
     permissions:
       contents: read
     strategy:
@@ -3529,7 +3529,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/e2e/first-sign-in/stack.mjs up --ui
+          node tooling/e2e/first-sign-in/stack.mjs up --ui --mail
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -3696,6 +3696,23 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: A person changes the password, and the e-mail address, in Settings (the app, in a browser)
+        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-9.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success' && steps.nikatru-setup-13.outcome == 'success' && steps.nikatru-setup-14.outcome == 'success') }}
+        timeout-minutes: 12
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/e2e/first-sign-in/settings.mjs
+          code=$?
+          echo "EXIT"
+          echo "$code"
+          exit "$code"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stack and Worker logs
         if: failure()
         env:
@@ -3707,7 +3724,7 @@ jobs:
           tail -150 "$RUNNER_TEMP/wrangler.log"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Tear down
         if: always()
         env:
@@ -3718,7 +3735,7 @@ jobs:
           node tooling/e2e/first-sign-in/stack.mjs down
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()

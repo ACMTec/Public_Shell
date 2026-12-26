@@ -421,7 +421,7 @@ jobs:
       sealed: ${{ steps.seal.outputs.sealed }}
     env:
       APP: ${{ needs.gate.outputs.app }}
-      ANDROID_BUILD_LANES: apk/android-play/pr appbundle/android-play/pr apk/apps-gov-in/pr apk/android-play/release appbundle/android-play/release apk/apps-gov-in/release
+      ANDROID_BUILD_LANES: apk/android-play/pr appbundle/android-play/pr apk/apps-gov-in/pr apk/android-play/release appbundle/android-play/release apk/apps-gov-in/release apk/android-direct/release
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

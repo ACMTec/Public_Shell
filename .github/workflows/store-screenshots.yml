@@ -4268,7 +4268,7 @@ jobs:
   propose-locales:
     name: Propose every locale leg's set as one pull request
     needs: [nikatru-pin, nikatru-approve, gate, capture, capture-desktop-native, capture-ios]
-    if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && (always() && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && needs.gate.result == 'success' && needs.gate.outputs.locale_legs != '0')
+    if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && (always() && !inputs.dry_run && !inputs.draw && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && needs.gate.result == 'success' && needs.gate.outputs.locale_legs != '0')
     runs-on: ubuntu-24.04
     timeout-minutes: 47
     permissions:

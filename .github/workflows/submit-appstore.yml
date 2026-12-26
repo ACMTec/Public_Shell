@@ -5,7 +5,7 @@ env:
 
 name: "Store submit: Apple App Store"
 
-run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Store submit: Apple App Store · ${{ inputs.app }} · ${{ inputs.confirm_ios }} · ${{ inputs.confirm_macos }}${{ inputs.release_tag && format(' · tag {0}', inputs.release_tag) || '' }}${{ inputs.server && inputs.server != 'production' && format(' · server {0}', inputs.server) || '' }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}"
+run-name: "${{ (github.event.schedule || github.event.inputs.worker_slot) && '[slot] ' || '[hand] ' }}Store submit: Apple App Store · ${{ inputs.app }} · ${{ inputs.confirm_ios }} · ${{ inputs.confirm_macos }}${{ inputs.release_tag && format(' · tag {0}', inputs.release_tag) || '' }}${{ inputs.page_from && inputs.page_from != 'main' && format(' · words from {0}', inputs.page_from) || '' }}${{ inputs.server && inputs.server != 'production' && format(' · server {0}', inputs.server) || '' }}${{ inputs.worker_slot && format(' [worker slot {0}]', inputs.worker_slot) || '' }}"
 
 on:
   workflow_dispatch:
@@ -40,6 +40,12 @@ on:
         default: 'production'
         type: choice
         options: [production, sandbox]
+      page_from:
+        description: "Where the words, the pictures and the checks come from: main (its newest commit, default) or tag (the commit release_tag was built from, so main may move on after the tag)."
+        required: false
+        default: 'main'
+        type: choice
+        options: ['main', 'tag']
       worker_slot:
         description: 'Set by the platform Worker cron only: the slot of record it fired for. A worker-slot run is the weekly dry run. Empty on a hand dispatch.'
         required: false
@@ -283,21 +289,36 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Which commit the words and pictures come from
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PAGE_FROM: ${{ inputs.page_from }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/send-commit.mjs --from "$PAGE_FROM" --tag "$RELEASE_TAG" --main "$NIKATRU_SHA" --output sha
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-appstore.gate.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Require ci-gate to have passed for this commit
         id: verdict
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          SEND_SHA: ${{ steps.commit.outputs.sha }}
           EVENT_NAME: ${{ (github.event.client_payload.event || github.event_name) }}
           GATE_MODE: ${{ inputs.worker_slot != '' && 'newest-green' || '' }}
           NIKATRU_SHELL_DIGEST_FILE: ${{ github.workspace }}/../.nikatru-shell/shell-steps.sha256
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/assert-gate-passed.mjs "${NIKATRU_SHA}" --schedule-lookback 20 --event "$EVENT_NAME" --output sha --timeout-seconds 2700 --gate-mode "$GATE_MODE" --held-output held
+          node tooling/ci/assert-gate-passed.mjs "$SEND_SHA" --schedule-lookback 20 --event "$EVENT_NAME" --output sha --timeout-seconds 2700 --gate-mode "$GATE_MODE" --held-output held
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-appstore.gate.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-appstore.gate.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The commit owes no Mac proof
         if: steps.verdict.outputs.held != 'true'
         timeout-minutes: 5
@@ -310,7 +331,7 @@ jobs:
           node tooling/ci/mac-shortage.mjs --store "$GATED_SHA"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-appstore.gate.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-appstore.gate.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The app input names one app of the workspace
         if: steps.verdict.outputs.held != 'true'
         id: app
@@ -325,7 +346,7 @@ jobs:
           bash tooling/ci/app-input-gate.sh rotate
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-appstore.gate.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-appstore.gate.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The server input is production, or sandbox for TestFlight only
         if: steps.verdict.outputs.held != 'true'
         id: server
@@ -343,7 +364,7 @@ jobs:
           echo "server=${SERVER_INPUT}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-appstore.gate.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-appstore.gate.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true

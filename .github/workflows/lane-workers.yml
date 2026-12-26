@@ -517,7 +517,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rail: [google-play, apple, razorpay, paddle, two-companies, open-pages]
+        rail: [google-play, apple, razorpay, paddle, two-companies, open-pages, open-pages-plans]
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1

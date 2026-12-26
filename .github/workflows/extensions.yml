@@ -1713,15 +1713,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          zips=(release-assets/dist/*.zip)
-          if [ "${#zips[@]}" -eq 0 ]; then
-            echo "::error::NOT PUBLISHED: the Release carries no .zip asset to verify."
-            exit 1
-          fi
-          for z in "${zips[@]}"; do
-            gh attestation verify "$z" --repo "$REPO" --signer-workflow "${REPO}/.github/workflows/extensions.yml"
-          done
+          node tooling/ci/verify-provenance.mjs --published release-assets/dist --suffix .zip --repo "$REPO" --signer-workflow "${REPO}/.github/workflows/extensions.yml"
       - name: The Release still carries the bytes this job submits
         env:
           GH_TOKEN: ${{ github.token }}

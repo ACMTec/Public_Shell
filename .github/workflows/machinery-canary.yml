@@ -423,7 +423,7 @@ jobs:
             missing="$(git rev-list --objects --missing=print "$sha" ^HEAD | grep -c '^?' || true)"
             if [ "$missing" != "0" ]; then echo "::error title=machinery canary::COVERAGE LOST: $missing object(s) of $sha are missing here (a force-pushed or deleted head?); its legs would prove nothing"; exit 2; fi
           done
-          cp tooling/ci/machinery-canary.mjs "$RUNNER_TEMP/machinery-canary.mjs"
+          cp tooling/ci/machinery-canary.mjs tooling/ci/pr-changed-paths.mjs "$RUNNER_TEMP/"
           git rev-parse HEAD > "$RUNNER_TEMP/main.sha"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
@@ -686,7 +686,7 @@ jobs:
           git cat-file -e "$MACHINERY^{commit}"
           missing="$(git rev-list --objects --missing=print "$MACHINERY" ^HEAD | grep -c '^?' || true)"
           if [ "$missing" != "0" ]; then echo "::error title=machinery canary::COVERAGE LOST: $missing object(s) of $MACHINERY are missing here (a force-pushed or deleted head?)"; exit 2; fi
-          cp tooling/ci/machinery-canary.mjs "$RUNNER_TEMP/machinery-canary.mjs"
+          cp tooling/ci/machinery-canary.mjs tooling/ci/pr-changed-paths.mjs "$RUNNER_TEMP/"
           git rev-parse HEAD > "$RUNNER_TEMP/main.sha"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi

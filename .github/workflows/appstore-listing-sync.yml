@@ -457,6 +457,7 @@ jobs:
           APP: ${{ inputs.app }}
           CHANNEL: ${{ inputs.channel }}
           PUBLISH_FLAG: ${{ inputs.publish_promo == 'yes' && '--publish' || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}

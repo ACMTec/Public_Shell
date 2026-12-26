@@ -378,7 +378,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   if (down.length === 0) {
     let next = step?.next ?? { rows: {} };
     if (recovered.length) {
-      const r = ch.push === null ? { ok: false, status: 0, error: `no ${ENV_NAMES.push}` } : await send(ch.push, ch.pushToken, `NIKATRU RECOVERED: ${recovered.join(', ')}`.slice(0, 120), `RECOVERED at ${at}: ${recovered.join(', ')} (once-per-state: paged once when it turned, once now).`);
+      const r = ch.push === null ? { ok: false, status: 0, error: `no ${ENV_NAMES.push}` } : await send(ch.push, ch.pushToken, `NIKATRU RECOVERED: ${recovered.join(', ')}`.slice(0, 120), `RECOVERED at ${at}: ${recovered.join(', ')} (once-per-state: paged once when it turned, once now).`, undefined, { wakes: false });
       if (r.ok) log(`RECOVERY PAGED: ${recovered.join(', ')}.`);
       else {
         log(`WARNING: the recovery page for ${recovered.join(', ')} was not delivered (${r.status ? `HTTP ${r.status}` : r.error}); the next run sends it again.`);

@@ -184,6 +184,7 @@ jobs:
       red_pages: ${{ steps.streak.outputs.red_marks }}
     permissions:
       contents: read
+      checks: read
       id-token: write
     steps:
       - name: Check out the private tree (generated)
@@ -2970,7 +2971,7 @@ jobs:
     needs: [nikatru-pin, status, extension-stores-state]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     outputs:
       red_listings: ${{ steps.listings.outputs.red_marks }}
     permissions:
@@ -3121,13 +3122,6 @@ jobs:
             echo "::error title=The site shows a store listing wrong::Read the LIVE-SHOWN-SOON / SHOWN-LIVE-GONE line(s) above and fix the listing in its one source (catalog/apps.json via apps/<app>/app.yaml listings, or the tool.json listings)."
           fi
           exit "$code"
-          NIKATRU_QUIET_EOF
-      - name: The personal site is served as its files declare
-        if: ${{ !cancelled() }}
-        timeout-minutes: 4
-        run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.extension-stores.8 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
-          node tooling/ops/check-personal-site-live.mjs
           NIKATRU_QUIET_EOF
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -3425,7 +3419,7 @@ jobs:
     needs: [nikatru-pin, money-reconcile-marker]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 58
     outputs:
       red_monitors: ${{ steps.monitors.outputs.red_marks }}
       red_mailboxes: ${{ steps.mailboxes.outputs.red_marks }}
@@ -3620,13 +3614,31 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
+      - name: Nobody writes to people in our name, and the reports that would say so arrive
+        if: always()
+        timeout-minutes: 3
+        env:
+          TEST_INBOX_DMARC_READ_TOKEN: ${{ secrets.TEST_INBOX_DMARC_READ_TOKEN }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.10 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/ops/check-dmarc-reports.mjs --daily --pending-until 2027-01-25
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            echo "::error title=Forged mail in our name is UNKNOWN::No report was read past the pending-until date: the DNS address is not applied, TEST_INBOX_DMARC_READ_TOKEN is unset or refused, the test inbox did not answer, or no report came in a week. The step log names which. That is never a pass."
+          elif [ "$code" -eq 1 ]; then
+            echo "::error title=Mail in our name is forged, or its reports are being lost::The step log names which. FORGED: somebody sends as us, or a sender of ours is missing from tooling/mail-transport.json; settle which before the DMARC policy is made stricter. This red PAGES and does not block merges (duty.drift.live-config is page-only)."
+          fi
+          exit "$code"
+          NIKATRU_QUIET_EOF
       - name: Gmail's spam rate and reputation for the automated-mail domain are within Gmail's limits
         if: always()
         timeout-minutes: 3
         env:
           GMAIL_POSTMASTER_OAUTH_JSON: ${{ secrets.GMAIL_POSTMASTER_OAUTH_JSON }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.10 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.11 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-gmail-postmaster.mjs --pending-until 2027-01-17
           code=$?
@@ -3642,7 +3654,7 @@ jobs:
         if: always()
         timeout-minutes: 2
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.11 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.12 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-mail-quota-reading.mjs
           code=$?
@@ -3662,7 +3674,7 @@ jobs:
           PADDLE_API_KEY_READ: ${{ secrets.PADDLE_API_KEY_READ }}
           RAZORPAY_PLANS_OPS_SECRET: ${{ secrets.RAZORPAY_PLANS_OPS_SECRET }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.12 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.13 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/live-rail-config.mjs --rails paddle,razorpay-worker --while-paywall-off
           code=$?
@@ -3679,7 +3691,7 @@ jobs:
         env:
           LAST_GREEN_DAY: ${{ needs.money-reconcile-marker.outputs.last_green_day }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.13 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.14 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           mkdir -p .money-reconcile
           if [ -n "$LAST_GREEN_DAY" ]; then
             printf '%s' "$LAST_GREEN_DAY" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}' || LAST_GREEN_DAY="UNREADABLE"
@@ -3694,7 +3706,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.14 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.15 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           # why: --public: this log is the public shell's; ids are printed as short hashes (finding 16).
           mkdir -p .money-reconcile
@@ -3720,7 +3732,7 @@ jobs:
         env:
           PADDLE_API_KEY_READ: ${{ secrets.PADDLE_API_KEY_READ }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.16 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.17 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/paddle-records-copy.mjs --out "$RUNNER_TEMP/paddle-records.json"
           NIKATRU_QUIET_EOF
       - name: Store paddle-records in the bridge's private home (generated)
@@ -3742,7 +3754,7 @@ jobs:
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_READ_SERVICE_ACCOUNT_JSON }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.18 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.19 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/feedback/play-week.mjs --out "$RUNNER_TEMP/play-week.json"
           code=$?
@@ -3773,7 +3785,7 @@ jobs:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_READ_KEY_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_READ_PRIVATE_KEY }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.20 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.21 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-apple-signing-expiry.mjs
           code=$?
@@ -3793,7 +3805,7 @@ jobs:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_READ_KEY_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_READ_PRIVATE_KEY }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.21 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.22 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/watch-hold.mjs appstore-review -- node tooling/ops/check-appstore-review.mjs
           code=$?
@@ -3812,7 +3824,7 @@ jobs:
           CLOUDFLARE_READ_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.22 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.23 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/worker-secrets.mjs check --names-only
           NIKATRU_QUIET_EOF
       - name: CLOUDFLARE_READ_TOKEN is minted, and the read steps no longer fall back to the deploy token
@@ -3821,7 +3833,7 @@ jobs:
           CLOUDFLARE_READ_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.23 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.24 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-cloudflare-read-token.mjs --page-from 2026-10-14
           code=$?
@@ -3839,7 +3851,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.24 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.25 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-gh-bridge-unhandled.mjs
           code=$?
@@ -3858,7 +3870,7 @@ jobs:
           CLOUDFLARE_READ_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.25 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.26 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-account-audit.mjs --own-acts .own-acts/account-audit-own-acts.jsonl
           code=$?
@@ -3876,7 +3888,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.26 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.27 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-platform-5xx-rate.mjs
           code=$?
@@ -3895,7 +3907,7 @@ jobs:
         env:
           GLITCHTIP_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.27 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.28 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/watch-hold.mjs glitchtip-errors -- node tooling/ops/check-glitchtip-issues.mjs --resolve-quiet
           code=$?
@@ -3906,6 +3918,13 @@ jobs:
             echo "::error title=An error is still happening and nobody has answered it::Fix it, or mark it ignored in GlitchTip. The step log names each one by its short id."
           fi
           exit "$code"
+          NIKATRU_QUIET_EOF
+      - name: The personal site is served as its files declare
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.29 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/check-personal-site-live.mjs
           NIKATRU_QUIET_EOF
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff

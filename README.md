@@ -60,8 +60,9 @@ verdict back to that repository. It is generated: a pull request here is not how
   `BRIDGE_ARTIFACT_SECRET` (signs a private artifact upload; held only by the private-artifact
   steps), plus what each workflow reads.
 
-## Workflows (78)
+## Workflows (81)
 
+- `android-direct.yml`
 - `android-key-proof.yml`
 - `apple-expiry-write.yml`
 - `apple-sitting-record.yml`
@@ -70,6 +71,8 @@ verdict back to that repository. It is generated: a pull request here is not how
 - `autopilot-watch.yml`
 - `boxa-watch.yml`
 - `browserstack-web-nightly.yml`
+- `build-linux-direct.yml`
+- `build-macos-direct.yml`
 - `build-platforms.yml` — reports `all-platforms`
 - `catalog-sync.yml` — reports `catalog-sync`
 - `ci.yml` — reports `ci-gate`

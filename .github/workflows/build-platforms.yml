@@ -3572,38 +3572,8 @@ jobs:
             --dir "apps/${APP}/build/native-symbols/ios" \
             --org "$gt_org" --project "$gt_project"
           NIKATRU_QUIET_EOF
-      - name: Stage store-${{ matrix.app }}-macos-pkg for this run's later jobs (generated)
-        id: nikatru-stage-13
-        if: ${{ (env.APPLE_SIGNING_POSTURE == 'release-signed') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_PATHS: |
-            apps/${{ matrix.app }}/build/macos/pkg/*.pkg
-            apps/${{ matrix.app }}/build/macos/pkg/*.pkg.channel.json
-          NIKATRU_IF_NO_FILES: error
-        run: node tooling/ci/shell-handoff.mjs stage
-      - name: Seal store-${{ matrix.app }}-macos-pkg for this run's later jobs (generated)
-        id: nikatru-seal-13
-        if: ${{ ((env.APPLE_SIGNING_POSTURE == 'release-signed') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag') && steps.nikatru-stage-13.outputs.has == 'true' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
-          NIKATRU_HANDOFF_KEY: nikatru-handoff-store-${{ matrix.app }}-macos-pkg-${{ github.run_id }}-run
-        run: node tooling/ci/shell-handoff.mjs seal
-      - name: Hand off store-${{ matrix.app }}-macos-pkg to this run's later jobs, sealed (generated)
-        if: ${{ ((env.APPLE_SIGNING_POSTURE == 'release-signed') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag') && steps.nikatru-seal-13.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: nikatru-handoff-store-${{ matrix.app }}-macos-pkg
-          path: .nikatru-handoff/sealed
-          if-no-files-found: error
-          retention-days: 30
-          include-hidden-files: true
-          overwrite: true
       - name: Stage store-${{ matrix.app }}-ios-${{ env.APPLE_SIGNING_POSTURE }} for this run's later jobs (generated)
-        id: nikatru-stage-14
+        id: nikatru-stage-13
         if: ${{ (env.APPLE_SIGNING_POSTURE == 'release-signed') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag' }}
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -3614,8 +3584,8 @@ jobs:
           NIKATRU_IF_NO_FILES: error
         run: node tooling/ci/shell-handoff.mjs stage
       - name: Seal store-${{ matrix.app }}-ios-${{ env.APPLE_SIGNING_POSTURE }} for this run's later jobs (generated)
-        id: nikatru-seal-14
-        if: ${{ ((env.APPLE_SIGNING_POSTURE == 'release-signed') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag') && steps.nikatru-stage-14.outputs.has == 'true' }}
+        id: nikatru-seal-13
+        if: ${{ ((env.APPLE_SIGNING_POSTURE == 'release-signed') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag') && steps.nikatru-stage-13.outputs.has == 'true' }}
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -3623,10 +3593,62 @@ jobs:
           NIKATRU_HANDOFF_KEY: nikatru-handoff-store-${{ matrix.app }}-ios-${{ env.APPLE_SIGNING_POSTURE }}-${{ github.run_id }}-run
         run: node tooling/ci/shell-handoff.mjs seal
       - name: Hand off store-${{ matrix.app }}-ios-${{ env.APPLE_SIGNING_POSTURE }} to this run's later jobs, sealed (generated)
-        if: ${{ ((env.APPLE_SIGNING_POSTURE == 'release-signed') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag') && steps.nikatru-seal-14.outcome == 'success' }}
+        if: ${{ ((env.APPLE_SIGNING_POSTURE == 'release-signed') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag') && steps.nikatru-seal-13.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: nikatru-handoff-store-${{ matrix.app }}-ios-${{ env.APPLE_SIGNING_POSTURE }}
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 30
+          include-hidden-files: true
+          overwrite: true
+      - name: Launch the app of the .pkg once (a copy signed ad hoc, LaunchServices)
+        id: rl_pkg
+        if: env.APPLE_SIGNING_POSTURE == 'release-signed'
+        timeout-minutes: 5
+        env:
+          APP: ${{ matrix.app }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.apple.40 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/smoke/release-launch/launch.mjs --launch-channel macos-appstore --app "$APP" --artifact "apps/$APP/build/macos/pkg/$APP.pkg" --out "$RUNNER_TEMP/release-launch"
+          NIKATRU_QUIET_EOF
+      - name: Store ci-proof-release-launch-${{ matrix.app }}-macos in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.rl_pkg.outcome != 'skipped' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: ${{ runner.temp }}/release-launch/*.json
+          NIKATRU_ARTIFACT_NAME: ci-proof-release-launch-${{ matrix.app }}-macos
+          NIKATRU_IF_NO_FILES: warn
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
+      - name: Stage store-${{ matrix.app }}-macos-pkg for this run's later jobs (generated)
+        id: nikatru-stage-14
+        if: ${{ (!cancelled() && steps.rl_pkg.outcome == 'success') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            apps/${{ matrix.app }}/build/macos/pkg/*.pkg
+            apps/${{ matrix.app }}/build/macos/pkg/*.pkg.channel.json
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal store-${{ matrix.app }}-macos-pkg for this run's later jobs (generated)
+        id: nikatru-seal-14
+        if: ${{ ((!cancelled() && steps.rl_pkg.outcome == 'success') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag') && steps.nikatru-stage-14.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-store-${{ matrix.app }}-macos-pkg-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off store-${{ matrix.app }}-macos-pkg to this run's later jobs, sealed (generated)
+        if: ${{ ((!cancelled() && steps.rl_pkg.outcome == 'success') && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag') && steps.nikatru-seal-14.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-store-${{ matrix.app }}-macos-pkg
           path: .nikatru-handoff/sealed
           if-no-files-found: error
           retention-days: 30

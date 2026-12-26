@@ -426,7 +426,7 @@ jobs:
     name: The sandbox runs this commit, and every test-mode secret is set
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 42
+    timeout-minutes: 64
     environment: sandbox
     outputs:
       rails: ${{ steps.rails.outputs.rails }}
@@ -669,6 +669,14 @@ jobs:
       - name: The harness, the sandbox Worker and the pinned commit are one commit
         if: needs.plan.outputs.money == 'true'
         run: node tooling/e2e/money/preflight.mjs --one-commit "$NIKATRU_SHA"
+      - name: Razorpay's test system answers in time (an outage is waited out, up to 20 minutes)
+        if: needs.plan.outputs.money == 'true'
+        timeout-minutes: 22
+        env:
+          RAIL_INPUT: ${{ inputs.rail || 'all' }}
+          RAZORPAY_TEST_KEY_ID: ${{ secrets.RAZORPAY_TEST_KEY_ID }}
+          RAZORPAY_TEST_KEY_SECRET: ${{ secrets.RAZORPAY_TEST_KEY_SECRET }}
+        run: node tooling/e2e/money/preflight.mjs --razorpay-up "$RAIL_INPUT"
 
   open-paywall:
     name: Open the sandbox paywall once, before any proof job

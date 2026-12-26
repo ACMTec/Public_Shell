@@ -408,9 +408,11 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           if [ -z "${BROWSERSTACK_ACCESS_KEY}" ]; then echo "::error::COVERAGE LOST: no BROWSERSTACK_ACCESS_KEY repository secret"; exit 2; fi
+          want=$(node -p "require('./tooling/versions.json').browserstack_local_linux_x64_sha256")
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 2 --retry-delay 5 -o bsl.zip https://www.browserstack.com/browserstack-local/BrowserStackLocal-linux-x64.zip
-          sha256sum bsl.zip
+          echo "BrowserStackLocal: pinned $want, fetched $(sha256sum bsl.zip | cut -d' ' -f1)"
+          echo "$want  bsl.zip" | sha256sum --check --strict -
           unzip -oq bsl.zip
           ./BrowserStackLocal --key "$BROWSERSTACK_ACCESS_KEY" --local-identifier "$BROWSERSTACK_LOCAL_IDENTIFIER" --daemon start
           NIKATRU_QUIET_EOF
