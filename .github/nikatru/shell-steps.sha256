@@ -98,7 +98,7 @@ shell/.github/workflows/deploy-sandbox.yml
 shell/.github/workflows/deploy-web.yml
 c56ee4856b69d1b461d43a5096c3d83ce4bb0cf5a05892964d860721b1357ddb
 shell/.github/workflows/deploy-workers.yml
-d658c520f57893da4c49a47d3e8a8da2280d865aea065782f5a2fc90080d4fe8
+47be6188cfb4e139ab1a1571a2d5f37ffe6e0ce3b945661623e85c22d1377b11
 shell/.github/workflows/e2e-leg.yml
 33c2432e1f917f27fa787ab69f8feac8242068f2bc8298ecb2a9c210d6c251dc
 shell/.github/workflows/e2e.yml

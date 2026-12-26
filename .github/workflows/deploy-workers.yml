@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 9ffc631c08818c8ad8b9f5c93e9727f64d7078f84c47b2496e4c5654f7b454a7
+  NIKATRU_SHELL_FINGERPRINT: 0a61faf39d5122c6ae35cf2ace2ac10ec6132204b63f5187349b28be5b6c28b4
 
 name: Part of CI · Deploy workers
 
@@ -349,7 +349,7 @@ jobs:
       - name: Start the record of the hosts this job contacts
         if: steps.plan.outputs.deploy == 'true'
         timeout-minutes: 1
-        run: node tooling/ops/egress-record.mjs --start || echo "::warning title=egress record::it did not start"
+        run: timeout 30 node tooling/ops/egress-record.mjs --start || echo "::warning title=egress record::it did not start"
       - run: node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts
         if: steps.plan.outputs.deploy == 'true'
         working-directory: ${{ matrix.worker.dir }}
@@ -459,7 +459,7 @@ jobs:
       - name: The hosts this job contacted (a record; it refuses nothing)
         if: ${{ !cancelled() && steps.plan.outputs.deploy == 'true' }}
         timeout-minutes: 1
-        run: node tooling/ops/egress-record.mjs --stop || echo "::warning title=egress record::the hosts this deploy contacted are UNKNOWN; the line above says why"
+        run: timeout 30 node tooling/ops/egress-record.mjs --stop || echo "::warning title=egress record::the hosts this deploy contacted are UNKNOWN; the line above says why"
       - name: Record the deployed SHA
         if: always() && steps.deploy.outcome == 'success'
         env:
