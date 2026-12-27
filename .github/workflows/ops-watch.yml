@@ -173,7 +173,7 @@ jobs:
 
   heartbeats:
     name: Every declared duty is fresh — the heartbeat rail AND the register
-    needs: [nikatru-pin, status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, renovate-backlog, code-scanning-age, tech-currency, self-review, restore-drill, store-corpus, digest]
+    needs: [nikatru-pin, status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, ledger-findings, renovate-backlog, code-scanning-age, tech-currency, self-review, restore-drill, store-corpus, digest]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 139
@@ -1511,7 +1511,7 @@ jobs:
         run: |
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.prod-provenance.3 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
-          node tooling/ops/check-prod-provenance.mjs
+          node tooling/ops/watch-hold.mjs prod-provenance -- node tooling/ops/check-prod-provenance.mjs
           code=$?
           set -e
           if [ "$code" -eq 2 ]; then
@@ -2391,7 +2391,7 @@ jobs:
         run: |
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.3 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
-          node tooling/ci/assert-runner-budget.mjs
+          node tooling/ops/watch-hold.mjs runner-ledger -- node tooling/ci/assert-runner-budget.mjs
           code=$?
           set -e
           if [ "$code" -eq 2 ]; then
@@ -2409,7 +2409,7 @@ jobs:
         run: |
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.runner-budget.4 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
-          node tooling/ops/check-lane-durations.mjs
+          node tooling/ops/watch-hold.mjs lane-times -- node tooling/ops/check-lane-durations.mjs
           code=$?
           set -e
           if [ "$code" -eq 2 ]; then
@@ -3853,7 +3853,7 @@ jobs:
         run: |
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.25 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
-          node tooling/ops/check-gh-bridge-unhandled.mjs
+          node tooling/ops/watch-hold.mjs bridge-failures -- node tooling/ops/check-gh-bridge-unhandled.mjs
           code=$?
           set -e
           if [ "$code" -eq 2 ]; then
@@ -4188,7 +4188,7 @@ jobs:
     needs: [nikatru-pin, status]
     if: ${{ !cancelled() && (needs.status.outputs.weekly == 'true' || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.failure_ledger && needs.status.outputs.repeat_weekly != 'true')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 116
+    timeout-minutes: 113
     permissions:
       contents: read
       id-token: write
@@ -4204,7 +4204,7 @@ jobs:
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 0
+          fetch-depth: ${{ ((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1 left running (generated)
@@ -4222,7 +4222,7 @@ jobs:
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 0
+          fetch-depth: ${{ ((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1b left running (generated)
@@ -4238,7 +4238,7 @@ jobs:
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 0
+          fetch-depth: ${{ ((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -4262,6 +4262,8 @@ jobs:
             fi
           fi
           s="$(git rev-parse HEAD)"
+          case "$NIKATRU_P_EVENT $NIKATRU_P_BASE_REF $NIKATRU_P_REF" in "pull_request main "*) m="$1" ;; push*" refs/heads/main"|workflow_dispatch*" refs/heads/main") m="$s" ;; *) m="" ;; esac
+          [ -z "$m" ] || [ "$(git rev-parse --is-shallow-repository)" = true ] || git rev-parse -q --verify refs/remotes/origin/main >/dev/null || git update-ref refs/remotes/origin/main "$m"
           printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -4345,29 +4347,17 @@ jobs:
           elif [ "$code" -eq 1 ]; then
             echo "::error title=A failed run has no recorded cause, a recurring cause cannot be ranked, or a recorded fix is not on main::The step log lists each unexplained run with its signature, each cause matched by two or more runs with no firstSeen/lastSeen and no guard/row, or each cause whose merge commit is not an ancestor of origin/main. Add or complete the cause in tooling/ops/failed-run-causes.json, or fix the run."
           fi
-          exit "$code"
-          NIKATRU_QUIET_EOF
-      - name: The guard yield is fresh, attributed, and every zero-catch guard is dispositioned
-        if: always()
-        timeout-minutes: 3
-        run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.failure-ledger.4 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
-          set +e
-          node tooling/ops/guard-yield.mjs --check
-          code=$?
-          set -e
-          if [ "$code" -eq 2 ]; then
-            echo "::error title=The guard yield is UNKNOWN::tooling/guard-yield/ (its _window.json or a shard), tooling/enforcement-index/ or a test file the coverage ratchet (tooling/ci/test/coverage/) keys could not be read, so nothing about guard yield is known from this run. The step log names which."
-          elif [ "$code" -eq 1 ]; then
-            echo "::error title=The guard yield is stale, blind, or not acted on::asOf is past MAX_AGE_DAYS (re-fetch with triage-failed-runs.mjs --yield), the unattributed share is over its limit (give the signatures a guard, then guard-yield.mjs --reattribute), or a zero-catch guard has no KEEP/MERGE/RETIRE, or a KEEP's mutationTest does not resolve in the test file it names (guard-yield.mjs --reattribute re-derives an exposure KEEP's). The step log names each."
-          fi
+          # why (ruling, q26 of note/audit5-factory-1222): the walk that ran to its end and printed its number is the DUTY
+          # done; the number is a finding, and ledger-findings below is red on it and pages. A 1 with no number is no walk: a
+          # reader that cannot start ends with 1 too.
+          if [ "$code" -eq 1 ] && [ -n "$unexplained" ]; then exit 0; fi
           exit "$code"
           NIKATRU_QUIET_EOF
       - name: The red playbooks still carry a held-out evaluation (red-playbooks --check)
         if: ${{ !cancelled() }}
         timeout-minutes: 2
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.failure-ledger.5 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.failure-ledger.4 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/red-playbooks.mjs --check
           NIKATRU_QUIET_EOF
       - name: Transport re-sends per harness over the last seven days (print-only)
@@ -4377,7 +4367,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.failure-ledger.6 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.failure-ledger.5 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/transport-resend-count.mjs --days 7 --job .github/workflows/ops-watch.yml#failure-ledger
           code=$?
@@ -4394,7 +4384,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.failure-ledger.7 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.failure-ledger.6 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/ci-wall-time.mjs --first-attempt --fetch "$GITHUB_REPOSITORY" --days 7 --record
           code=$?
@@ -4426,6 +4416,152 @@ jobs:
         with:
           path: .nikatru-detail
           key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-ops-watch.failure-ledger.${{ strategy.job-index }}
+          enableCrossOsArchive: true
+
+  ledger-findings:
+    name: "Weekly findings: failed runs with no cause, a stale guard yield (red pages the ops-watch issue)"
+    needs: [nikatru-pin, status, failure-ledger]
+    if: ${{ !cancelled() && (needs.status.outputs.weekly == 'true' || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.failure_ledger && needs.status.outputs.repeat_weekly != 'true')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the private tree (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Name the private commit (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_P_BASE_SHA: ${{ github.event.client_payload.base_sha }}
+          NIKATRU_P_BASE_REF: ${{ github.event.client_payload.base_ref }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_PR_CREATED_AT: ${{ github.event.client_payload.pr_created_at }}
+          NIKATRU_P_DRAFT: ${{ github.event.client_payload.draft }}
+          NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          if [ "$NIKATRU_P_EVENT" = pull_request ]; then
+            set -- $(git cat-file -p HEAD | sed -n '1,/^$/s/^parent //p')
+            if [ "${2:-}" != "$NIKATRU_P_SHA" ]; then
+              echo "::error::the checked-out merge of PR #$NIKATRU_P_PR is not the merge of the dispatched head $NIKATRU_P_SHA (its second parent is ${2:-none}); the nikatru-pin job pins it — re-run the whole workflow, not this job"
+              exit 1
+            fi
+          fi
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
+      - name: Check out this shell repository's own step wrapper and reporter (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: .nikatru-shell
+          sparse-checkout: .github/nikatru
+          persist-credentials: false
+      - name: Stage the shell's own copies outside the private checkout (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+        run: |
+          rm -rf ../.nikatru-shell
+          mv .nikatru-shell/.github/nikatru ../.nikatru-shell
+          rm -rf .nikatru-shell
+          py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+          "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" derive
+      - name: Check out private main's composite actions (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: refs/heads/main
+          path: .nikatru-trusted
+          sparse-checkout: .github/actions
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Keep private main's composite actions out of the branch's tree (generated)
+        id: nikatru-trusted-tree
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          NIKATRU_TRUSTED_GIT="$(command -v git)"; case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::git does not resolve to an absolute path ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          main="$(git -C .nikatru-trusted rev-parse HEAD:.github/actions)"
+          if [ -z "$tree" ] || [ "$tree" != "$main" ]; then echo "::error::.nikatru-trusted: the working tree ($tree) is not private main's .github/actions ($main)"; exit 1; fi
+          rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: Verify private main's composite actions are the checked-out tree (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
+          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
+        run: |
+          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
+      - uses: ./.nikatru-trusted/.github/actions/setup-node
+        env:
+          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Every failed run of the last eight days has a cause, and every recorded fix is on main
+        if: always()
+        timeout-minutes: 1
+        env:
+          LEDGER_EXIT: ${{ needs.failure-ledger.outputs.exit }}
+          LEDGER_UNEXPLAINED: ${{ needs.failure-ledger.outputs.unexplained }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.ledger-findings.3 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          if [ "$LEDGER_EXIT" != 0 ]; then
+            echo "::error title=The weekly ledger found something, or did not end::exit ${LEDGER_EXIT:-not reached}, UNEXPLAINED ${LEDGER_UNEXPLAINED:-not printed}. The log of the failure-ledger job of this run lists each unexplained run with its signature. Add or complete the cause in tooling/ops/failed-run-causes.json, or fix the run."
+            exit 1
+          fi
+          echo "ok: the walk ended and every failed run is explained"
+          NIKATRU_QUIET_EOF
+      - name: The guard yield is fresh, attributed, and every zero-catch guard is dispositioned
+        if: always()
+        timeout-minutes: 3
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.ledger-findings.4 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/ops/guard-yield.mjs --check
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            echo "::error title=The guard yield is UNKNOWN::tooling/guard-yield/ (its _window.json or a shard), tooling/enforcement-index/ or a test file the coverage ratchet (tooling/ci/test/coverage/) keys could not be read, so nothing about guard yield is known from this run. The step log names which."
+          elif [ "$code" -eq 1 ]; then
+            echo "::error title=The guard yield is stale, blind, or not acted on::asOf is past MAX_AGE_DAYS (re-fetch with triage-failed-runs.mjs --yield), the unattributed share is over its limit (give the signatures a guard, then guard-yield.mjs --reattribute), or a zero-catch guard has no KEEP/MERGE/RETIRE, or a KEEP's mutationTest does not resolve in the test file it names (guard-yield.mjs --reattribute re-derives an exposure KEEP's). The step log names each."
+          fi
+          exit "$code"
+          NIKATRU_QUIET_EOF
+      - name: Hand this job's red detail to the report job, sealed (generated)
+        id: nikatru-handoff
+        if: always()
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_HANDOFF: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-ops-watch.ledger-findings.${{ strategy.job-index }}
+        run: |
+          if [ -s "$RUNNER_TEMP/report-detail.md" ]; then
+            py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+            "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" handoff
+          fi
+      - name: Save the hand-off (generated)
+        if: always() && steps.nikatru-handoff.outputs.has == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-ops-watch.ledger-findings.${{ strategy.job-index }}
           enableCrossOsArchive: true
 
   renovate-backlog:
@@ -5457,7 +5593,7 @@ jobs:
 
   alert:
     name: Open or refresh the ops-watch issue
-    needs: [heartbeats, status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, renovate-backlog, code-scanning-age, tech-currency, self-review, store-corpus, restore-drill]
+    needs: [heartbeats, status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, ledger-findings, renovate-backlog, code-scanning-age, tech-currency, self-review, store-corpus, restore-drill]
     if: failure() && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.unattended) || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.drill_private_checkout_unreachable) || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.drill_bridge_hiccup)) || contains(needs.*.result, 'cancelled') && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.unattended) || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.drill_private_checkout_unreachable) || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.drill_bridge_hiccup))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -5706,7 +5842,7 @@ jobs:
 
   nikatru-ran:
     name: Fail this run if it ran nothing (generated)
-    needs: [heartbeats, status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, renovate-backlog, code-scanning-age, tech-currency, self-review, store-corpus, restore-drill, alert, digest]
+    needs: [heartbeats, status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, ledger-findings, renovate-backlog, code-scanning-age, tech-currency, self-review, store-corpus, restore-drill, alert, digest]
     if: "!cancelled()"
     runs-on: ubuntu-24.04
     defaults:
@@ -5726,7 +5862,7 @@ jobs:
       - name: Fail when every job of this run was skipped (generated)
         shell: bash
         env:
-          NIKATRU_RESULTS: heartbeats=${{ needs.heartbeats.result }} status=${{ needs.status.result }} supabase-drift=${{ needs.supabase-drift.result }} prod-provenance=${{ needs.prod-provenance.result }} pages-deployments=${{ needs.pages-deployments.result }} cloudflare-usage=${{ needs.cloudflare-usage.result }} provider-contract=${{ needs.provider-contract.result }} worker-load=${{ needs.worker-load.result }} worker-source-drift=${{ needs.worker-source-drift.result }} runner-budget=${{ needs.runner-budget.result }} shell-barriers=${{ needs.shell-barriers.result }} store-vitals-state=${{ needs.store-vitals-state.result }} store-vitals=${{ needs.store-vitals.result }} extension-stores-state=${{ needs.extension-stores-state.result }} extension-stores=${{ needs.extension-stores.result }} glitchtip=${{ needs.glitchtip.result }} money-reconcile-marker=${{ needs.money-reconcile-marker.result }} config-drift=${{ needs.config-drift.result }} edge-shield=${{ needs.edge-shield.result }} failure-ledger=${{ needs.failure-ledger.result }} renovate-backlog=${{ needs.renovate-backlog.result }} code-scanning-age=${{ needs.code-scanning-age.result }} tech-currency=${{ needs.tech-currency.result }} self-review=${{ needs.self-review.result }} store-corpus=${{ needs.store-corpus.result }} restore-drill=${{ needs.restore-drill.result }} alert=${{ needs.alert.result }} digest=${{ needs.digest.result }}
+          NIKATRU_RESULTS: heartbeats=${{ needs.heartbeats.result }} status=${{ needs.status.result }} supabase-drift=${{ needs.supabase-drift.result }} prod-provenance=${{ needs.prod-provenance.result }} pages-deployments=${{ needs.pages-deployments.result }} cloudflare-usage=${{ needs.cloudflare-usage.result }} provider-contract=${{ needs.provider-contract.result }} worker-load=${{ needs.worker-load.result }} worker-source-drift=${{ needs.worker-source-drift.result }} runner-budget=${{ needs.runner-budget.result }} shell-barriers=${{ needs.shell-barriers.result }} store-vitals-state=${{ needs.store-vitals-state.result }} store-vitals=${{ needs.store-vitals.result }} extension-stores-state=${{ needs.extension-stores-state.result }} extension-stores=${{ needs.extension-stores.result }} glitchtip=${{ needs.glitchtip.result }} money-reconcile-marker=${{ needs.money-reconcile-marker.result }} config-drift=${{ needs.config-drift.result }} edge-shield=${{ needs.edge-shield.result }} failure-ledger=${{ needs.failure-ledger.result }} ledger-findings=${{ needs.ledger-findings.result }} renovate-backlog=${{ needs.renovate-backlog.result }} code-scanning-age=${{ needs.code-scanning-age.result }} tech-currency=${{ needs.tech-currency.result }} self-review=${{ needs.self-review.result }} store-corpus=${{ needs.store-corpus.result }} restore-drill=${{ needs.restore-drill.result }} alert=${{ needs.alert.result }} digest=${{ needs.digest.result }}
         run: |
           for r in $NIKATRU_RESULTS; do
             if [ "${r#*=}" != skipped ]; then echo "ran: $NIKATRU_RESULTS"; exit 0; fi
@@ -5736,7 +5872,7 @@ jobs:
 
   nikatru-collect:
     name: Collect the red detail, without the report secret (generated)
-    needs: [status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, renovate-backlog, code-scanning-age, tech-currency, self-review, restore-drill, store-corpus, digest, alert, heartbeats]
+    needs: [status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, ledger-findings, renovate-backlog, code-scanning-age, tech-currency, self-review, restore-drill, store-corpus, digest, alert, heartbeats]
     if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     defaults:
@@ -5765,7 +5901,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          NIKATRU_RESULTS: status=${{ needs.status.result }} supabase-drift=${{ needs.supabase-drift.result }} prod-provenance=${{ needs.prod-provenance.result }} pages-deployments=${{ needs.pages-deployments.result }} cloudflare-usage=${{ needs.cloudflare-usage.result }} provider-contract=${{ needs.provider-contract.result }} worker-load=${{ needs.worker-load.result }} worker-source-drift=${{ needs.worker-source-drift.result }} runner-budget=${{ needs.runner-budget.result }} shell-barriers=${{ needs.shell-barriers.result }} store-vitals-state=${{ needs.store-vitals-state.result }} store-vitals=${{ needs.store-vitals.result }} extension-stores-state=${{ needs.extension-stores-state.result }} extension-stores=${{ needs.extension-stores.result }} glitchtip=${{ needs.glitchtip.result }} money-reconcile-marker=${{ needs.money-reconcile-marker.result }} config-drift=${{ needs.config-drift.result }} edge-shield=${{ needs.edge-shield.result }} failure-ledger=${{ needs.failure-ledger.result }} renovate-backlog=${{ needs.renovate-backlog.result }} code-scanning-age=${{ needs.code-scanning-age.result }} tech-currency=${{ needs.tech-currency.result }} self-review=${{ needs.self-review.result }} restore-drill=${{ needs.restore-drill.result }} store-corpus=${{ needs.store-corpus.result }} digest=${{ needs.digest.result }} alert=${{ needs.alert.result }} heartbeats=${{ needs.heartbeats.result }}
+          NIKATRU_RESULTS: status=${{ needs.status.result }} supabase-drift=${{ needs.supabase-drift.result }} prod-provenance=${{ needs.prod-provenance.result }} pages-deployments=${{ needs.pages-deployments.result }} cloudflare-usage=${{ needs.cloudflare-usage.result }} provider-contract=${{ needs.provider-contract.result }} worker-load=${{ needs.worker-load.result }} worker-source-drift=${{ needs.worker-source-drift.result }} runner-budget=${{ needs.runner-budget.result }} shell-barriers=${{ needs.shell-barriers.result }} store-vitals-state=${{ needs.store-vitals-state.result }} store-vitals=${{ needs.store-vitals.result }} extension-stores-state=${{ needs.extension-stores-state.result }} extension-stores=${{ needs.extension-stores.result }} glitchtip=${{ needs.glitchtip.result }} money-reconcile-marker=${{ needs.money-reconcile-marker.result }} config-drift=${{ needs.config-drift.result }} edge-shield=${{ needs.edge-shield.result }} failure-ledger=${{ needs.failure-ledger.result }} ledger-findings=${{ needs.ledger-findings.result }} renovate-backlog=${{ needs.renovate-backlog.result }} code-scanning-age=${{ needs.code-scanning-age.result }} tech-currency=${{ needs.tech-currency.result }} self-review=${{ needs.self-review.result }} restore-drill=${{ needs.restore-drill.result }} store-corpus=${{ needs.store-corpus.result }} digest=${{ needs.digest.result }} alert=${{ needs.alert.result }} heartbeats=${{ needs.heartbeats.result }}
         run: python3 .github/nikatru/report.py plan .github/nikatru/ops-watch.json
       - name: Restore hand-off 0 (generated)
         id: slot-0
@@ -6551,6 +6687,34 @@ jobs:
         env:
           NIKATRU_KEY: ${{ steps.plan.outputs.key_27 }}
         run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 28 (generated)
+        id: slot-28
+        if: steps.plan.outputs.key_28 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_28 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 28 again (generated)
+        if: steps.slot-28.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 28 again (generated)
+        if: steps.slot-28.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_28 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 28 (generated)
+        if: steps.plan.outputs.key_28 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_28 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
       - name: Carry the sealed detail to the report job (generated)
         id: collect
         if: always()
@@ -6560,7 +6724,7 @@ jobs:
 
   nikatru-report:
     name: Report to the private repository (generated)
-    needs: [status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, renovate-backlog, code-scanning-age, tech-currency, self-review, restore-drill, store-corpus, digest, alert, heartbeats, nikatru-collect]
+    needs: [status, supabase-drift, prod-provenance, pages-deployments, cloudflare-usage, provider-contract, worker-load, worker-source-drift, runner-budget, shell-barriers, store-vitals-state, store-vitals, extension-stores-state, extension-stores, glitchtip, money-reconcile-marker, config-drift, edge-shield, failure-ledger, ledger-findings, renovate-backlog, code-scanning-age, tech-currency, self-review, restore-drill, store-corpus, digest, alert, heartbeats, nikatru-collect]
     if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     defaults:
@@ -6593,7 +6757,7 @@ jobs:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_RESULTS: '{"status": "${{ needs.status.result }}", "supabase-drift": "${{ needs.supabase-drift.result }}", "prod-provenance": "${{ needs.prod-provenance.result }}", "pages-deployments": "${{ needs.pages-deployments.result }}", "cloudflare-usage": "${{ needs.cloudflare-usage.result }}", "provider-contract": "${{ needs.provider-contract.result }}", "worker-load": "${{ needs.worker-load.result }}", "worker-source-drift": "${{ needs.worker-source-drift.result }}", "runner-budget": "${{ needs.runner-budget.result }}", "shell-barriers": "${{ needs.shell-barriers.result }}", "store-vitals-state": "${{ needs.store-vitals-state.result }}", "store-vitals": "${{ needs.store-vitals.result }}", "extension-stores-state": "${{ needs.extension-stores-state.result }}", "extension-stores": "${{ needs.extension-stores.result }}", "glitchtip": "${{ needs.glitchtip.result }}", "money-reconcile-marker": "${{ needs.money-reconcile-marker.result }}", "config-drift": "${{ needs.config-drift.result }}", "edge-shield": "${{ needs.edge-shield.result }}", "failure-ledger": "${{ needs.failure-ledger.result }}", "renovate-backlog": "${{ needs.renovate-backlog.result }}", "code-scanning-age": "${{ needs.code-scanning-age.result }}", "tech-currency": "${{ needs.tech-currency.result }}", "self-review": "${{ needs.self-review.result }}", "restore-drill": "${{ needs.restore-drill.result }}", "store-corpus": "${{ needs.store-corpus.result }}", "digest": "${{ needs.digest.result }}", "alert": "${{ needs.alert.result }}", "heartbeats": "${{ needs.heartbeats.result }}"}'
+          NIKATRU_RESULTS: '{"status": "${{ needs.status.result }}", "supabase-drift": "${{ needs.supabase-drift.result }}", "prod-provenance": "${{ needs.prod-provenance.result }}", "pages-deployments": "${{ needs.pages-deployments.result }}", "cloudflare-usage": "${{ needs.cloudflare-usage.result }}", "provider-contract": "${{ needs.provider-contract.result }}", "worker-load": "${{ needs.worker-load.result }}", "worker-source-drift": "${{ needs.worker-source-drift.result }}", "runner-budget": "${{ needs.runner-budget.result }}", "shell-barriers": "${{ needs.shell-barriers.result }}", "store-vitals-state": "${{ needs.store-vitals-state.result }}", "store-vitals": "${{ needs.store-vitals.result }}", "extension-stores-state": "${{ needs.extension-stores-state.result }}", "extension-stores": "${{ needs.extension-stores.result }}", "glitchtip": "${{ needs.glitchtip.result }}", "money-reconcile-marker": "${{ needs.money-reconcile-marker.result }}", "config-drift": "${{ needs.config-drift.result }}", "edge-shield": "${{ needs.edge-shield.result }}", "failure-ledger": "${{ needs.failure-ledger.result }}", "ledger-findings": "${{ needs.ledger-findings.result }}", "renovate-backlog": "${{ needs.renovate-backlog.result }}", "code-scanning-age": "${{ needs.code-scanning-age.result }}", "tech-currency": "${{ needs.tech-currency.result }}", "self-review": "${{ needs.self-review.result }}", "restore-drill": "${{ needs.restore-drill.result }}", "store-corpus": "${{ needs.store-corpus.result }}", "digest": "${{ needs.digest.result }}", "alert": "${{ needs.alert.result }}", "heartbeats": "${{ needs.heartbeats.result }}"}'
         run: /usr/bin/python3 -I .github/nikatru/report.py send .github/nikatru/ops-watch.json
       - name: Report every lane and the gate without detail, as the step above did not run to its end (generated)
         if: always() && steps.send.outputs.reported != 'true'
@@ -6603,5 +6767,5 @@ jobs:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_RESULTS: '{"status": "${{ needs.status.result }}", "supabase-drift": "${{ needs.supabase-drift.result }}", "prod-provenance": "${{ needs.prod-provenance.result }}", "pages-deployments": "${{ needs.pages-deployments.result }}", "cloudflare-usage": "${{ needs.cloudflare-usage.result }}", "provider-contract": "${{ needs.provider-contract.result }}", "worker-load": "${{ needs.worker-load.result }}", "worker-source-drift": "${{ needs.worker-source-drift.result }}", "runner-budget": "${{ needs.runner-budget.result }}", "shell-barriers": "${{ needs.shell-barriers.result }}", "store-vitals-state": "${{ needs.store-vitals-state.result }}", "store-vitals": "${{ needs.store-vitals.result }}", "extension-stores-state": "${{ needs.extension-stores-state.result }}", "extension-stores": "${{ needs.extension-stores.result }}", "glitchtip": "${{ needs.glitchtip.result }}", "money-reconcile-marker": "${{ needs.money-reconcile-marker.result }}", "config-drift": "${{ needs.config-drift.result }}", "edge-shield": "${{ needs.edge-shield.result }}", "failure-ledger": "${{ needs.failure-ledger.result }}", "renovate-backlog": "${{ needs.renovate-backlog.result }}", "code-scanning-age": "${{ needs.code-scanning-age.result }}", "tech-currency": "${{ needs.tech-currency.result }}", "self-review": "${{ needs.self-review.result }}", "restore-drill": "${{ needs.restore-drill.result }}", "store-corpus": "${{ needs.store-corpus.result }}", "digest": "${{ needs.digest.result }}", "alert": "${{ needs.alert.result }}", "heartbeats": "${{ needs.heartbeats.result }}"}'
+          NIKATRU_RESULTS: '{"status": "${{ needs.status.result }}", "supabase-drift": "${{ needs.supabase-drift.result }}", "prod-provenance": "${{ needs.prod-provenance.result }}", "pages-deployments": "${{ needs.pages-deployments.result }}", "cloudflare-usage": "${{ needs.cloudflare-usage.result }}", "provider-contract": "${{ needs.provider-contract.result }}", "worker-load": "${{ needs.worker-load.result }}", "worker-source-drift": "${{ needs.worker-source-drift.result }}", "runner-budget": "${{ needs.runner-budget.result }}", "shell-barriers": "${{ needs.shell-barriers.result }}", "store-vitals-state": "${{ needs.store-vitals-state.result }}", "store-vitals": "${{ needs.store-vitals.result }}", "extension-stores-state": "${{ needs.extension-stores-state.result }}", "extension-stores": "${{ needs.extension-stores.result }}", "glitchtip": "${{ needs.glitchtip.result }}", "money-reconcile-marker": "${{ needs.money-reconcile-marker.result }}", "config-drift": "${{ needs.config-drift.result }}", "edge-shield": "${{ needs.edge-shield.result }}", "failure-ledger": "${{ needs.failure-ledger.result }}", "ledger-findings": "${{ needs.ledger-findings.result }}", "renovate-backlog": "${{ needs.renovate-backlog.result }}", "code-scanning-age": "${{ needs.code-scanning-age.result }}", "tech-currency": "${{ needs.tech-currency.result }}", "self-review": "${{ needs.self-review.result }}", "restore-drill": "${{ needs.restore-drill.result }}", "store-corpus": "${{ needs.store-corpus.result }}", "digest": "${{ needs.digest.result }}", "alert": "${{ needs.alert.result }}", "heartbeats": "${{ needs.heartbeats.result }}"}'
         run: /usr/bin/python3 -I .github/nikatru/report.py send .github/nikatru/ops-watch.json

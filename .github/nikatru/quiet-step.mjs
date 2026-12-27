@@ -74,8 +74,7 @@
 import { spawn } from 'node:child_process';
 import { appendFileSync, closeSync, createWriteStream, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { listDir } from './tree-walk.mjs';
 
 export const TAIL_LINES = 400;
@@ -1026,4 +1025,4 @@ async function main() {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main());
+if (import.meta.main) process.exit(await main());

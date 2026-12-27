@@ -1113,9 +1113,12 @@ jobs:
         env:
           GATE: ${{ inputs.gate == true }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
+          GATE_ATTEMPT: ${{ inputs.gate_attempt }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          if [ "$GATE" != "true" ] || [ "$RUN_ATTEMPT" = "1" ]; then echo "attempt $RUN_ATTEMPT, gate $GATE: not a re-run of the money gate, nothing to check."; exit 0; fi
+          if [ "$RUN_ATTEMPT" = "1" ] || [ "$GATE_ATTEMPT" = "$RUN_ATTEMPT" ]; then echo "attempt $RUN_ATTEMPT: this attempt deployed the head itself, nothing to check."; exit 0; fi
           if node tooling/e2e/money/preflight.mjs --one-commit "$NIKATRU_SHA"; then echo "attempt $RUN_ATTEMPT: the sandbox still runs this head, so this re-run walks."; exit 0; fi
+          if [ "$GATE" != "true" ]; then echo "::error title=Re-run of failed jobs refused::attempt $RUN_ATTEMPT re-runs this proof job but not the gate and deploy of attempt $GATE_ATTEMPT, and the sandbox could not be shown to run this head (the line above says which). Dispatch a resume instead - gh workflow run money-sandbox-e2e.yml -f resume_of=$RUN_ID (with this run's own private_ref and private_pr): it deploys the same head again and walks only the units that were not green."; exit 1; fi
           echo "::error title=Re-run of the money gate refused::attempt $RUN_ATTEMPT re-runs this proof job but not money-sandbox, and the sandbox could not be shown to run this head (the line above says which: another commit is deployed, or its health could not be read). Re-run the money-sandbox job of this run instead (it redeploys the head, then re-runs money-walk-tip, money-gate and the deploys)."
           exit 1
       - name: Stamp this proof job's start
@@ -1585,9 +1588,12 @@ jobs:
         env:
           GATE: ${{ inputs.gate == true }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
+          GATE_ATTEMPT: ${{ inputs.gate_attempt }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          if [ "$GATE" != "true" ] || [ "$RUN_ATTEMPT" = "1" ]; then echo "attempt $RUN_ATTEMPT, gate $GATE: not a re-run of the money gate, nothing to check."; exit 0; fi
+          if [ "$RUN_ATTEMPT" = "1" ] || [ "$GATE_ATTEMPT" = "$RUN_ATTEMPT" ]; then echo "attempt $RUN_ATTEMPT: this attempt deployed the head itself, nothing to check."; exit 0; fi
           if node tooling/e2e/money/preflight.mjs --one-commit "$NIKATRU_SHA"; then echo "attempt $RUN_ATTEMPT: the sandbox still runs this head, so this re-run walks."; exit 0; fi
+          if [ "$GATE" != "true" ]; then echo "::error title=Re-run of failed jobs refused::attempt $RUN_ATTEMPT re-runs this proof job but not the gate and deploy of attempt $GATE_ATTEMPT, and the sandbox could not be shown to run this head (the line above says which). Dispatch a resume instead - gh workflow run money-sandbox-e2e.yml -f resume_of=$RUN_ID (with this run's own private_ref and private_pr): it deploys the same head again and walks only the units that were not green."; exit 1; fi
           echo "::error title=Re-run of the money gate refused::attempt $RUN_ATTEMPT re-runs this proof job but not money-sandbox, and the sandbox could not be shown to run this head (the line above says which: another commit is deployed, or its health could not be read). Re-run the money-sandbox job of this run instead (it redeploys the head, then re-runs money-walk-tip, money-gate and the deploys)."
           exit 1
       - name: Stamp this proof job's start
@@ -1935,9 +1941,12 @@ jobs:
         env:
           GATE: ${{ inputs.gate == true }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
+          GATE_ATTEMPT: ${{ inputs.gate_attempt }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          if [ "$GATE" != "true" ] || [ "$RUN_ATTEMPT" = "1" ]; then echo "attempt $RUN_ATTEMPT, gate $GATE: not a re-run of the money gate, nothing to check."; exit 0; fi
+          if [ "$RUN_ATTEMPT" = "1" ] || [ "$GATE_ATTEMPT" = "$RUN_ATTEMPT" ]; then echo "attempt $RUN_ATTEMPT: this attempt deployed the head itself, nothing to check."; exit 0; fi
           if node tooling/e2e/money/preflight.mjs --one-commit "$NIKATRU_SHA"; then echo "attempt $RUN_ATTEMPT: the sandbox still runs this head, so this re-run walks."; exit 0; fi
+          if [ "$GATE" != "true" ]; then echo "::error title=Re-run of failed jobs refused::attempt $RUN_ATTEMPT re-runs this proof job but not the gate and deploy of attempt $GATE_ATTEMPT, and the sandbox could not be shown to run this head (the line above says which). Dispatch a resume instead - gh workflow run money-sandbox-e2e.yml -f resume_of=$RUN_ID (with this run's own private_ref and private_pr): it deploys the same head again and walks only the units that were not green."; exit 1; fi
           echo "::error title=Re-run of the money gate refused::attempt $RUN_ATTEMPT re-runs this proof job but not money-sandbox, and the sandbox could not be shown to run this head (the line above says which: another commit is deployed, or its health could not be read). Re-run the money-sandbox job of this run instead (it redeploys the head, then re-runs money-walk-tip, money-gate and the deploys)."
           exit 1
       - name: Stamp this proof job's start
@@ -2257,9 +2266,12 @@ jobs:
         env:
           GATE: ${{ inputs.gate == true }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
+          GATE_ATTEMPT: ${{ inputs.gate_attempt }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          if [ "$GATE" != "true" ] || [ "$RUN_ATTEMPT" = "1" ]; then echo "attempt $RUN_ATTEMPT, gate $GATE: not a re-run of the money gate, nothing to check."; exit 0; fi
+          if [ "$RUN_ATTEMPT" = "1" ] || [ "$GATE_ATTEMPT" = "$RUN_ATTEMPT" ]; then echo "attempt $RUN_ATTEMPT: this attempt deployed the head itself, nothing to check."; exit 0; fi
           if node tooling/e2e/money/preflight.mjs --one-commit "$NIKATRU_SHA"; then echo "attempt $RUN_ATTEMPT: the sandbox still runs this head, so this re-run walks."; exit 0; fi
+          if [ "$GATE" != "true" ]; then echo "::error title=Re-run of failed jobs refused::attempt $RUN_ATTEMPT re-runs this proof job but not the gate and deploy of attempt $GATE_ATTEMPT, and the sandbox could not be shown to run this head (the line above says which). Dispatch a resume instead - gh workflow run money-sandbox-e2e.yml -f resume_of=$RUN_ID (with this run's own private_ref and private_pr): it deploys the same head again and walks only the units that were not green."; exit 1; fi
           echo "::error title=Re-run of the money gate refused::attempt $RUN_ATTEMPT re-runs this proof job but not money-sandbox, and the sandbox could not be shown to run this head (the line above says which: another commit is deployed, or its health could not be read). Re-run the money-sandbox job of this run instead (it redeploys the head, then re-runs money-walk-tip, money-gate and the deploys)."
           exit 1
       - name: Stamp this proof job's start

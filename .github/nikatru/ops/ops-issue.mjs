@@ -32,8 +32,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { callBridgeOps, opsEnv } from './bridge-ops.mjs';
 import { fetchWithBoundedRetry, readResponseJson } from './bounded-retry.mjs';
 import { fitOpsBody } from './fit-ops-body.mjs';
@@ -301,5 +299,5 @@ export async function pageAlert(env = process.env, deps = {}) {
   return 0;
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+const isMain = import.meta.main;
 if (isMain) process.exitCode = process.argv.includes('--page-alert') ? await pageAlert() : await main();

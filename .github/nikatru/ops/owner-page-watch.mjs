@@ -35,7 +35,7 @@
 //       a page owed and delivered on no channel.
 // ─────────────────────────────────────────────────────────────────────────────
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { judge, liveAnswer, validateProbes } from './live-probe.mjs';
@@ -432,14 +432,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   return { code: 0, down, paged: true, beaten: false };
 }
 
-const isThisModule = () => {
-  try {
-    return process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-  } catch {
-    return false;
-  }
-};
-if (isThisModule()) {
+if (import.meta.main) {
   main().then(
     (r) => process.exit(r.code),
     (e) => {

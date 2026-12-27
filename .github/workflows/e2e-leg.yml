@@ -5019,6 +5019,32 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.deployed-web.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: A decline the server lost reaches the record once (deployed app, two launches)
+        id: lost-decline
+        if: ${{ !cancelled() && matrix.cell == 'chromium-desktop' && steps.engines.outcome == 'success' }}
+        timeout-minutes: 6
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+          APPS: ${{ steps.apps.outputs.apps }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set -uo pipefail
+          node tooling/e2e/deployed-web/consent-backfill.mjs --selftest || exit "$?"
+          status=0
+          for app in $APPS; do
+            code=0
+            state="${RUNNER_TEMP}/deployed-web/${app}.decline"
+            DEPLOYED_WEB_APP="$app" DEPLOYED_WEB_SITE_URL="$(cat "${RUNNER_TEMP}/deployed-web/${app}.site")" E2E_APP_VERSION="e2e-${RUN_NUMBER}-${NIKATRU_SHA::7}" node tooling/e2e/deployed-web/consent-backfill.mjs --state "$state" || code=$?
+            [ "$code" -eq 0 ] || status=1
+          done
+          exit "$status"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.deployed-web.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store deployed-web-${{ matrix.cell }} in the bridge's private home (generated)
         if: always() && steps.apps.outcome == 'success'
         shell: bash
@@ -5031,6 +5057,25 @@ jobs:
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
+      - name: Purge the lost decline's row (always — keep prod pristine)
+        if: always() && matrix.cell == 'chromium-desktop' && steps.lost-decline.outcome != 'skipped'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
+          APPS: ${{ steps.apps.outputs.apps }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set -uo pipefail
+          status=0
+          for app in $APPS; do
+            DEPLOYED_WEB_APP="$app" node tooling/e2e/deployed-web/consent-backfill.mjs --state "${RUNNER_TEMP}/deployed-web/${app}.decline" --purge || status=1
+          done
+          exit "$status"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.deployed-web.11 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Purge the throwaway users (always — keep prod pristine)
         if: always() && steps.user.outcome != 'skipped'
         env:
@@ -5056,7 +5101,7 @@ jobs:
           exit "$status"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.deployed-web.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.deployed-web.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()

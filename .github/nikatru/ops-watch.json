@@ -3,7 +3,7 @@
   "detailOnly": true,
   "postTimeoutS": 30,
   "prefix": "nikatru-detail-",
-  "slots": 28,
+  "slots": 29,
   "sendBudgetS": 360,
   "redLogBudgetS": 240,
   "gate": {
@@ -145,6 +145,13 @@
       "context": "ops-watch/failure-ledger",
       "members": [
         "ops-watch.failure-ledger."
+      ]
+    },
+    {
+      "job": "ledger-findings",
+      "context": "ops-watch/ledger-findings",
+      "members": [
+        "ops-watch.ledger-findings."
       ]
     },
     {

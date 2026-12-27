@@ -10,7 +10,7 @@ run-name: "${{ !(github.event.client_payload.pr) && ((github.event.schedule || g
 
 on:
   repository_dispatch:
-    types: [main]
+    types: [main, main-checks]
   workflow_dispatch:
     inputs:
       worker_slot:

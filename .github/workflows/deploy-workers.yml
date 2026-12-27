@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 0a61faf39d5122c6ae35cf2ace2ac10ec6132204b63f5187349b28be5b6c28b4
+  NIKATRU_SHELL_FINGERPRINT: 8e1769779f0d5b80831bbe1dfcb042ff5abe416d04e31f0c98c99c5997580532
 
 name: Part of CI · Deploy workers
 
@@ -792,6 +792,12 @@ jobs:
           ref: ${{ inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
           fetch-depth: 0
           filter: blob:none
+          sparse-checkout: |
+            /*
+            !/tooling/i18n/tm/
+            !/apps/*/store/
+            !/sites/nikatru/legal/
+          sparse-checkout-cone-mode: false
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1 left running (generated)
@@ -811,6 +817,12 @@ jobs:
           ref: ${{ inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
           fetch-depth: 0
           filter: blob:none
+          sparse-checkout: |
+            /*
+            !/tooling/i18n/tm/
+            !/apps/*/store/
+            !/sites/nikatru/legal/
+          sparse-checkout-cone-mode: false
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1b left running (generated)
@@ -827,6 +839,12 @@ jobs:
           ref: ${{ inputs.nikatru_sha || (github.event.client_payload.event == 'pull_request' && format('refs/pull/{0}/merge', github.event.client_payload.pr) || github.event.client_payload.sha || 'main') }}
           fetch-depth: 0
           filter: blob:none
+          sparse-checkout: |
+            /*
+            !/tooling/i18n/tm/
+            !/apps/*/store/
+            !/sites/nikatru/legal/
+          sparse-checkout-cone-mode: false
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)

@@ -105,7 +105,7 @@
 //       --dry-run: 0 every probe passed, 1 one failed.
 // ─────────────────────────────────────────────────────────────────────────────
 import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { pageAllLegs, pageLegs, readSecretFile } from './box-page.mjs';
@@ -728,7 +728,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   return delivered ? 0 : 1;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   // The run's log can sit on the full disk: a refused log line must not end the run before its page.
   for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
   main().then((code) => process.exit(code));

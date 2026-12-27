@@ -1022,16 +1022,19 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-crash-drill.drill-macos.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Keep the evidence (in the log)
+      - name: Store native-crash-macos-drill-evidence-${{ needs.gate.outputs.app }} in the bridge's private home (generated)
         if: always()
-        run: |
-          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
-          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          grep -F 'NCDRILL|' "${RUNNER_TEMP}/drill-all.txt" 2>/dev/null || echo "no drill output captured"
-          cat "${RUNNER_TEMP}/native-crash-drill-report.json" 2>/dev/null || echo "no verdict report written"
-          NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-crash-drill.drill-macos.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            ${{ runner.temp }}/drill-all.txt
+            ${{ runner.temp }}/native-crash-drill-report.json
+          NIKATRU_ARTIFACT_NAME: native-crash-macos-drill-evidence-${{ needs.gate.outputs.app }}
+          NIKATRU_IF_NO_FILES: warn
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -1287,16 +1290,19 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-crash-drill.drill-linux.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Keep the evidence (in the log)
+      - name: Store native-crash-linux-drill-evidence-${{ needs.gate.outputs.app }} in the bridge's private home (generated)
         if: always()
-        run: |
-          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
-          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          grep -F 'NCDRILL|' "${RUNNER_TEMP}/drill-all.txt" 2>/dev/null || echo "no drill output captured"
-          cat "${RUNNER_TEMP}/native-crash-drill-report.json" 2>/dev/null || echo "no verdict report written"
-          NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-crash-drill.drill-linux.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            ${{ runner.temp }}/drill-all.txt
+            ${{ runner.temp }}/native-crash-drill-report.json
+          NIKATRU_ARTIFACT_NAME: native-crash-linux-drill-evidence-${{ needs.gate.outputs.app }}
+          NIKATRU_IF_NO_FILES: warn
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -1541,16 +1547,19 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-crash-drill.drill-windows.9 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
-      - name: Keep the evidence (in the log)
+      - name: Store native-crash-windows-drill-evidence-${{ needs.gate.outputs.app }} in the bridge's private home (generated)
         if: always()
-        run: |
-          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
-          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          grep -F 'NCDRILL|' "${RUNNER_TEMP}/drill-all.txt" 2>/dev/null || echo "no drill output captured"
-          cat "${RUNNER_TEMP}/native-crash-drill-report.json" 2>/dev/null || echo "no verdict report written"
-          NIKATRU_QUIET_EOF
-          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name native-crash-drill.drill-windows.10 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: |
+            ${{ runner.temp }}/drill-all.txt
+            ${{ runner.temp }}/native-crash-drill-report.json
+          NIKATRU_ARTIFACT_NAME: native-crash-windows-drill-evidence-${{ needs.gate.outputs.app }}
+          NIKATRU_IF_NO_FILES: warn
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
