@@ -134,6 +134,26 @@ jobs:
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
         timeout-minutes: 5
+      - name: Which main it was cut from
+        id: cut
+        timeout-minutes: 1
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          main="$(git --git-dir .main-history/.git rev-parse HEAD)"
+          base="$(GIT_ALTERNATE_OBJECT_DIRECTORIES="$PWD/.main-history/.git/objects" git merge-base HEAD "$main")"; echo "base=$base" >> "$GITHUB_OUTPUT"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name guards-only.guards.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: "The files of that main (generated: the private tree)"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ steps.cut.outputs.base }}
+          path: .base-files
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+        timeout-minutes: 5
       - name: Verify private main's composite actions are the checked-out tree (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -171,7 +191,7 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Every guard of the PR workflows (RAN x of y; NOT HERE named)
-        timeout-minutes: 55
+        timeout-minutes: 48
         env:
           NIKATRU_REF_NAME: ${{ inputs.ref }}
         run: |
@@ -185,7 +205,7 @@ jobs:
           exit "${code}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name guards-only.guards.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name guards-only.guards.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Summarise the run (RAN x of y, and the names)
         if: ${{ !cancelled() }}
         timeout-minutes: 1
@@ -195,7 +215,7 @@ jobs:
           node tooling/scripts/all-guards.mjs --summary "$RUNNER_TEMP/all-guards.json" >> "$GITHUB_STEP_SUMMARY"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name guards-only.guards.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name guards-only.guards.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store all-guards in the bridge's private home (generated)
         if: ${{ !cancelled() }}
         timeout-minutes: 5
@@ -206,6 +226,7 @@ jobs:
           NIKATRU_ARTIFACT_NAME: all-guards
           NIKATRU_IF_NO_FILES: error
           NIKATRU_RETENTION_CLASS: diag
+          NIKATRU_STEP_MINUTES: '5'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload

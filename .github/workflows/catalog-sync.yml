@@ -42,6 +42,7 @@ on:
 concurrency:
   group: catalog-sync-${{ (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && (github.event.client_payload.pr || github.event.client_payload.ref || 'refs/heads/main') || github.run_id }}
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read

@@ -128,7 +128,7 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     outputs:
-      held: ${{ steps.read.outputs.held }}
+      sealed: ${{ steps.read.outputs.sealed }}
     steps:
       - name: The once-per-state rows' last state (restored from the newest run)
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -136,17 +136,14 @@ jobs:
           path: .owner-page-state
           key: owner-page-state-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: owner-page-state-
-      - name: The held rows, checked (comma-separated ids, or nothing)
+      - name: The sealed state file, handed on as text
         id: read
         shell: bash
         run: |
-          held=""
-          f=.owner-page-state/state.json
-          if [ -f "$f" ] && [ ! -L "$f" ] && [ "$(wc -c < "$f")" -le 4096 ]; then
-            held="$(jq -r '(.rows // {}) | to_entries | map(select(.value == "down" and (.key | test("^[a-z0-9-]{1,64}$"))) | .key) | join(",")' "$f" 2>/dev/null || true)"
-          fi
-          [[ "$held" =~ ^[a-z0-9,-]{0,2048}$ ]] || held=""
-          echo "held=$held" >> "$GITHUB_OUTPUT"
+          sealed=""
+          f=.owner-page-state/sealed.json
+          if [ -f "$f" ] && [ ! -L "$f" ] && [ "$(wc -c < "$f")" -le 4096 ]; then sealed="$(base64 -w0 "$f")"; fi
+          echo "sealed=$sealed" >> "$GITHUB_OUTPUT"
 
   watch:
     name: Probe the customer path and the page channel, page off Cloudflare
@@ -273,21 +270,18 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
-      - name: The once-per-state file, from the state job's checked output
+      - name: The once-per-state file, when an earlier run of this watch sealed it
         env:
-          HELD: ${{ needs.state.outputs.held }}
-        shell: bash
+          OWNER_PAGE_STATE: ${{ needs.state.outputs.sealed }}
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_HEARTBEAT_URL: ${{ secrets.OWNER_PAGE_HEARTBEAT_URL }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          mkdir -p .owner-page-state
-          [[ "$HELD" =~ ^[a-z0-9,-]{0,2048}$ ]] || HELD=""
-          if [ -n "$HELD" ]; then
-            jq -n --arg h "$HELD" '{rows: ($h | split(",") | map(select(length > 0)) | map({key: ., value: "down"}) | from_entries)}' > .owner-page-state/state.json
-          fi
+          node tooling/ops/owner-page-state.mjs open --out .owner-page-state/state.json
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name owner-page-watch.watch.3 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name owner-page-watch.watch.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Probe, and page on a miss seen twice
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
@@ -300,8 +294,20 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name owner-page-watch.watch.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: The once-per-state rows' state, handed to the next run
+      - name: Seal the once-per-state rows' state
         if: ${{ !cancelled() && hashFiles('.owner-page-state/state.json') != '' }}
+        env:
+          OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
+          OWNER_PAGE_HEARTBEAT_URL: ${{ secrets.OWNER_PAGE_HEARTBEAT_URL }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/owner-page-state.mjs seal .owner-page-state/state.json --out .owner-page-state/sealed.json
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name owner-page-watch.watch.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: The once-per-state rows' state, handed to the next run
+        if: ${{ !cancelled() && hashFiles('.owner-page-state/sealed.json') != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .owner-page-state

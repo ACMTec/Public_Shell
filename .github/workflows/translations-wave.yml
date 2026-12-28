@@ -1568,6 +1568,7 @@ jobs:
           NIKATRU_PATHS: ${{ runner.temp }}/branch-answers
           NIKATRU_ARTIFACT_NAME: proposal-translations-wave.import
           NIKATRU_IF_NO_FILES: error
+          NIKATRU_STEP_MINUTES: '5'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload

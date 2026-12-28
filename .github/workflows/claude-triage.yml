@@ -228,6 +228,7 @@ jobs:
           NIKATRU_PATHS: ${{ runner.temp }}/triage-out/claude-triage-*
           NIKATRU_ARTIFACT_NAME: claude-triage-list
           NIKATRU_IF_NO_FILES: ignore
+          NIKATRU_STEP_MINUTES: '5'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload

@@ -103,6 +103,8 @@ export const EVIDENCE_WORDS = Object.freeze([
   // the cited tools
   'live-rail-config', 'check-jwks-error-rate', 'check-edge-shield', 'money-reconcile',
   'check-prod-provenance',
+  // the Actions consumers' shares of a day (claude-usage-ledger.mjs usageEvidence)
+  'claude-usage-ledger', 'actions-review', 'actions-triage', 'actions-translate', 'actions-unknown', 'unknown', 'missing', 'run(s)', 'line(s)',
   // its exit-2 causes (check-prod-provenance.mjs LOOK_CAUSES, pinned by prod-provenance-could-not-look.test.mjs)
   'could-not-look', 'credential', 'point-read', 'table-rule', 'd1-read', 'migration-history', 'attestation', 'release-lane', 'walk',
   'github-read', 'register', 'crash', 'unclassified',

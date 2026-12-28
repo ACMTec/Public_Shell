@@ -2330,6 +2330,7 @@ jobs:
           NIKATRU_PATHS: ${{ runner.temp }}/guard-test-escapes.json
           NIKATRU_ARTIFACT_NAME: guard-test-escapes
           NIKATRU_IF_NO_FILES: error
+          NIKATRU_STEP_MINUTES: '2'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -2383,6 +2384,7 @@ jobs:
           NIKATRU_ARTIFACT_NAME: guard-tests-junit
           NIKATRU_IF_NO_FILES: error
           NIKATRU_RETENTION_CLASS: release
+          NIKATRU_STEP_MINUTES: '2'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -2623,268 +2625,280 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.13 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node --single-threaded tooling/ci/assert-tree-weight.mjs
           NIKATRU_QUIET_EOF
-      - name: No standard's count rose above its record (standards register)
+      - name: What counts as a red comes from the one table
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.14 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/assert-one-conclusion-table.mjs
+          NIKATRU_QUIET_EOF
+      - name: A step's outputs go through the one writer
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.15 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/assert-one-step-output.mjs
+          NIKATRU_QUIET_EOF
+      - name: No standard's count rose above its record (standards register)
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.16 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-standards.mjs
           NIKATRU_QUIET_EOF
       - name: Every tooling/ops tool has a tracked caller (ops callers ratchet)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.15 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.17 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-ops-callers.mjs
           NIKATRU_QUIET_EOF
       - name: Every merge executor admits through one landAdmission (one land admission ratchet)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.16 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.18 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-one-land-admission.mjs
           NIKATRU_QUIET_EOF
       - name: A lane report line has one grammar (lane report grammar ratchet)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.17 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.19 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-lane-report-grammar.mjs
           NIKATRU_QUIET_EOF
       - name: A box-side runner pages through the shared legs pager (box page legs ratchet)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.18 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.20 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-box-page-legs.mjs
           NIKATRU_QUIET_EOF
       - name: Every backup-box cron runs a tracked script (box cron sources ratchet)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.19 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.21 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-box-cron-sources.mjs
           NIKATRU_QUIET_EOF
       - name: The shard plan predicts every shard within 60% of its timeout (guard-test-shards --ceiling)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.20 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.22 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/guard-test-shards.mjs --ceiling --shards 28 --timeout-minutes 30
           NIKATRU_QUIET_EOF
       - name: Guard tree walks cannot leave the tree
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.21 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.23 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-walks-bounded.mjs
           NIKATRU_QUIET_EOF
       - name: A whole-tree git listing is never read through Node's 1 MiB default buffer
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.22 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.24 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-git-spawn-buffer.mjs
           NIKATRU_QUIET_EOF
       - name: A CLI that prints a report never ends it with process.exit()
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.23 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.25 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-no-exit-after-report.mjs
           NIKATRU_QUIET_EOF
       - name: A script asks Node whether it was started, never compares process.argv[1]
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.24 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.26 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-run-as-script.mjs
           NIKATRU_QUIET_EOF
       - name: Every ruling an app or package cites is booked
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.25 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.27 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-ruling-citations.mjs
           NIKATRU_QUIET_EOF
       - name: A vendor write's replay safety is a rail table lookup, never declared inline
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.26 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.28 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-replay-safe-table.mjs
           NIKATRU_QUIET_EOF
       - name: A catch around the bounded retry prints the error's detail, never its name alone
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.27 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.29 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-retry-error-detail.mjs
           NIKATRU_QUIET_EOF
       - name: Every error word a route answers is listed in the platform register
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.28 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.30 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-route-refusals.mjs
           NIKATRU_QUIET_EOF
       - name: Dart lib code reads the clock through its seam, never a new raw DateTime.now
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.29 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.31 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-clock-seam.mjs
           NIKATRU_QUIET_EOF
       - name: A test that reads a live register derives its clock from the data, never a literal
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.30 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.32 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-no-pinned-clock-on-live-register.mjs
           NIKATRU_QUIET_EOF
       - name: Dated narrative in code comments only falls, per file
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.31 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.33 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-code-dated-narrative.mjs
           NIKATRU_QUIET_EOF
       - name: A local script reads a workflow through workflow-scan, or refuses when blind
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.32 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.34 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-workflow-readers.mjs
           NIKATRU_QUIET_EOF
       - name: Every script or test file a workflow step runs exists, for every matrix value
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.33 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.35 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-run-files-exist.mjs
           NIKATRU_QUIET_EOF
       - name: Every limit we live under has room, a date or a ruling
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.34 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.36 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-ceilings-register.mjs
           NIKATRU_QUIET_EOF
       - name: Every node:test file is run by a workflow or imported by a sharded suite
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.35 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.37 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-tests-invoked.mjs
           NIKATRU_QUIET_EOF
       - name: Every matrix job's fan-out is capped under its ceiling, or allow-listed with a reason (runner-budget limb F)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.36 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.38 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-runner-budget.mjs --fanout
           NIKATRU_QUIET_EOF
       - name: Every job a pull request runs is run by the parity preflight, or exempt with its reason
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.37 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.39 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-preflight-parity.mjs
           NIKATRU_QUIET_EOF
       - name: No new test case is declared inside a loop, and the loop baseline only shrinks
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.38 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.40 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-no-loop-cases.mjs
           NIKATRU_QUIET_EOF
       - name: A new mechanism claim arrives with its test or a recorded demotion, and the claim backlog only shrinks
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.39 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.41 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-mechanism-claims.mjs
           NIKATRU_QUIET_EOF
       - name: Every promise a page, a mail, a screen or a store text makes is tied to its code and a test, and the debt only shrinks
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.40 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.42 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-promises-kept.mjs
           NIKATRU_QUIET_EOF
       - name: An extension README's ungraded-fixture table says what the fixture-coverage baseline says
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.41 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.43 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-ungraded-baseline-doc.mjs
           NIKATRU_QUIET_EOF
       - name: The enforcement index is what the tree says
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.42 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.44 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-enforcement-index.mjs
           NIKATRU_QUIET_EOF
       - name: Every line of the app template is accounted for
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.43 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.45 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-chassis-ledger.mjs
           NIKATRU_QUIET_EOF
       - name: Guards refuse an empty subject
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.44 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.46 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-guards-refuse-empty.mjs
           NIKATRU_QUIET_EOF
       - name: Every workflow names its rehearsal, and every enforced rehearsal gate is still in its file
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.45 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.47 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-rehearsal-map.mjs
           NIKATRU_QUIET_EOF
       - name: No dead tracked files
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.46 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.48 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/scripts/assert-no-dead-files.mjs
           NIKATRU_QUIET_EOF
       - name: Every tracked path is placed in the lane map, and every lane glob matches a file
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.47 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.49 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/lane-detect.mjs --check
           NIKATRU_QUIET_EOF
       - name: Main's newest merge carries its Rows line in the squash message
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' && ((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.48 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.50 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-main-rows.mjs --ref "$NIKATRU_SHA" --members-from-git
           NIKATRU_QUIET_EOF
       - name: The review ledger's parts are the tree's (parts.mjs --check)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' && ((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.49 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.51 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/review-ledger/parts.mjs --check
           NIKATRU_QUIET_EOF
       - name: The CI docs match the workflows (gen-ci-map --check)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.50 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.52 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/gen-ci-map.mjs --check
           NIKATRU_QUIET_EOF
       - name: The Claude account copies match the register (gen-claude-account-copies --check)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.51 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.53 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/gen-claude-account-copies.mjs --check
           NIKATRU_QUIET_EOF
       - name: The release runbook's arming lines match the register (channel-arming --check)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.52 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.54 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/channel-arming.mjs --check
           NIKATRU_QUIET_EOF
       - name: The release runbook's §3 matches what a Release carries (gen-release-carries --check)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.53 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.55 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/gen-release-carries.mjs --check
           NIKATRU_QUIET_EOF
       - name: The app's list of the help chat's questions is the contract's (contracts/help/generate-dart --check)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.54 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.56 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node contracts/help/generate-dart.mjs --check
           NIKATRU_QUIET_EOF
       - name: The public shell is what the generator writes, and lets no outsider in (assert-public-shell)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.55 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.57 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-public-shell.mjs
           NIKATRU_QUIET_EOF
       - name: No shell workflow starts on an event that skips every job it has (assert-no-skipped-starts)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.56 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.58 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-no-skipped-starts.mjs
           NIKATRU_QUIET_EOF
       - name: Every source script reaches the public shell intact, read by a real YAML parser (shell-script-parity)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.57 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.59 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           python3 -I tooling/ci/shell-script-parity.py .
           NIKATRU_QUIET_EOF
       - name: Guard headers cite code pinned to a commit, never by a bare line number
@@ -2892,7 +2906,7 @@ jobs:
         env:
           GUARD_HEADER_CITATIONS_BASE: ${{ github.event.client_payload.base_ref && format('origin/{0}', github.event.client_payload.base_ref) || '' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.58 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.60 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-guard-header-citations.mjs
           NIKATRU_QUIET_EOF
       - name: Every changed path is mapped to a check, or declared ungraded (affected-guards --list)
@@ -2900,13 +2914,13 @@ jobs:
         env:
           AFFECTED_BASE: ${{ github.event.client_payload.base_ref && format('origin/{0}', github.event.client_payload.base_ref) || '' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.59 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.61 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/scripts/affected-guards.mjs --list --sha HEAD --base "${AFFECTED_BASE:-origin/main}"
           NIKATRU_QUIET_EOF
       - name: The CI runner pools stay retired (one repo)
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.60 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guard-meta.62 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-pools-retired.mjs
           NIKATRU_QUIET_EOF
       - name: Hand this job's red detail to the report job, sealed (generated)
@@ -4897,232 +4911,238 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.9 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-chassis-parity.mjs --require-history
           NIKATRU_QUIET_EOF
-      - name: Shared code carries no app-specific vocabulary
+      - name: Wherever "Sign out" is offered, the account is named beside it
         if: ${{ !cancelled() }}
         run: |
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.10 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/assert-sign-out-names-account.mjs
+          NIKATRU_QUIET_EOF
+      - name: Shared code carries no app-specific vocabulary
+        if: ${{ !cancelled() }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.11 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-no-clone-tells.mjs
           NIKATRU_QUIET_EOF
       - name: A Dart app test that evaluates a Finder is testWidgets, never a plain test()
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.11 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.12 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-plain-test-finder.mjs
           NIKATRU_QUIET_EOF
       - name: Core stays pure, the design system stays domain-free, apps use the seams
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.12 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.13 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-package-boundaries.mjs
           NIKATRU_QUIET_EOF
       - name: Every package is earned, or dated
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.13 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.14 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-package-earned.mjs
           NIKATRU_QUIET_EOF
       - name: Every vendor satisfies the portability checklist
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.14 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.15 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-vendor-portability.mjs
           NIKATRU_QUIET_EOF
       - name: Every port earns the level it claims, and every vendor is placed
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.15 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.16 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-ports.mjs
           NIKATRU_QUIET_EOF
       - name: Every secret a Worker reads is a row of tooling/worker-secrets.json
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.16 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.17 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-worker-secrets-declared.mjs
           NIKATRU_QUIET_EOF
       - name: The dispatch token is promised only what one token can read
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.17 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.18 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-dispatch-pat-scope.mjs
           NIKATRU_QUIET_EOF
       - name: Every structured alert a Worker writes is a row of tooling/monitor-register.json logAlerts
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.18 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.19 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-log-alerts.mjs
           NIKATRU_QUIET_EOF
       - name: One convention set reaches every app, and can fail a build
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.19 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.20 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-lint-inheritance.mjs
           NIKATRU_QUIET_EOF
       - name: No app has hollowed out the gates it inherited
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.20 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.21 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-no-gate-weakening.mjs
           NIKATRU_QUIET_EOF
       - name: No hardcoded user-facing strings in the brick
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.21 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.22 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-no-hardcoded-strings.mjs
           NIKATRU_QUIET_EOF
       - name: Every surface that names the languages reads the one locale register
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.22 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.23 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-locale-register.mjs
           NIKATRU_QUIET_EOF
       - name: Every screen has a golden case in every shipped locale, right to left where the locale is
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.23 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.24 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-golden-coverage.mjs
           NIKATRU_QUIET_EOF
       - name: Every portable value has one source, a renderer and a guard a lane runs
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.24 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.25 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-portability-index.mjs --run-renderers
           NIKATRU_QUIET_EOF
       - name: Every tool and vendor names how it moves, or the row that holds the gap
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.25 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.26 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/portable-audit.mjs
           NIKATRU_QUIET_EOF
       - name: Every extension identity and app legal URL equals the house identity
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.26 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.27 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-house-identity.mjs .
           NIKATRU_QUIET_EOF
       - name: No shipped screen hard-wires left and right (RTL readiness)
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.27 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.28 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-rtl-directional.mjs
           NIKATRU_QUIET_EOF
       - name: Every translation keeps English's placeholders and ICU shape
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.28 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.29 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/i18n/translation-qa.mjs --all
           NIKATRU_QUIET_EOF
       - name: The stop-a-charge copy never claims we cancel or names a debit time
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.29 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.30 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-stop-copy.mjs
           NIKATRU_QUIET_EOF
       - name: Every adapter declares where it works
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.30 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.31 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-adapter-capabilities.mjs
           NIKATRU_QUIET_EOF
       - name: The inherited screen set is declared, present and reachable
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.31 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.32 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-screen-set.mjs
           NIKATRU_QUIET_EOF
       - name: Every native target registers the app's auth callback, and every link-sending call passes its redirect
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.32 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.33 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-auth-callbacks.mjs
           NIKATRU_QUIET_EOF
       - name: Every reachable surface has a width measurement, and every measurement a surface
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.33 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.34 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-responsive-coverage.mjs
           NIKATRU_QUIET_EOF
       - name: Every reachable surface has an accessibility sweep, and every sweep a surface
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.34 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.35 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-a11y-coverage.mjs
           NIKATRU_QUIET_EOF
       - name: Every tap target takes the keyboard, every password field autofills, every web app has a screen-reader tree
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.35 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.36 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-a11y-primitives.mjs
           NIKATRU_QUIET_EOF
       - name: No success word is shown on a path that did not check the result
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.36 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.37 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-no-success-without-result.mjs
           NIKATRU_QUIET_EOF
       - name: Every tappable control is driven by a test on every declared platform (a ratchet that only falls)
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.37 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.38 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-every-tappable-tested.mjs
           NIKATRU_QUIET_EOF
       - name: Every design_system widget is used, and nobody re-implements one (a ratchet that only falls)
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.38 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.39 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-ds-no-twin.mjs
           NIKATRU_QUIET_EOF
       - name: The head icon, theme and manifest block of a site page has one home
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.39 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.40 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-head-chrome.mjs
           NIKATRU_QUIET_EOF
       - name: A first-run gate is found by its CONTROL, never by its widget type
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.40 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.41 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-modal-detection.mjs
           NIKATRU_QUIET_EOF
       - name: Every rollout read is an observed rollout
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.41 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.42 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-flag-exposure.mjs
           NIKATRU_QUIET_EOF
       - name: Every app carries a done-record, and its DoD items really run
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.42 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.43 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-app-dod.mjs
           NIKATRU_QUIET_EOF
       - name: The DoD keyboard row states the route counts the keyboard tests assert
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.43 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.44 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-dod-keyboard-row.mjs
           NIKATRU_QUIET_EOF
       - name: Every mutation proof still addresses the code it was run against
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.44 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.45 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-mutation-proofs.mjs
           NIKATRU_QUIET_EOF
       - name: No branch carries a done-record the pre-push --refresh would rewrite
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.45 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.46 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-mutation-proofs.mjs --refresh --check
           NIKATRU_QUIET_EOF
       - name: A pressed control names its stage, and no failure is swallowed without a reason
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.46 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.47 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-no-bare-wait.mjs
           NIKATRU_QUIET_EOF
       - name: Every debugPrint under lib/ prints in a debug build only
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.47 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.guards-chassis.48 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-debug-log-gated.mjs
           NIKATRU_QUIET_EOF
       - name: Hand this job's red detail to the report job, sealed (generated)
@@ -5236,6 +5256,8 @@ jobs:
         env:
           NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
           NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_CACHE_KEY_DIR: ${{ github.workspace }}/../.nikatru-shell/cache-keys
+          NIKATRU_CACHE_SEAL_FAMILIES: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) && !github.event.inputs.private_ref && 'pinned-tools-' || '' }}
         run: |
           rm -rf ../.nikatru-shell
           mv .nikatru-shell/.github/nikatru ../.nikatru-shell
@@ -5294,21 +5316,39 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.4 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           echo "PINNED_TOOL_CACHE=${RUNNER_TEMP}/pinned-tool-cache" >> "$GITHUB_ENV"
           NIKATRU_QUIET_EOF
-      - if: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/pinned-tool-cache
-          key: pinned-tools-${{ runner.os }}-${{ hashFiles('tooling/versions.json') }}
-      - if: ${{ !(((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) }}
+      - name: Prepare the quarantine of the cached scanners
+        id: tools-arm
+        if: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) }}
+        env:
+          NIKATRU_CACHE_KEY_DIR: ${{ github.workspace }}/../.nikatru-shell/cache-keys
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.5 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/cache-intake.mjs arm --family pinned-tools-
+          NIKATRU_QUIET_EOF
+      - name: Restore the scanners
+        id: tools-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ runner.temp }}/pinned-tool-cache
+          path: |
+            ${{ runner.temp }}/pinned-tool-cache
+            ~/.nikatru-cache-seal/pinned-tools-
           key: pinned-tools-${{ runner.os }}-${{ hashFiles('tooling/versions.json') }}
+          lookup-only: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) && steps.tools-arm.outputs.sealed != 'true' }}
+      - name: Prepare the scanners whose seal verifies
+        id: tools-admit
+        if: ${{ steps.tools-arm.outputs.sealed == 'true' }}
+        env:
+          NIKATRU_CACHE_KEY_DIR: ${{ github.workspace }}/../.nikatru-shell/cache-keys
+          NIKATRU_CACHE_MATCHED_KEY: ${{ steps.tools-cache.outputs.cache-matched-key }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.7 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/cache-intake.mjs admit --family pinned-tools- "$PINNED_TOOL_CACHE"
+          NIKATRU_QUIET_EOF
       - name: Install gitleaks (version and digest from tooling/versions.json)
         env:
           PINNED_TOOL_GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.7 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.8 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           node tooling/ci/install-pinned-tool.mjs gitleaks --out "${RUNNER_TEMP}"
           "${RUNNER_TEMP}/gitleaks" version
@@ -5322,7 +5362,7 @@ jobs:
           SCAN_HEAD: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.sha || '') || (github.event.client_payload.event == 'push' && github.event.client_payload.sha || '') || env.NIKATRU_SHA }}
           SCAN_KIND: ${{ (github.event.client_payload.event || github.event_name) == 'pull_request' && 'pr' || 'push' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.8 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.9 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           if [ "${NIKATRU_EVENT_NAME}" = "workflow_dispatch" ]; then SCAN_BASE="$(git rev-parse --verify "${SCAN_HEAD}^1")"; fi
           if [ "${SCAN_KIND}" = pr ]; then SCAN_BASE="$(node tooling/ci/pr-range-base.mjs --base "${SCAN_BASE}" --pr-head "${SCAN_HEAD}")"; fi
           node tooling/ci/scan-secrets.mjs . --gitleaks "${RUNNER_TEMP}/gitleaks" --range "${SCAN_BASE}..${SCAN_HEAD}" --range-kind "${SCAN_KIND}"
@@ -5330,59 +5370,59 @@ jobs:
       - name: Every .gitleaks.toml allowlist still exempts something a scan can read
         if: ${{ !cancelled() }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.9 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.10 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-gitleaks-allowlists.mjs
           NIKATRU_QUIET_EOF
       - name: Install zizmor (version and digest from tooling/versions.json)
-        id: nikatru-setup-10
+        id: nikatru-setup-11
         env:
           PINNED_TOOL_GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.10 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.11 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           node tooling/ci/install-pinned-tool.mjs zizmor --out "${RUNNER_TEMP}"
           "${RUNNER_TEMP}/zizmor" --version
           NIKATRU_QUIET_EOF
       - name: Workflow static analysis (self-tests, then scans)
-        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success') }}
+        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-11.outcome == 'success') }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.11 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.12 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/scan-workflows.mjs . --zizmor "${RUNNER_TEMP}/zizmor"
           NIKATRU_QUIET_EOF
       - name: Install actionlint (version and digest from tooling/versions.json)
-        id: nikatru-setup-12
+        id: nikatru-setup-13
         env:
           PINNED_TOOL_GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.12 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.13 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           node tooling/ci/install-pinned-tool.mjs actionlint --out "${RUNNER_TEMP}"
           "${RUNNER_TEMP}/actionlint" --version
           NIKATRU_QUIET_EOF
       - name: GitHub would start every made workflow (self-tests, then reads)
-        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success' && steps.nikatru-setup-12.outcome == 'success') }}
+        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-11.outcome == 'success' && steps.nikatru-setup-13.outcome == 'success') }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.13 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.14 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/scan-shell-workflows.mjs . --actionlint "${RUNNER_TEMP}/actionlint"
           NIKATRU_QUIET_EOF
       - name: Install OSV-Scanner (version and digest from tooling/versions.json)
-        id: nikatru-setup-14
+        id: nikatru-setup-15
         env:
           PINNED_TOOL_GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.14 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.15 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           node tooling/ci/install-pinned-tool.mjs osv-scanner --out "${RUNNER_TEMP}"
           "${RUNNER_TEMP}/osv-scanner" --version
           NIKATRU_QUIET_EOF
       - name: Known-vulnerable dependencies, INCLUDING the Dart ones (canary, floor, then the tree)
-        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success' && steps.nikatru-setup-12.outcome == 'success' && steps.nikatru-setup-14.outcome == 'success') }}
+        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-11.outcome == 'success' && steps.nikatru-setup-13.outcome == 'success' && steps.nikatru-setup-15.outcome == 'success') }}
         env:
           SCAN_BASE: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_sha || '') }}
           SCAN_HEAD: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.sha || '') }}
           SCAN_KIND: ${{ (github.event.client_payload.event || github.event_name) == 'pull_request' && 'pr' || 'push' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.15 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.16 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           if [ "$SCAN_KIND" = pr ]; then SCAN_BASE="$(node tooling/ci/pr-range-base.mjs --base "${SCAN_BASE}" --pr-head "${SCAN_HEAD}")"; fi
           if [ "$SCAN_KIND" = pr ]; then
             node tooling/ci/scan-dependencies.mjs --osv "${RUNNER_TEMP}/osv-scanner" --pr-range "${SCAN_BASE}..${SCAN_HEAD}"
@@ -5395,21 +5435,38 @@ jobs:
           fi
           NIKATRU_QUIET_EOF
       - name: Install Trivy (version and digest from tooling/versions.json)
-        id: nikatru-setup-16
+        id: nikatru-setup-17
         env:
           PINNED_TOOL_GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.16 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.17 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           node tooling/ci/install-pinned-tool.mjs trivy --out "${RUNNER_TEMP}"
           "${RUNNER_TEMP}/trivy" --version
           NIKATRU_QUIET_EOF
+      - name: Prepare the seal of the scanners
+        id: tools-seal
+        if: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) && steps.tools-arm.outputs.key == 'true' && steps.tools-cache.outputs.cache-hit != 'true' }}
+        env:
+          NIKATRU_CACHE_KEY_DIR: ${{ github.workspace }}/../.nikatru-shell/cache-keys
+          NIKATRU_CACHE_KEY: pinned-tools-${{ runner.os }}-${{ hashFiles('tooling/versions.json') }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.18 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/cache-intake.mjs seal --family pinned-tools- "$PINNED_TOOL_CACHE"
+          NIKATRU_QUIET_EOF
+      - if: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) && steps.tools-cache.outputs.cache-hit != 'true' && steps.tools-seal.outputs.ready == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ${{ runner.temp }}/pinned-tool-cache
+            ~/.nikatru-cache-seal/pinned-tools-
+          key: pinned-tools-${{ runner.os }}-${{ hashFiles('tooling/versions.json') }}
       - name: Vulnerabilities in the filesystem (a second opinion on production dependencies)
-        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success' && steps.nikatru-setup-12.outcome == 'success' && steps.nikatru-setup-14.outcome == 'success' && steps.nikatru-setup-16.outcome == 'success') }}
+        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-11.outcome == 'success' && steps.nikatru-setup-13.outcome == 'success' && steps.nikatru-setup-15.outcome == 'success' && steps.nikatru-setup-17.outcome == 'success' && steps.tools-seal.outcome == 'success') }}
         env:
           TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.17 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.20 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           "${RUNNER_TEMP}/trivy" fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress .
           NIKATRU_QUIET_EOF
@@ -5418,7 +5475,7 @@ jobs:
         env:
           CODEQL_LITE_BASE: ${{ github.event.client_payload.base_ref && format('origin/{0}', github.event.client_payload.base_ref) || '' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.18 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.21 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-codeql-lite.mjs
           NIKATRU_QUIET_EOF
       - name: An action this change pins or bumps pins its own nested actions (raw source)
@@ -5426,7 +5483,7 @@ jobs:
         env:
           NESTED_PINS_BASE: ${{ github.event.client_payload.base_ref && format('origin/{0}', github.event.client_payload.base_ref) || '' }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.19 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-guards.security-scan.22 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           base="${NESTED_PINS_BASE:-origin/main}"
           if [ -z "${NESTED_PINS_BASE}" ] && [ "$(git merge-base HEAD origin/main)" = "$(git rev-parse HEAD)" ]; then base="$(git rev-parse --verify HEAD^1)"; fi
@@ -5469,6 +5526,7 @@ jobs:
       nikatru_sha: ${{ inputs.nikatru_sha }}
     permissions:
       contents: read
+      actions: read
     secrets:
       PRIVATE_DEPLOY_KEY: ${{ secrets.PRIVATE_DEPLOY_KEY }}
       NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}

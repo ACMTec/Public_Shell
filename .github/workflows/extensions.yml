@@ -17,9 +17,10 @@ on:
         description: >-
           Which lane to run. `release` is a REHEARSAL unless dry_run is
           unchecked AND confirm names one store AND the dispatch runs on the
-          release tag.
+          release tag. `keys` asks the three extension stores whether our
+          accounts still open our items, sends nothing, and runs nothing else.
         type: choice
-        options: [ci, e2e, release]
+        options: [ci, e2e, release, keys]
         default: ci
         required: true
       dry_run:
@@ -443,6 +444,8 @@ jobs:
         env:
           NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
           NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_CACHE_KEY_DIR: ${{ github.workspace }}/../.nikatru-shell/cache-keys
+          NIKATRU_CACHE_SEAL_FAMILIES: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) && !github.event.inputs.private_ref && 'apt-debs- playwright-engines-' || '' }}
         run: |
           rm -rf ../.nikatru-shell
           mv .nikatru-shell/.github/nikatru ../.nikatru-shell
@@ -836,6 +839,7 @@ jobs:
     outputs:
       tool: ${{ steps.tag.outputs.id }}
       gates_tail: ${{ steps.gates.outputs.tail }}
+      commit: ${{ steps.commit.outputs.sha }}
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -1056,6 +1060,19 @@ jobs:
           DISPATCH_TAG: ${{ inputs.tag }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: bash "$GITHUB_WORKSPACE/tooling/ci/steps/extensions-release-tag.sh"
+      - name: Which commit this run judges (the named tag's on a send, the run's own otherwise)
+        id: commit
+        shell: bash
+        env:
+          DISPATCH_TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: bash "$GITHUB_WORKSPACE/tooling/ci/steps/extensions-release-commit.sh"
+      - name: The gate passed for the commit this run judges
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JUDGED: ${{ steps.commit.outputs.sha }}
+        run: node tooling/ci/assert-gate-passed.mjs "$JUDGED"
       - name: This lane owns the tag
         working-directory: .
         env:
@@ -1063,20 +1080,32 @@ jobs:
           TAG_VERSION: ${{ steps.tag.outputs.version }}
         run: node tooling/ci/tag-owner.mjs --lane .github/workflows/extensions.yml --tag "$TAG_ID-v$TAG_VERSION"
       - name: Tag must be reachable from main
+        env:
+          JUDGED: ${{ steps.commit.outputs.sha }}
         run: |
           set -euo pipefail
           if ! git rev-parse --verify --quiet refs/remotes/origin/main > /dev/null; then
             echo "::error::the checkout holds no refs/remotes/origin/main, so whether this commit is on main cannot be read. The release checkout must keep fetch-depth: 0, which fetches every branch; it is never re-fetched here, because the checkout persists no credential."
             exit 1
           fi
-          git merge-base --is-ancestor "$NIKATRU_SHA" refs/remotes/origin/main
+          git merge-base --is-ancestor "$JUDGED" refs/remotes/origin/main
       - name: ci graded THIS commit, so its gate results can be trusted
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TOOL_ID: ${{ steps.tag.outputs.id }}
           DRY_RUN: ${{ inputs.dry_run }}
+          JUDGED_SHA: ${{ steps.commit.outputs.sha }}
         run: bash "$GITHUB_WORKSPACE/tooling/ci/steps/extensions-release-ci-graded.sh"
+      - name: The tree is the commit this run judges
+        working-directory: .
+        env:
+          JUDGED: ${{ steps.commit.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [ "$(git rev-parse HEAD)" = "$JUDGED" ] || git checkout --quiet --detach "$JUDGED"
+          [ "$(git rev-parse HEAD)" = "$JUDGED" ]
+          echo "judged: $JUDGED"
       - name: Gates (manifest == CHANGELOG == tag, policy, core sync, lint, store metadata, catalogue)
         id: gates
         shell: bash
@@ -1242,21 +1271,23 @@ jobs:
       - name: Describe the release, versioned per artefact
         working-directory: .
         env:
+          JUDGED: ${{ steps.commit.outputs.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           NOTES_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ env.NIKATRU_REF_NAME }}
           TOOL: ${{ steps.tag.outputs.id }}
           VERSION: ${{ steps.tag.outputs.version }}
         run: |
           set -euo pipefail
-          RELEASED_AT="$(TZ=UTC git show -s --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ "$NIKATRU_SHA")"
+          RELEASED_AT="$(TZ=UTC git show -s --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ "$JUDGED")"
           node tooling/ci/release-manifest.mjs --emit-release-json extensions/dist \
-            --app "$TOOL" --tag "${TOOL}-v${VERSION}" --sha "$NIKATRU_SHA" \
+            --app "$TOOL" --tag "${TOOL}-v${VERSION}" --sha "$JUDGED" \
             --run-url "$RUN_URL" --notes-url "$NOTES_URL" \
             --released-at "$RELEASED_AT" \
             --version "$VERSION"
       - name: The integrity record the platform requires of every release
         working-directory: .
         env:
+          JUDGED: ${{ steps.commit.outputs.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TOOL: ${{ steps.tag.outputs.id }}
           VERSION: ${{ steps.tag.outputs.version }}
@@ -1264,7 +1295,7 @@ jobs:
           node tooling/ci/release-manifest.mjs --write extensions/dist
           --app "$TOOL"
           --tag "${TOOL}-v${VERSION}"
-          --sha "$NIKATRU_SHA" --run-url "$RUN_URL"
+          --sha "$JUDGED" --run-url "$RUN_URL"
       - name: And the integrity record is re-checked, both ways
         working-directory: .
         run: node tooling/ci/release-manifest.mjs --verify extensions/dist
@@ -1515,10 +1546,11 @@ jobs:
     needs: [nikatru-pin, release, attest]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'release' && inputs.dry_run != true)
     runs-on: ubuntu-24.04
-    timeout-minutes: 36
+    timeout-minutes: 74
     concurrency:
       group: store-cadence
       cancel-in-progress: false
+      queue: max
     environment: store-publish
     permissions:
       contents: write
@@ -1531,14 +1563,13 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 3
+        timeout-minutes: 20
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 0
-          filter: "blob:none"
+          fetch-depth: ${{ ((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1 left running (generated)
@@ -1550,14 +1581,13 @@ jobs:
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         id: nikatru-tree-1b
-        timeout-minutes: 3
+        timeout-minutes: 12
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 0
-          filter: "blob:none"
+          fetch-depth: ${{ ((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1b left running (generated)
@@ -1568,12 +1598,12 @@ jobs:
         run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, third try (generated)
         if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        timeout-minutes: 12
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 0
-          filter: "blob:none"
+          fetch-depth: ${{ ((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -1597,6 +1627,8 @@ jobs:
             fi
           fi
           s="$(git rev-parse HEAD)"
+          case "$NIKATRU_P_EVENT $NIKATRU_P_BASE_REF $NIKATRU_P_REF" in "pull_request main "*) m="$1" ;; push*" refs/heads/main"|workflow_dispatch*" refs/heads/main") m="$s" ;; *) m="" ;; esac
+          [ -z "$m" ] || [ "$(git rev-parse --is-shallow-repository)" = true ] || git rev-parse -q --verify refs/remotes/origin/main >/dev/null || git update-ref refs/remotes/origin/main "$m"
           printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out private main's composite actions (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1698,13 +1730,29 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf release-assets
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets/dist --pattern '*.zip' --pattern 'SHA256SUMS.txt' --pattern 'SHA256SUMS'
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets/dist --pattern '*.zip' --pattern 'SHA256SUMS.txt' --pattern 'SHA256SUMS' --pattern 'release.json'
       - name: The downloaded assets are the bytes the Release published
         shell: bash
         run: |
           set -euo pipefail
           cd release-assets/dist
           sha256sum -c SHA256SUMS.txt
+      - name: The Release was built from the commit the gates judged
+        shell: bash
+        env:
+          JUDGED: ${{ needs.release.outputs.commit }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          built=$(jq -r '"\(.tag) \(.commit)"' release-assets/dist/release.json)
+          if ! [[ "$JUDGED" =~ ^[0-9a-f]{40}$ ]] || [ "$built" != "$TAG $JUDGED" ]; then
+            echo "::error::NOT PUBLISHED: release.json says '${built}' and the gates judged '${TAG} ${JUDGED}'. Neither the pictures nor the words of one commit may go out with the package of another."
+            exit 1
+          fi
+      - name: The tag's own tree, beside main's
+        env:
+          JUDGED: ${{ needs.release.outputs.commit }}
+        run: git worktree add --quiet --detach tag-tree "$JUDGED"
       - name: Every zip carries this workflow's signed provenance
         shell: bash
         timeout-minutes: 10
@@ -1748,14 +1796,17 @@ jobs:
       - name: Firefox (AMO) — the listing graphics are present and the screenshot set shows this commit
         env:
           TOOL: ${{ steps.tag.outputs.id }}
+        working-directory: tag-tree
         run: node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission=amo --tool "$TOOL"
       - name: Chrome Web Store — the listing graphics are present and the screenshot set shows this commit
         env:
           TOOL: ${{ steps.tag.outputs.id }}
+        working-directory: tag-tree
         run: node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission=chrome-webstore --tool "$TOOL"
       - name: Edge Add-ons — the listing graphics are present and the screenshot set shows this commit
         env:
           TOOL: ${{ steps.tag.outputs.id }}
+        working-directory: tag-tree
         run: node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission=edge-addons --tool "$TOOL"
       - name: Firefox (AMO) — credentials present, or the owner step
         id: amo_arming
@@ -1818,7 +1869,7 @@ jobs:
             exit 1
           fi
           code=0
-          out=$(node extensions/scripts/publish-amo.mjs --tool "$TOOL" --source-dir release-assets/dist/unpacked-firefox --artifacts-dir release-assets/dist/amo --submit 2>&1) || code=$?
+          out=$(node extensions/scripts/publish-amo.mjs --repo-root tag-tree --tool "$TOOL" --source-dir release-assets/dist/unpacked-firefox --artifacts-dir release-assets/dist/amo --submit 2>&1) || code=$?
           printf '%s\n' "$out"
           if [ "$code" -ne 0 ]; then
             echo "::error::NOT PUBLISHED to Firefox Add-ons: the AMO publisher exited ${code}."
@@ -1863,8 +1914,16 @@ jobs:
           if [ -z "$CWS_SERVICE_ACCOUNT_JSON" ] || [ -z "$CWS_PUBLISHER_ID" ]; then
             echo "one or more CWS_* repository secrets are empty; the register decides what that means."
           fi
-          if ! node extensions/scripts/publish-arming.mjs --channel chrome-webstore --tool "${{ steps.tag.outputs.id }}"; then
+          code=0
+          out=$(node extensions/scripts/publish-arming.mjs --channel chrome-webstore --tool "${{ steps.tag.outputs.id }}" 2>&1) || code=$?
+          printf '%s\n' "$out"
+          if [ "$code" -ne 0 ]; then
             echo "::error::the register ARMS the chrome-webstore channel and its credentials are missing, so this run cannot submit to the Chrome Web Store. This is a failed publish, not a skipped store."
+            exit 1
+          fi
+          # why: main's word is final. The sender below reads the tag's tree, where a store switched off since still says go.
+          if ! grep -qx 'ARMING_VERDICT=go' <<< "$out"; then
+            echo "::error::NOT PUBLISHED to the Chrome Web Store: $(sed -n 's/^ARMING_REASON=//p' <<< "$out")"
             exit 1
           fi
       - name: Submit to the Chrome Web Store
@@ -1888,7 +1947,7 @@ jobs:
             exit 1
           fi
           code=0
-          out=$(node extensions/scripts/publish-cws.mjs --tool "$TOOL" --zip "release-assets/dist/${TOOL}-chromium.zip" 2>&1) || code=$?
+          out=$(node extensions/scripts/publish-cws.mjs --repo-root tag-tree --tool "$TOOL" --zip "release-assets/dist/${TOOL}-chromium.zip" 2>&1) || code=$?
           printf '%s\n' "$out"
           if [ "$code" -ne 0 ]; then
             echo "::error::NOT PUBLISHED to the Chrome Web Store: the Chrome publisher exited ${code}."
@@ -1925,8 +1984,16 @@ jobs:
           if [ -z "$EDGE_CLIENT_ID" ] || [ -z "$EDGE_API_KEY" ]; then
             echo "one or more EDGE_* repository secrets are empty; the register decides what that means."
           fi
-          if ! node extensions/scripts/publish-arming.mjs --channel edge-addons --tool "${{ steps.tag.outputs.id }}"; then
+          code=0
+          out=$(node extensions/scripts/publish-arming.mjs --channel edge-addons --tool "${{ steps.tag.outputs.id }}" 2>&1) || code=$?
+          printf '%s\n' "$out"
+          if [ "$code" -ne 0 ]; then
             echo "::error::the register ARMS the edge-addons channel and its credentials are missing, so this run cannot submit to Microsoft Edge Add-ons. This is a failed publish, not a skipped store."
+            exit 1
+          fi
+          # why: main's word is final. The sender below reads the tag's tree, where a store switched off since still says go.
+          if ! grep -qx 'ARMING_VERDICT=go' <<< "$out"; then
+            echo "::error::NOT PUBLISHED to Microsoft Edge Add-ons: $(sed -n 's/^ARMING_REASON=//p' <<< "$out")"
             exit 1
           fi
       - name: Submit to Microsoft Edge Add-ons
@@ -1954,7 +2021,7 @@ jobs:
             exit 1
           fi
           code=0
-          out=$(node extensions/scripts/publish-edge.mjs --tool "$TOOL" --zip "release-assets/dist/${TOOL}-chromium.zip" 2>&1) || code=$?
+          out=$(node extensions/scripts/publish-edge.mjs --repo-root tag-tree --tool "$TOOL" --zip "release-assets/dist/${TOOL}-chromium.zip" 2>&1) || code=$?
           printf '%s\n' "$out"
           if [ "$code" -ne 0 ]; then
             echo "::error::NOT PUBLISHED to Microsoft Edge Add-ons: the Edge publisher exited ${code}."
@@ -2008,7 +2075,7 @@ jobs:
   cws-token-keepalive:
     needs: [nikatru-pin]
     name: The Chrome Web Store service-account credential still mints
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (((github.event.client_payload.event || github.event_name) == 'schedule' || (inputs.worker_slot != '' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (((github.event.client_payload.event || github.event_name) == 'schedule' || ((inputs.worker_slot != '' || inputs.lane == 'keys') && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     environment: store-keepalive
@@ -2134,7 +2201,7 @@ jobs:
   store-key-keepalive:
     needs: [nikatru-pin]
     name: The AMO and Edge API keys still authenticate
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (((github.event.client_payload.event || github.event_name) == 'schedule' || (inputs.worker_slot != '' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (((github.event.client_payload.event || github.event_name) == 'schedule' || ((inputs.worker_slot != '' || inputs.lane == 'keys') && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     environment: store-keepalive

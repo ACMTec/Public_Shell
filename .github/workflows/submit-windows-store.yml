@@ -559,13 +559,24 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Git may write paths past MAX_PATH
-        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.build-arm64.4 --default-shell {0}
+        shell: bash
         run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           node tooling/ops/access-violation-retry.mjs -- git config --global core.longpaths true
           node tooling/ops/access-violation-retry.mjs -- git config --global --get core.longpaths
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.build-arm64.4 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Resolve the workspace
-        shell: node ../.nikatru-shell/quiet-step.mjs --name submit-windows-store.build-arm64.5 --default-shell {0}
-        run: node tooling/ci/retry-transient.mjs -- flutter pub get --enforce-lockfile
+        shell: bash
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ci/retry-transient.mjs -- flutter pub get --enforce-lockfile
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-windows-store.build-arm64.5 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Derive the release line from pubspec
         id: ver
         shell: bash
@@ -1230,6 +1241,7 @@ jobs:
     concurrency:
       group: store-cadence
       cancel-in-progress: false
+      queue: max
     environment: store-publish
     permissions:
       contents: read
@@ -1563,6 +1575,7 @@ jobs:
     concurrency:
       group: store-cadence
       cancel-in-progress: false
+      queue: max
     environment: store-publish
     permissions:
       contents: read
@@ -1705,6 +1718,7 @@ jobs:
     concurrency:
       group: ${{ inputs.promote == 'halt' && 'store-halt' || 'store-cadence' }}
       cancel-in-progress: false
+      queue: max
     environment: store-publish
     permissions:
       contents: read

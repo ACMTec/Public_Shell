@@ -27,6 +27,7 @@ permissions:
 concurrency:
   group: boxa-watch
   cancel-in-progress: false
+  queue: max
 
 jobs:
   watch:

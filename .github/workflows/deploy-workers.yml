@@ -2,7 +2,7 @@
 # Do not edit: `node tooling/ci/gen-public-shell.mjs --check` re-generates it and fails on any difference.
 env:
   NIKATRU_PRIVATE_REPO: com-nikatru/Nikatru_Private
-  NIKATRU_SHELL_FINGERPRINT: 8e1769779f0d5b80831bbe1dfcb042ff5abe416d04e31f0c98c99c5997580532
+  NIKATRU_SHELL_FINGERPRINT: c64d57f0079f138d26ffc7c307a5f3e4da5d01d9b7bbc361997a17c26fc9f1b9
 
 name: Part of CI · Deploy workers
 
@@ -469,7 +469,7 @@ jobs:
           WORKER_ORIGIN: ${{ matrix.worker.origin }}
         run: node tooling/ci/record-deployment.mjs "${WORKER_WORKER}" "${WORKER_ORIGIN}" --wrangler-output-env DEPLOY_OUTPUT --recipe deploy-workers.yml --smoke-outcome "${{ steps.smoke.outcome }}"
       - name: Page the owner — this build is live and its smoke failed
-        if: failure() && steps.deploy.outcome == 'success' && steps.smoke.outcome == 'failure'
+        if: (failure() || cancelled()) && steps.deploy.outcome == 'success' && steps.smoke.outcome != 'success'
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
@@ -478,7 +478,7 @@ jobs:
           UNIT: ${{ matrix.worker.worker }}
         run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT"
       - name: Page the owner — the rollback itself failed, so the red build may be live
-        if: failure() && steps.deploy.outputs.rollback_failed != ''
+        if: (failure() || cancelled()) && steps.deploy.outputs.rollback_failed != ''
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
@@ -488,7 +488,7 @@ jobs:
           UNIT: ${{ matrix.worker.worker }}
         run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT" --rollback-failed "$OLD_VERSION"
       - name: Page the owner — a red build went out all at once and was not rolled back
-        if: failure() && steps.deploy.outputs.no_rollback != ''
+        if: (failure() || cancelled()) && steps.deploy.outputs.no_rollback != ''
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
@@ -498,7 +498,7 @@ jobs:
           UNIT: ${{ matrix.worker.worker }}
         run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT" --no-rollback "$OLD_VERSION"
       - name: Page the owner — the canary went red past a rollback floor and was rolled back
-        if: failure() && steps.deploy.outputs.floor_rollback != ''
+        if: (failure() || cancelled()) && steps.deploy.outputs.floor_rollback != ''
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
@@ -743,7 +743,7 @@ jobs:
           UNIT_ORIGIN: ${{ steps.target.outputs.origin }}
         run: node tooling/ci/record-deployment.mjs platform "$UNIT_ORIGIN" --wrangler-output-env DEPLOY_OUTPUT --recipe deploy-workers.yml --smoke-outcome "${{ steps.smoke.outcome }}"
       - name: Page the owner — the rollback itself failed, so the red build may be live
-        if: failure() && steps.deploy.outputs.rollback_failed != ''
+        if: (failure() || cancelled()) && steps.deploy.outputs.rollback_failed != ''
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
@@ -752,7 +752,7 @@ jobs:
           OLD_VERSION: ${{ steps.deploy.outputs.rollback_failed }}
         run: node tooling/ci/deploy-smoke-page.mjs --unit platform --rollback-failed "$OLD_VERSION"
       - name: Page the owner — this build is live and its smoke failed
-        if: failure() && steps.deploy.outcome == 'success' && steps.smoke.outcome == 'failure'
+        if: (failure() || cancelled()) && steps.deploy.outcome == 'success' && steps.smoke.outcome != 'success'
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
@@ -761,7 +761,7 @@ jobs:
           UNIT: platform
         run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT"
       - name: Page the owner — the canary went red past a rollback floor and was rolled back
-        if: failure() && steps.deploy.outputs.floor_rollback != ''
+        if: (failure() || cancelled()) && steps.deploy.outputs.floor_rollback != ''
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
@@ -992,7 +992,7 @@ jobs:
           UNIT_ORIGIN: ${{ steps.target.outputs.origin }}
         run: node tooling/ci/record-deployment.mjs edge-shield "$UNIT_ORIGIN" --wrangler-output-env DEPLOY_OUTPUT --recipe deploy-workers.yml --smoke-outcome "${{ steps.proven.outcome }}"
       - name: Page the owner — this build is live and its smoke failed
-        if: failure() && steps.deploy.outcome == 'success' && steps.smoke.outcome == 'failure'
+        if: (failure() || cancelled()) && steps.deploy.outcome == 'success' && steps.smoke.outcome != 'success'
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
@@ -1001,7 +1001,7 @@ jobs:
           UNIT: edge-shield
         run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT"
       - name: Page the owner — the rollback itself failed, so the red build may be live
-        if: failure() && steps.deploy.outputs.rollback_failed != ''
+        if: (failure() || cancelled()) && steps.deploy.outputs.rollback_failed != ''
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
@@ -1010,7 +1010,7 @@ jobs:
           OLD_VERSION: ${{ steps.deploy.outputs.rollback_failed }}
         run: node tooling/ci/deploy-smoke-page.mjs --unit edge-shield --rollback-failed "$OLD_VERSION"
       - name: Page the owner — a red build went out all at once and was not rolled back
-        if: failure() && steps.deploy.outputs.no_rollback != ''
+        if: (failure() || cancelled()) && steps.deploy.outputs.no_rollback != ''
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
@@ -1218,7 +1218,7 @@ jobs:
           UNIT_ORIGIN: ${{ steps.target.outputs.origin }}
         run: node tooling/ci/record-deployment.mjs test-inbox "$UNIT_ORIGIN" --wrangler-output-env DEPLOY_OUTPUT --recipe deploy-workers.yml --smoke-outcome "${{ steps.smoke.outcome }}"
       - name: Page the owner — this build is live and its smoke failed
-        if: failure() && steps.deploy.outcome == 'success' && steps.smoke.outcome == 'failure'
+        if: (failure() || cancelled()) && steps.deploy.outcome == 'success' && steps.smoke.outcome != 'success'
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
@@ -1227,7 +1227,7 @@ jobs:
           UNIT: test-inbox
         run: node tooling/ci/deploy-smoke-page.mjs --unit "$UNIT"
       - name: Page the owner — the rollback itself failed, so the red build may be live
-        if: failure() && steps.deploy.outputs.rollback_failed != ''
+        if: (failure() || cancelled()) && steps.deploy.outputs.rollback_failed != ''
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
@@ -1236,7 +1236,7 @@ jobs:
           OLD_VERSION: ${{ steps.deploy.outputs.rollback_failed }}
         run: node tooling/ci/deploy-smoke-page.mjs --unit test-inbox --rollback-failed "$OLD_VERSION"
       - name: Page the owner — a red build went out all at once and was not rolled back
-        if: failure() && steps.deploy.outputs.no_rollback != ''
+        if: (failure() || cancelled()) && steps.deploy.outputs.no_rollback != ''
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}

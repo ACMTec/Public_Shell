@@ -35,6 +35,7 @@ permissions:
 concurrency:
   group: time-travel${{ inputs.through }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   nikatru-pin:

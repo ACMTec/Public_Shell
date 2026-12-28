@@ -69,11 +69,11 @@ on:
         default: ''
         type: string
       listing_change:
-        description: 'With confirm CHANGE-LIVE-PLAY-LISTING: plan prints every word and picture that would change and commits nothing; change sends them to Play''s review. Ignored otherwise.'
+        description: 'With confirm CHANGE-LIVE-PLAY-LISTING: plan prints every word and picture that would change and commits nothing; change sends them to Play''s review. plan-words and change-words do the same with the texts of every language alone and leave the pictures as Play holds them. Ignored otherwise.'
         required: false
         default: 'plan'
         type: choice
-        options: ['plan', 'change']
+        options: ['plan', 'change', 'plan-words', 'change-words']
       listing_url:
         description: 'The Play listing URL this submission will be recorded against, e.g. https://play.google.com/store/apps/details?id=<applicationId>. Required for a real upload; ignored by the dry run.'
         required: false
@@ -1023,6 +1023,7 @@ jobs:
     concurrency:
       group: store-cadence
       cancel-in-progress: false
+      queue: max
     environment: store-publish
     permissions:
       contents: read
@@ -1549,6 +1550,7 @@ jobs:
     concurrency:
       group: ${{ inputs.promote == 'halt' && 'store-halt' || 'store-cadence' }}
       cancel-in-progress: false
+      queue: max
     environment: store-publish
     permissions:
       contents: read
@@ -1908,12 +1910,14 @@ jobs:
     concurrency:
       group: store-cadence
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       deployments: write
       id-token: write
     env:
       APP: ${{ needs.gate.outputs.app }}
+      WORDS_ONLY: ${{ endsWith(inputs.listing_change, '-words') }}
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -2025,15 +2029,24 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
-      - name: The pictures show the app as it is now, and every listing is whole and reviewed
+      - name: The pictures show the app as it is now
+        if: ${{ !endsWith(inputs.listing_change, '-words') }}
+        run: node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission --channel android-play
+      - name: Every other language's pictures show the app as it is now
+        if: ${{ !endsWith(inputs.listing_change, '-words') }}
         run: |
           set -euo pipefail
-          node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission --channel android-play
-          node tooling/ci/assert-store-listings.mjs --for-submission=android-play
+          node tooling/store/locale-sets.mjs plan --app "$APP" --channel android-play --json "$RUNNER_TEMP/locale-sets.json" > /dev/null
+          node -p 'const p = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); if (!p.languages.length || p.languages.some((l) => typeof l.own !== "boolean")) throw new Error("the plan does not say which languages have pictures of their own"); p.languages.filter((l) => l.own && l.locale !== p.source).map((l) => l.locale).join("\n")' "$RUNNER_TEMP/locale-sets.json" > "$RUNNER_TEMP/locales.txt"
+          echo "languages with pictures of their own, beside the source: $(grep -c . "$RUNNER_TEMP/locales.txt" || true)"
+          xargs -P 4 -I CODE node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission --channel android-play --locale CODE < "$RUNNER_TEMP/locales.txt"
+      - name: Every listing is whole and reviewed
+        run: node tooling/ci/assert-store-listings.mjs --for-submission=android-play
       - name: Frame the pictures with a line of words, in every language Play lists
+        if: ${{ !endsWith(inputs.listing_change, '-words') }}
         run: node tooling/store/compose-store-shots.mjs --app "$APP" --targets play-phone,play-tablet-7,play-tablet-10 --out "$RUNNER_TEMP/play-pictures"
       - name: A listing change must name the page it will be recorded against
-        if: inputs.listing_change == 'change'
+        if: startsWith(inputs.listing_change, 'change')
         env:
           LISTING_URL: ${{ inputs.listing_url }}
         run: |
@@ -2045,10 +2058,13 @@ jobs:
           node tooling/store/play-listing-url.mjs --app "$APP"
       - name: Plan the listing change (dry run)
         id: plan
-        if: inputs.listing_change != 'change'
+        if: ${{ !startsWith(inputs.listing_change, 'change') }}
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-        run: node tooling/release/submit-play.mjs --sync-listing --dry-run --app "$APP" --live-listing CHANGE-LIVE-PLAY-LISTING --pictures "$RUNNER_TEMP/play-pictures"
+        run: |
+          set -euo pipefail
+          if [ "$WORDS_ONLY" = 'true' ]; then sends=(--words-only); else sends=(--pictures "$RUNNER_TEMP/play-pictures"); fi
+          node tooling/release/submit-play.mjs --sync-listing --dry-run --app "$APP" --live-listing CHANGE-LIVE-PLAY-LISTING "${sends[@]}"
       - name: Record the listing plan in the [10]D-9 ledger (mode dry-run)
         if: always() && steps.plan.outcome == 'success'
         env:
@@ -2057,18 +2073,24 @@ jobs:
         run: node tooling/ci/record-deployment.mjs "${APP}-android-play" --mode dry-run
       - name: Change the live listing
         id: change
-        if: inputs.listing_change == 'change'
+        if: startsWith(inputs.listing_change, 'change')
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           CONFIRM: ${{ inputs.confirm }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: node tooling/release/submit-play.mjs --sync-listing --app "$APP" --live-listing "$CONFIRM" --pictures "$RUNNER_TEMP/play-pictures" --backup-dir "$RUNNER_TEMP/play-listing-backups"
+        run: |
+          set -euo pipefail
+          if [ "$WORDS_ONLY" = 'true' ]; then sends=(--words-only); else sends=(--pictures "$RUNNER_TEMP/play-pictures"); fi
+          node tooling/release/submit-play.mjs --sync-listing --app "$APP" --live-listing "$CONFIRM" "${sends[@]}" --backup-dir "$RUNNER_TEMP/play-listing-backups"
       - name: The live listing must hold what this job sent
-        if: inputs.listing_change == 'change'
+        if: startsWith(inputs.listing_change, 'change')
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           CONFIRM: ${{ inputs.confirm }}
-        run: node tooling/ops/post-deploy-smoke.mjs --play-listing "$APP" --live-listing "$CONFIRM" --pictures "$RUNNER_TEMP/play-pictures"
+        run: |
+          set -euo pipefail
+          if [ "$WORDS_ONLY" = 'true' ]; then sends=(--words-only); else sends=(--pictures "$RUNNER_TEMP/play-pictures"); fi
+          node tooling/ops/post-deploy-smoke.mjs --play-listing "$APP" --live-listing "$CONFIRM" "${sends[@]}"
       - name: Record the listing change in the [10]D-9 ledger
         if: always() && steps.change.outcome == 'success'
         env:

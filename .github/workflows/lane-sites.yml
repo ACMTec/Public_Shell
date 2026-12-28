@@ -752,6 +752,8 @@ jobs:
         env:
           NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
           NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_CACHE_KEY_DIR: ${{ github.workspace }}/../.nikatru-shell/cache-keys
+          NIKATRU_CACHE_SEAL_FAMILIES: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) && !github.event.inputs.private_ref && 'apt-debs- playwright-engines-' || '' }}
         run: |
           rm -rf ../.nikatru-shell
           mv .nikatru-shell/.github/nikatru ../.nikatru-shell
@@ -1391,6 +1393,8 @@ jobs:
           NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
           NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
           NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_CACHE_KEY_DIR: ${{ github.workspace }}/../.nikatru-shell/cache-keys
+          NIKATRU_CACHE_SEAL_FAMILIES: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) && !github.event.inputs.private_ref && 'apt-debs- playwright-engines-' || '' }}
         run: |
           rm -rf ../.nikatru-shell
           mv .nikatru-shell/.github/nikatru ../.nikatru-shell
@@ -1976,6 +1980,8 @@ jobs:
         env:
           NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
           NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_CACHE_KEY_DIR: ${{ github.workspace }}/../.nikatru-shell/cache-keys
+          NIKATRU_CACHE_SEAL_FAMILIES: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) && !github.event.inputs.private_ref && 'apt-debs- playwright-engines-' || '' }}
         run: |
           rm -rf ../.nikatru-shell
           mv .nikatru-shell/.github/nikatru ../.nikatru-shell
@@ -2072,7 +2078,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-sites.review-crawl-self-test.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store review-crawl-reach-detail-${{ github.run_attempt }} in the bridge's private home (generated)
-        if: failure() && (github.event.client_payload.event || github.event_name) != 'pull_request'
+        if: (failure() || cancelled()) && (github.event.client_payload.event || github.event_name) != 'pull_request'
         shell: bash
         working-directory: ${{ github.workspace }}
         env:

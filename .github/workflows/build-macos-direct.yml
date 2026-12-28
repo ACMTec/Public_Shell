@@ -463,11 +463,12 @@ jobs:
           NIKATRU_ARTIFACT_NAME: ci-proof-mac-start-${{ needs.gate.outputs.app }}
           NIKATRU_IF_NO_FILES: warn
           NIKATRU_RETENTION_CLASS: diag
+          NIKATRU_STEP_MINUTES: '2'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
       - name: Store mac-direct-${{ needs.gate.outputs.app }}-${{ steps.pack.outputs.posture }} in the bridge's private home (generated)
-        timeout-minutes: 2
+        timeout-minutes: 5
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -475,6 +476,7 @@ jobs:
           NIKATRU_ARTIFACT_NAME: mac-direct-${{ needs.gate.outputs.app }}-${{ steps.pack.outputs.posture }}
           NIKATRU_IF_NO_FILES: error
           NIKATRU_RETENTION_CLASS: release
+          NIKATRU_STEP_MINUTES: '5'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload

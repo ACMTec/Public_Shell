@@ -706,6 +706,18 @@ VITALS_KEY_FILE_VAR = 'NIKATRU_VITALS_KEY_FILE'
 # sealed legs, which that run sealed under ITS run_handoff_key. The staging step (before any private code) derives that
 # key from the master and the run id the job hands it (gen-public-shell.mjs PRIOR_RUN_ID_EXPR: the plan job's checked
 # output, never a free input) into this file; only the generated unseal of that run's legs reads it.
+# O-BRANCH-RUN-RUNTIME-TOKEN-CACHE-WRITE: one key per Actions-cache family a job restores or saves, under HKDF(master,
+# CACHE_SEAL_INFO + family), written to <NIKATRU_CACHE_KEY_DIR>/<family>.key. The generator names the families on a
+# TRUSTED run only (gen-public-shell.mjs cacheSealLines), so a branch run's code never finds one and cannot make a seal
+# tooling/ops/cache-intake.mjs believes.
+CACHE_SEAL_INFO = b'nikatru-cache-seal/'
+CACHE_KEY_DIR_VAR = 'NIKATRU_CACHE_KEY_DIR'
+CACHE_FAMILIES_VAR = 'NIKATRU_CACHE_SEAL_FAMILIES'
+CACHE_FAMILY = re.compile(r'^[a-z0-9][a-z0-9-]{0,62}-$')
+# The money reconcile's last green day rides a cache too: config-drift seals it and believes only a day it sealed
+# (tooling/ops/money-marker-intake.mjs).
+MONEY_MARKER_INFO = b'nikatru-money-reconcile-marker'
+MONEY_MARKER_KEY_FILE_VAR = 'NIKATRU_MONEY_MARKER_KEY_FILE'
 PRIOR_HANDOFF_KEY_FILE_VAR = 'NIKATRU_PRIOR_HANDOFF_KEY_FILE'
 PRIOR_RUN_ID_VAR = 'NIKATRU_PRIOR_RUN_ID'
 
@@ -844,15 +856,18 @@ def derive(env):
     """A quiet job's staging step: this run attempt's red-detail hand-off key, written to NIKATRU_DETAIL_KEY_FILE,
     and/or this run's artifact hand-off key (run_handoff_key), written to NIKATRU_HANDOFF_KEY_FILE, and/or the CodeQL
     baseline key (baseline_key), written to NIKATRU_BASELINE_KEY_FILE, and/or the store-vitals state key
-    (VITALS_INFO), written to NIKATRU_VITALS_KEY_FILE — each 0600 and masked. With no master key (a run that gets no secrets) it writes nothing: a red detail is then not handed
+    (VITALS_INFO), written to NIKATRU_VITALS_KEY_FILE, and/or the money marker key and the cache seal keys — each 0600
+    and masked. With no master key (a run that gets no secrets) it writes nothing: a red detail is then not handed
     over and a seal refuses, exactly as a hand-off without a key never was."""
     out = env.get('NIKATRU_DETAIL_KEY_FILE', '')
     handoff_out = env.get('NIKATRU_HANDOFF_KEY_FILE', '')
     baseline_out = env.get(BASELINE_KEY_FILE_VAR, '')
     vitals_out = env.get(VITALS_KEY_FILE_VAR, '')
     prior_out = env.get(PRIOR_HANDOFF_KEY_FILE_VAR, '')
-    if not out and not handoff_out and not baseline_out and not vitals_out and not prior_out:
-        raise Lost(f'none of NIKATRU_DETAIL_KEY_FILE, NIKATRU_HANDOFF_KEY_FILE, {BASELINE_KEY_FILE_VAR}, {VITALS_KEY_FILE_VAR}, {PRIOR_HANDOFF_KEY_FILE_VAR} is set: nowhere to put a run key')
+    marker_out = env.get(MONEY_MARKER_KEY_FILE_VAR, '')
+    cache_dir = env.get(CACHE_KEY_DIR_VAR, '')
+    if not out and not handoff_out and not baseline_out and not vitals_out and not prior_out and not marker_out and not cache_dir:
+        raise Lost(f'none of NIKATRU_DETAIL_KEY_FILE, NIKATRU_HANDOFF_KEY_FILE, {BASELINE_KEY_FILE_VAR}, {VITALS_KEY_FILE_VAR}, {PRIOR_HANDOFF_KEY_FILE_VAR}, {MONEY_MARKER_KEY_FILE_VAR}, {CACHE_KEY_DIR_VAR} is set: nowhere to put a run key')
     master = env.get('NIKATRU_DETAIL_KEY', '')
     if not master:
         print('-- derive: NIKATRU_DETAIL_KEY is not set; this job hands nothing over')
@@ -877,6 +892,23 @@ def derive(env):
         print(f'::add-mask::{key}')
         _write_key(vitals_out, key)
         print('ok derive: the store-vitals state key')
+    if marker_out:
+        key = hkdf_key(master, MONEY_MARKER_INFO).hex()
+        print(f'::add-mask::{key}')
+        _write_key(marker_out, key)
+        print('ok derive: the money reconcile marker key')
+    if cache_dir:
+        families = env.get(CACHE_FAMILIES_VAR, '').split()
+        if not families:
+            print('-- derive: no cache seal key (not a trusted run of main)')
+        for family in families:
+            if not CACHE_FAMILY.match(family):
+                raise Lost(f'{CACHE_FAMILIES_VAR} names {family!r}, which is not a cache family')
+            os.makedirs(cache_dir, mode=0o700, exist_ok=True)
+            key = hkdf_key(master, CACHE_SEAL_INFO + family.encode('ascii')).hex()
+            print(f'::add-mask::{key}')
+            _write_key(os.path.join(cache_dir, f'{family}.key'), key)
+            print(f'ok derive: the seal key of the {family} caches')
     if prior_out:
         prior = env.get(PRIOR_RUN_ID_VAR, '')
         if prior == '':
@@ -1093,6 +1125,11 @@ RED_LOG_POST_TIMEOUT_S = 60
 # parallel uploads into one attempt (artifact.ts: a matrix's legs do it); the FIRST goes alone, so one comment exists
 # before the others look for it.
 RED_LOG_PARALLEL = 4
+# The waits before a transient answer is asked again: at once for the log itself, then, when every log had its first turn, in
+# rounds over those still without a place, while the slice lasts. Main's run 51891630119 lost all five red logs of its payment
+# walk to one spell of GitHub 502s: each gave up after 8 s, while the posts beside them wait two minutes (RETRY_DELAYS).
+RED_LOG_RETRY_DELAYS = (2, 6)
+RED_LOG_ROUND_DELAYS = (15, 30, 45)
 # ⏱ 2026-11-15 · club 1111 reviews of d7aab07e MAJOR 5 and of 2d8fac2c MAJOR 1: the red-log uploads run inside their
 # OWN declared slice (the config's redLogBudgetS, gen-public-shell.mjs REPORT_RED_LOG_BUDGET_S), BEFORE the send's
 # budget starts, never inside it (inside it no log fit). An attempt starts only while one whole post still fits the
@@ -1265,7 +1302,8 @@ def red_log_stored_name(binding, cfg, env):
 
 
 def post_red_log(url, secret, name, body, env, opener, token):
-    """(stored key | None, why): ONE report-signed upload of a red log to POST /artifact (services/gh-bridge/src/artifact.ts)."""
+    """(stored key | None, why, kept key | None): ONE report-signed upload of a red log to POST /artifact (services/gh-bridge/src/
+    artifact.ts). `kept`: the bridge stored the file and only its listing comment failed (a 5xx that names `stored`)."""
     meta = json.dumps({'run_id': int(env['GITHUB_RUN_ID']), 'run_attempt': int(env['GITHUB_RUN_ATTEMPT']), 'name': name,
                        'ts': int(time.time()), 'sha256': hashlib.sha256(body).hexdigest(), 'bytes': len(body),
                        'content_type': RED_LOG_CONTENT_TYPE}, separators=(',', ':'))
@@ -1283,15 +1321,21 @@ def post_red_log(url, secret, name, body, env, opener, token):
         with opener(req, timeout=RED_LOG_POST_TIMEOUT_S) as r:
             answer = json.loads(r.read().decode('utf-8'))
             key = answer.get('stored') if isinstance(answer, dict) else None
-            return (key, '') if isinstance(key, str) and STORED_KEY.match(key) else (None, f'HTTP {r.status} named no stored key')
+            return (key, '', None) if isinstance(key, str) and STORED_KEY.match(key) else (None, f'HTTP {r.status} named no stored key', None)
     except urllib.error.HTTPError as e:
+        why, kept = '', None
         try:
-            why = str(json.loads(e.read().decode('utf-8')).get('error', ''))[:160]
+            answer = json.loads(e.read().decode('utf-8'))
+            why = str(answer.get('error', ''))[:120]
+            if isinstance(answer.get('upstream'), int):
+                why = f"{why}: GitHub answered {answer['upstream']}"
+            key = answer.get('stored')
+            kept = key if e.code >= 500 and isinstance(key, str) and STORED_KEY.match(key) else None
         except (ValueError, AttributeError):
-            why = ''
-        return None, f'HTTP {e.code}{f": {why}" if why else ""}'
+            pass
+        return None, f'HTTP {e.code}{f": {why}" if why else ""}', kept
     except (urllib.error.URLError, OSError, ValueError) as e:
-        return None, f'no answer ({type(e).__name__})'
+        return None, f'no answer ({type(e).__name__})', None
 
 
 def store_red_logs(env, cfg, details, opener=urllib.request.urlopen, deadline=None, clock=time.monotonic):
@@ -1367,22 +1411,39 @@ def store_red_logs(env, cfg, details, opener=urllib.request.urlopen, deadline=No
         _file, name, body, _member = entry
         if deadline is not None and clock() + RED_LOG_POST_TIMEOUT_S > deadline:
             return None, '', False
-        stored, why = None, ''
-        for attempt_no in range(3):
-            stored, why = post_red_log(url, secret, name, body, env, opener, token)
-            if stored or not re.match(r'^(HTTP (0|429|5[0-9][0-9])|no answer)', why) or attempt_no == 2:
+        stored, why, kept = None, '', None
+        for pause in (0, *RED_LOG_RETRY_DELAYS):
+            if pause:
+                if deadline is not None and clock() + pause + RED_LOG_POST_TIMEOUT_S > deadline:
+                    why = f'{why}; no retry: the red-log budget is spent'
+                    break
+                time.sleep(pause)
+            stored, why, now_kept = post_red_log(url, secret, name, body, env, opener, token)
+            kept = now_kept or kept
+            if stored or not transient(why):
                 break
-            pause = (2, 6)[attempt_no]
-            if deadline is not None and clock() + pause + RED_LOG_POST_TIMEOUT_S > deadline:
-                why = f'{why}; no retry: the red-log budget is spent'
-                break
-            time.sleep(pause)
-        return stored, why, True
+        # Kept but not listed: the reader finds it all the same (tooling/ops/read-run-detail.mjs asks the bucket).
+        return stored or kept, why, True
+
+    def transient(why):
+        return re.match(r'^(HTTP (0|429|5[0-9][0-9])|no answer)', why) is not None
+
+    def side_by_side(entries):
+        with concurrent.futures.ThreadPoolExecutor(max_workers=RED_LOG_PARALLEL) as pool:
+            return list(pool.map(upload, entries))
 
     results = [upload(e) for e in ready[:1]]
     if len(ready) > 1:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=RED_LOG_PARALLEL) as pool:
-            results += list(pool.map(upload, ready[1:]))
+        results += side_by_side(ready[1:])
+    for pause in RED_LOG_ROUND_DELAYS:
+        again = [i for i, (stored, why, started) in enumerate(results) if started and not stored and transient(why)]
+        if not again or (deadline is not None and clock() + pause + RED_LOG_POST_TIMEOUT_S > deadline):
+            break
+        time.sleep(pause)
+        for i, got in zip(again, side_by_side([ready[i] for i in again])):
+            # A round the slice cut before this log's turn leaves the answer it had.
+            if got[2]:
+                results[i] = got
     for (file, _name, body, member), (stored, why, started) in zip(ready, results):
         if not started:
             answers[file] = f'{RED_LOG_NOT_STORED}{file}: the red-log budget cannot fit its upload)'

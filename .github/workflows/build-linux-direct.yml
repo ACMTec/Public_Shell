@@ -426,6 +426,7 @@ jobs:
           NIKATRU_ARTIFACT_NAME: ci-proof-appimage-screens-${{ needs.gate.outputs.app }}-${{ matrix.arch }}
           NIKATRU_IF_NO_FILES: warn
           NIKATRU_RETENTION_CLASS: diag
+          NIKATRU_STEP_MINUTES: '2'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -741,6 +742,7 @@ jobs:
           NIKATRU_ARTIFACT_NAME: appimage-attested-${{ needs.gate.outputs.app }}-x86_64
           NIKATRU_IF_NO_FILES: error
           NIKATRU_RETENTION_CLASS: release
+          NIKATRU_STEP_MINUTES: '3'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -753,6 +755,7 @@ jobs:
           NIKATRU_ARTIFACT_NAME: appimage-attested-${{ needs.gate.outputs.app }}-aarch64
           NIKATRU_IF_NO_FILES: error
           NIKATRU_RETENTION_CLASS: release
+          NIKATRU_STEP_MINUTES: '3'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload

@@ -103,6 +103,8 @@ jobs:
     name: The sandbox Worker set comes from the register
     runs-on: ubuntu-24.04
     timeout-minutes: 9
+    permissions:
+      contents: read
     outputs:
       workers: ${{ steps.supersede.outputs.workers || steps.set.outputs.workers }}
       count: ${{ steps.supersede.outputs.count || steps.set.outputs.count }}

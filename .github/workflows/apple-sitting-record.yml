@@ -41,6 +41,7 @@ on:
 concurrency:
   group: apple-sitting-record
   cancel-in-progress: false
+  queue: max
 
 permissions: {}
 

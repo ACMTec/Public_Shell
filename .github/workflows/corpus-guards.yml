@@ -147,7 +147,8 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          if ! printf '%s' "$NIKATRU_CORPUS_SHA" | grep -Eqx '[0-9a-f]{40}'; then
+          # the whole value, never line by line: grep would pass a second line beside one good one
+          if ! [[ "$NIKATRU_CORPUS_SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error title=Not a corpus sha::corpus_sha must be exactly 40 lowercase hex; got '$NIKATRU_CORPUS_SHA'"
             exit 1
           fi

@@ -31,6 +31,7 @@ on:
 concurrency:
   group: update-goldens-${{ inputs.ref }}
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
@@ -292,6 +293,7 @@ jobs:
           NIKATRU_ARTIFACT_NAME: goldens-${{ github.run_id }}
           NIKATRU_IF_NO_FILES: error
           NIKATRU_RETENTION_CLASS: diag
+          NIKATRU_STEP_MINUTES: '5'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload

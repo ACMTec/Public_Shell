@@ -391,6 +391,28 @@ jobs:
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
         timeout-minutes: 5
+      - name: Which main it was cut from
+        id: cut
+        timeout-minutes: 1
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          main="$(git --git-dir .main-history/.git rev-parse HEAD)"
+          base="$(GIT_ALTERNATE_OBJECT_DIRECTORIES="$PWD/.main-history/.git/objects" git merge-base HEAD "$main")"; echo "base=$base" >> "$GITHUB_OUTPUT"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name release-guards-nightly.guards.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: "The files of that main (generated: the private tree)"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ steps.cut.outputs.base }}
+          path: .base-files
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+        timeout-minutes: 5
       - name: Verify private main's composite actions are the checked-out tree (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -428,7 +450,7 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Every guard of the PR workflows on the release branch
-        timeout-minutes: 55
+        timeout-minutes: 48
         env:
           NIKATRU_REF_NAME: ${{ matrix.branch }}
           REF: ${{ matrix.branch }}
@@ -457,7 +479,7 @@ jobs:
           esac
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name release-guards-nightly.guards.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name release-guards-nightly.guards.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage release-guards-${{ matrix.leg }} for this run's later jobs (generated)
         id: nikatru-stage-1
         if: ${{ !cancelled() }}

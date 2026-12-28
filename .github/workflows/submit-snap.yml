@@ -899,6 +899,7 @@ jobs:
     concurrency:
       group: store-cadence
       cancel-in-progress: false
+      queue: max
     environment: store-publish
     permissions:
       contents: read
@@ -1042,6 +1043,7 @@ jobs:
     concurrency:
       group: store-cadence
       cancel-in-progress: false
+      queue: max
     environment: store-publish
     permissions:
       contents: read
@@ -1216,11 +1218,23 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           LISTING_URL: ${{ inputs.listing_url }}
         run: node tooling/ci/record-deployment.mjs "${APP}-linux-snap" --state released --listing-url "$LISTING_URL" --mode production
+      - name: Does the store page say what the promoted snap does (reads only)
+        if: always() && steps.promote.outcome == 'success'
+        timeout-minutes: 3
+        run: |
+          line="$(node tooling/release/snap-listing.mjs page --app "$APP" | sed -n 1p)" || true
+          case "$line" in
+            'ok '*) echo "$line" ;;
+            *) echo "::warning title=Snap Store page::${line:-the page was not read}" ;;
+          esac
 
   build-arm64:
     name: Build and pack the arm64 snap (${{ needs.gate.outputs.app }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 36
+    permissions:
+      contents: read
+      id-token: write
     needs: [nikatru-pin, gate]
     if: needs.gate.outputs.held != 'true' && inputs.confirm != 'CHECK-SIGN-IN'
     outputs:
@@ -1229,11 +1243,6 @@ jobs:
       snapcraft_version: ${{ steps.snapcraft.outputs.version }}
     env:
       APP: ${{ needs.gate.outputs.app }}
-    permissions:
-      contents: read
-      checks: read
-      actions: read
-      id-token: write
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -1727,7 +1736,24 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Is the commit older than this arm64 proof
+        id: older
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set -euo pipefail
+          own=.github/workflows/submit-snap.yml
+          older=false
+          if [ -s "$own" ] && ! grep -E '^  secret-portal-arm64:' "$own" > /dev/null; then
+            older=true
+            echo "this commit is older than the arm64 proof of the Secret portal: the amd64 proof of the dry run stands alone, as before"
+          fi
+          echo "older=$older" >> "$GITHUB_OUTPUT"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-snap.secret-portal-arm64.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The strict arm64 snap keeps its secrets through the Secret portal, password-manager-service unconnected
+        if: steps.older.outputs.older != 'true'
         timeout-minutes: 15
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -1735,7 +1761,7 @@ jobs:
           node tooling/ci/snap-secret-portal-proof.mjs --run --app "$APP" --out "$RUNNER_TEMP/snap-secret-portal-proof"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-snap.secret-portal-arm64.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name submit-snap.secret-portal-arm64.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -1758,6 +1784,7 @@ jobs:
     concurrency:
       group: store-cadence
       cancel-in-progress: false
+      queue: max
     environment: store-publish
     permissions:
       contents: read

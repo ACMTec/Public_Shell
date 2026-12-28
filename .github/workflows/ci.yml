@@ -475,6 +475,8 @@ jobs:
         env:
           NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
           NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_CACHE_KEY_DIR: ${{ github.workspace }}/../.nikatru-shell/cache-keys
+          NIKATRU_CACHE_SEAL_FAMILIES: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) && !github.event.inputs.private_ref && 'flutter-archive- flutter-pub-' || '' }}
         run: |
           rm -rf ../.nikatru-shell
           mv .nikatru-shell/.github/nikatru ../.nikatru-shell
@@ -704,6 +706,8 @@ jobs:
         env:
           NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
           NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_CACHE_KEY_DIR: ${{ github.workspace }}/../.nikatru-shell/cache-keys
+          NIKATRU_CACHE_SEAL_FAMILIES: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) && !github.event.inputs.private_ref && 'flutter-archive- flutter-pub-' || '' }}
         run: |
           rm -rf ../.nikatru-shell
           mv .nikatru-shell/.github/nikatru ../.nikatru-shell
@@ -1126,7 +1130,7 @@ jobs:
   ci-gate:
     name: ci-gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 46
+    timeout-minutes: 36
     needs: [nikatru-pin, first-pass, first-red, lane-workers, lane-guards, lane-sites, lane-apps, lane-build, as-if-main, extensions, main-only-setup-plan, main-only-setup]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || github.event.client_payload.event == 'pull_request') && (always() && github.event.client_payload.draft != true)
     permissions:
@@ -1139,13 +1143,13 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 8
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: ${{ ((github.event.client_payload.event || github.event_name) == 'pull_request' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0') || '2' }}
+          fetch-depth: ${{ ((github.event.client_payload.event || github.event_name) == 'pull_request' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && '25' || '2' }}
           filter: blob:limit=2m
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
@@ -1158,13 +1162,13 @@ jobs:
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         id: nikatru-tree-1b
-        timeout-minutes: 8
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: ${{ ((github.event.client_payload.event || github.event_name) == 'pull_request' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0') || '2' }}
+          fetch-depth: ${{ ((github.event.client_payload.event || github.event_name) == 'pull_request' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && '25' || '2' }}
           filter: blob:limit=2m
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
@@ -1180,7 +1184,7 @@ jobs:
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: ${{ ((github.event.client_payload.event || github.event_name) == 'pull_request' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0') || '2' }}
+          fetch-depth: ${{ ((github.event.client_payload.event || github.event_name) == 'pull_request' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && '25' || '2' }}
           filter: blob:limit=2m
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
@@ -1205,8 +1209,6 @@ jobs:
             fi
           fi
           s="$(git rev-parse HEAD)"
-          case "$NIKATRU_P_EVENT $NIKATRU_P_BASE_REF $NIKATRU_P_REF" in "pull_request main "*) m="$1" ;; push*" refs/heads/main"|workflow_dispatch*" refs/heads/main") m="$s" ;; *) m="" ;; esac
-          [ -z "$m" ] || [ "$(git rev-parse --is-shallow-repository)" = true ] || git rev-parse -q --verify refs/remotes/origin/main >/dev/null || git update-ref refs/remotes/origin/main "$m"
           printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1276,19 +1278,32 @@ jobs:
           NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
           NIKATRU_PR_META_FILE: ${{ github.workspace }}/../.nikatru-shell/pr-meta.json
         run: /usr/bin/python3 -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" pr-meta
+      - name: "The whole history by name, no old file (generated: the private tree)"
+        if: ${{ !cancelled() && ((github.event.client_payload.event || github.event_name) == 'pull_request' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          path: .names-of-history
+          fetch-depth: 2147483647
+          filter: blob:none
+          sparse-checkout: .github/ISSUE_TEMPLATE
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+        timeout-minutes: 3
       - name: Every cancelled lane of main lacked only a Mac
         if: ${{ ((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' && (contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'abandoned') || contains(needs.*.result, 'failure')) }}
         env:
           GATE_NEEDS: ${{ toJSON(needs) }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.3 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.4 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/mac-shortage.mjs --gate
           NIKATRU_QUIET_EOF
       - name: A rehearsal never lands
         if: ${{ !cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.4 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.5 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           echo "::error title=REHEARSAL::REHEARSAL: this pull request's head branch is rehearsal/*; every lane ran to report every red, and a rehearsal never lands"
           exit 1
           NIKATRU_QUIET_EOF
@@ -1311,6 +1326,12 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: One clone of the two, the newest files and every name
+        if: ${{ !cancelled() && ((github.event.client_payload.event || github.event_name) == 'pull_request' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.7 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          bash tooling/ci/steps/names-of-history.sh .names-of-history
+          NIKATRU_QUIET_EOF
       - name: A pull request names the rows it moves, or says why none (the body as it is now)
         if: ${{ !cancelled() && ((github.event.client_payload.event || github.event_name) == 'pull_request' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') }}
         env:
@@ -1325,7 +1346,7 @@ jobs:
           NIKATRU_PR_META_FILE: ${{ github.workspace }}/../.nikatru-shell/pr-meta.json
           NIKATRU_SHELL_DIGEST_FILE: ${{ github.workspace }}/../.nikatru-shell/shell-steps.sha256
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.6 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.8 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/gate-pr-body.mjs
           NIKATRU_QUIET_EOF
       - name: Hand this job's red detail to the report job, sealed (generated)

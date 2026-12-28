@@ -67,6 +67,7 @@ on:
 concurrency:
   group: kill-switch
   cancel-in-progress: false
+  queue: max
 
 permissions: {}
 

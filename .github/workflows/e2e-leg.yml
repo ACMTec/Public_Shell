@@ -49,6 +49,8 @@ on:
         required: false
       CLOUDFLARE_D1_TOKEN:
         required: false
+      CLOUDFLARE_READ_TOKEN:
+        required: false
       TEST_ACCOUNTS_OPS_SECRET:
         required: false
       TEST_INBOX_READ_TOKEN:
@@ -771,7 +773,7 @@ jobs:
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
       - name: Surface the failing assertion
-        if: failure() && steps.drive.outcome == 'failure'
+        if: (failure() || cancelled()) && (steps.drive.outcome == 'failure' || steps.drive.outcome == 'cancelled')
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
@@ -807,7 +809,7 @@ jobs:
         env:
           E2E_USER_ID: ${{ steps.user.outputs.user_id }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           E2E_APP_ID: ${{ matrix.app }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
@@ -898,7 +900,7 @@ jobs:
           E2E_RESPONSE_DATA: apps/${{ matrix.app }}/build/integration_response_data.json
           E2E_DRIVE_LOG: ${{ runner.temp }}/drive.log
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           PLATFORM_D1_DATABASE_ID: ${{ steps.backend.outputs.platform_db }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
@@ -1015,6 +1017,7 @@ jobs:
         shell: bash
     strategy:
       fail-fast: false
+      max-parallel: 7
       matrix:
         app: ${{ fromJSON(needs.prepare.outputs.apps) }}
         target:
@@ -3451,6 +3454,8 @@ jobs:
         env:
           NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
           NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_CACHE_KEY_DIR: ${{ github.workspace }}/../.nikatru-shell/cache-keys
+          NIKATRU_CACHE_SEAL_FAMILIES: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) && !github.event.inputs.private_ref && 'apt-debs- flutter-archive- flutter-pub- playwright-engines-' || '' }}
         run: |
           rm -rf ../.nikatru-shell
           mv .nikatru-shell/.github/nikatru ../.nikatru-shell
@@ -3713,8 +3718,25 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: The sign-in server is started anew while people are signed in
+        if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-9.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success' && steps.nikatru-setup-13.outcome == 'success' && steps.nikatru-setup-14.outcome == 'success') }}
+        timeout-minutes: 4
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/e2e/first-sign-in/update.mjs
+          code=$?
+          echo "EXIT"
+          echo "$code"
+          exit "$code"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stack and Worker logs
-        if: failure()
+        if: (failure() || cancelled())
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
@@ -3724,7 +3746,7 @@ jobs:
           tail -150 "$RUNNER_TEMP/wrangler.log"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Tear down
         if: always()
         env:
@@ -3735,7 +3757,7 @@ jobs:
           node tooling/e2e/first-sign-in/stack.mjs down
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.first-sign-in.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()
@@ -3981,7 +4003,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.auth-mail.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stack and Worker logs
-        if: failure()
+        if: (failure() || cancelled())
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -4124,6 +4146,8 @@ jobs:
         env:
           NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
           NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_CACHE_KEY_DIR: ${{ github.workspace }}/../.nikatru-shell/cache-keys
+          NIKATRU_CACHE_SEAL_FAMILIES: ${{ (((github.event.client_payload.ref || 'refs/heads/main')) == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), (github.event.client_payload.event || github.event_name)) && !github.event.client_payload.pr) && !github.event.inputs.private_ref && 'flutter-archive- flutter-pub-' || '' }}
         run: |
           rm -rf ../.nikatru-shell
           mv .nikatru-shell/.github/nikatru ../.nikatru-shell
@@ -4384,7 +4408,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.email-sign-up.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stack and Worker logs
-        if: failure()
+        if: (failure() || cancelled())
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
@@ -4708,7 +4732,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.session-legs.12 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stack and Worker logs
-        if: failure()
+        if: (failure() || cancelled())
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
@@ -5025,7 +5049,7 @@ jobs:
         timeout-minutes: 6
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           RUN_NUMBER: ${{ github.run_number }}
           APPS: ${{ steps.apps.outputs.apps }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}

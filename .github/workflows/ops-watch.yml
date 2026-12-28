@@ -182,6 +182,7 @@ jobs:
       red_beats: ${{ steps.beats.outputs.red_marks }}
       red_slots: ${{ steps.slots.outputs.red_marks }}
       red_pages: ${{ steps.streak.outputs.red_marks }}
+      red_owed: ${{ steps.owed.outputs.red_marks }}
     permissions:
       contents: read
       checks: read
@@ -393,7 +394,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.7 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.7 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-d1-accepts-live-sql.mjs
           code=$?
@@ -464,7 +465,7 @@ jobs:
           exit "$code"
           NIKATRU_QUIET_EOF
       - name: Claude usage of the Actions consumers over the last 24 h (claude-usage-ledger --fetch-repo, daily)
-        if: ${{ !cancelled() && ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') }}
+        if: ${{ !cancelled() && ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.unattended || inputs.worker_slot != '') }}
         timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
@@ -483,7 +484,7 @@ jobs:
           NIKATRU_QUIET_EOF
       - name: Is the daily OSV scan of main due on this run
         id: osvdue
-        if: ${{ !cancelled() && ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') }}
+        if: ${{ !cancelled() && ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.unattended || inputs.worker_slot != '') }}
         timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
@@ -564,7 +565,7 @@ jobs:
             # NO BACKTICKS ANYWHERE IN THESE STRINGS (see the analytics step above).
             echo "::error title=Box image currency is UNKNOWN - nothing was graded::The runtime manifest, a Docker Hub tag list or an upstream's advisories could not be read, or a running image is not in the reader's upstream table. NOTHING about those images is known, and that is never a pass. The step log names what could not be read."
           elif [ "$code" -eq 1 ]; then
-            echo "::error title=A box image is floating, months behind, or missing a security fix::The step log names the box, the image, and the advisory or release. Upgrade it on the box with the box runbook step (back up, change, verify), pin a release tag and digest, and edit tooling/boxes/BOX.json in the same change."
+            echo "::error title=A box image is floating, months behind, or missing a security fix::The step log names the box, the image, and the advisory or release. The sign-in server: first rehearse the new version, docs/ops/new-user-journey.md section 6. Upgrade it on the box with the box runbook step (back up, change, verify), pin a release tag and digest, and edit tooling/boxes/BOX.json in the same change."
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
@@ -989,7 +990,7 @@ jobs:
           NIKATRU_QUIET_EOF
       - name: Store headroom in the bridge's private home (generated)
         if: ${{ !cancelled() }}
-        timeout-minutes: 1
+        timeout-minutes: 3
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -1000,6 +1001,7 @@ jobs:
             ${{ runner.temp }}/live-closes.tsv
           NIKATRU_ARTIFACT_NAME: headroom
           NIKATRU_IF_NO_FILES: ignore
+          NIKATRU_STEP_MINUTES: '3'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -1022,13 +1024,30 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
+      - name: No store picture is owed longer than 3 days
+        id: owed
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.58 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/ops/check-owed-pictures.mjs
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            echo "::error title=Owed store pictures are UNKNOWN - coverage lost::The picture check could not run or compare, or git cannot say since when a set is old. The log names each. Nothing was graded, and that is never a pass."
+          elif [ "$code" -eq 1 ]; then
+            echo "::error title=Store pictures are owed too long::Read the OWED TOO LONG line(s) above: each names the set, the landing that made it old, and the line that starts its run."
+          fi
+          exit "$code"
+          NIKATRU_QUIET_EOF
       - name: The box page's primary topic still carries Box B's heartbeat
         if: ${{ !cancelled() }}
         timeout-minutes: 2
         env:
           OWNER_PAGE_PUSH_URL: ${{ secrets.OWNER_PAGE_PUSH_URL }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.58 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.59 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-box-page-topic.mjs
           code=$?
@@ -1048,7 +1067,7 @@ jobs:
           OWNER_PAGE_PUSH_TOKEN: ${{ secrets.OWNER_PAGE_PUSH_TOKEN }}
           GLITCHTIP_DSN: ${{ secrets.GLITCHTIP_DSN }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.59 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.60 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/phone-test.mjs
           code=$?
@@ -1059,6 +1078,17 @@ jobs:
             echo "::error title=The owner's phone did not ring::The monthly test was not answered, or one of its rings was silent (two by day, one in Do Not Disturb). Ask the owner, then check the ntfy app: both topics subscribed, the Max priority channel with sound and Override Do Not Disturb on."
           fi
           exit "$code"
+          NIKATRU_QUIET_EOF
+      - name: No day wrote payment mails off as having no address (lost mails page)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NIKATRU_PAGE_OUT: ${{ runner.temp }}/pipeline-pages.md
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.61 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/check-mails-no-address.mjs
           NIKATRU_QUIET_EOF
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
@@ -2971,9 +3001,11 @@ jobs:
     needs: [nikatru-pin, status, extension-stores-state]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 26
     outputs:
       red_listings: ${{ steps.listings.outputs.red_marks }}
+      red_texts: ${{ steps.texts.outputs.red_marks }}
+      red_pictures: ${{ steps.pictures.outputs.red_marks }}
     permissions:
       contents: read
     steps:
@@ -3120,6 +3152,40 @@ jobs:
             echo "::error title=Store listings shown on the site are UNKNOWN - coverage lost::A store answered neither live nor absent (a challenge page, a 403/5xx, a timeout). The log names each probe. An unread listing is not a healthy one."
           elif [ "$code" -eq 1 ]; then
             echo "::error title=The site shows a store listing wrong::Read the LIVE-SHOWN-SOON / SHOWN-LIVE-GONE line(s) above and fix the listing in its one source (catalog/apps.json via apps/<app>/app.yaml listings, or the tool.json listings)."
+          fi
+          exit "$code"
+          NIKATRU_QUIET_EOF
+      - name: Every store page says our words in every language
+        id: texts
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.extension-stores.8 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/ops/check-listing-texts.mjs
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            echo "::error title=Store page texts are UNKNOWN - coverage lost::A store page could not be read, or its text in the tree is missing. The log names each. An unread page is not a healthy one."
+          elif [ "$code" -eq 1 ]; then
+            echo "::error title=A store page does not say our words::Read the TEXT-LOST / TEXT-OWED line(s) above: send or paste that store's texts again, then read them back with node tooling/ops/check-listing-texts.mjs."
+          fi
+          exit "$code"
+          NIKATRU_QUIET_EOF
+      - name: Every store page shows our pictures
+        id: pictures
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.extension-stores.9 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/ops/check-listing-pictures.mjs
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            echo "::error title=Store page pictures are UNKNOWN - coverage lost::A store page or a picture could not be read, or the tree holds none for a language. The log names each. An unread page is not a healthy one."
+          elif [ "$code" -eq 1 ]; then
+            echo "::error title=A store page does not show our pictures::Read the PICTURE-LOST / PICTURE-OWED line(s) above: send that store's pictures again, then read them back with node tooling/ops/check-listing-pictures.mjs --all --store <channel id>."
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
@@ -3394,8 +3460,11 @@ jobs:
     permissions: {}
     outputs:
       last_green_day: ${{ steps.read.outputs.last_green_day }}
+      seal: ${{ steps.read.outputs.seal }}
+      matched_key: ${{ steps.restore.outputs.cache-matched-key }}
     steps:
       - name: The money reconcile's last green day (restored from the newest run)
+        id: restore
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .money-reconcile
@@ -3413,13 +3482,19 @@ jobs:
             [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || day="UNREADABLE"
           fi
           echo "last_green_day=$day" >> "$GITHUB_OUTPUT"
+          # The seal its run wrote beside it, handed on as text; config-drift checks it (this job holds no key).
+          seal=""
+          s=.money-reconcile/marker.seal
+          if [ -f "$s" ] && [ ! -L "$s" ] && [ "$(wc -c < "$s")" -le 256 ]; then seal="$(head -n 1 "$s")"; fi
+          [[ "$seal" =~ ^[0-9]{1,20}\.[0-9]{1,4}\ [0-9a-f]{64}$ ]] || seal=""
+          echo "seal=$seal" >> "$GITHUB_OUTPUT"
 
   config-drift:
     name: The live config still matches what the repo records
     needs: [nikatru-pin, money-reconcile-marker]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 58
+    timeout-minutes: 60
     outputs:
       red_monitors: ${{ steps.monitors.outputs.red_marks }}
       red_mailboxes: ${{ steps.mailboxes.outputs.red_marks }}
@@ -3470,6 +3545,7 @@ jobs:
         env:
           NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
           NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_MONEY_MARKER_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/money-marker.key
         run: |
           rm -rf ../.nikatru-shell
           mv .nikatru-shell/.github/nikatru ../.nikatru-shell
@@ -3689,14 +3765,13 @@ jobs:
       - name: The money reconcile's last green day (the secret-free marker job's checked output)
         if: always()
         env:
-          LAST_GREEN_DAY: ${{ needs.money-reconcile-marker.outputs.last_green_day }}
+          MONEY_MARKER_DAY: ${{ needs.money-reconcile-marker.outputs.last_green_day }}
+          MONEY_MARKER_SEAL: ${{ needs.money-reconcile-marker.outputs.seal }}
+          MONEY_MARKER_MATCHED_KEY: ${{ needs.money-reconcile-marker.outputs.matched_key }}
+          NIKATRU_MONEY_MARKER_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/money-marker.key
         run: |
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.14 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
-          mkdir -p .money-reconcile
-          if [ -n "$LAST_GREEN_DAY" ]; then
-            printf '%s' "$LAST_GREEN_DAY" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}' || LAST_GREEN_DAY="UNREADABLE"
-            printf '{"lastGreenDay": "%s"}\n' "$LAST_GREEN_DAY" > .money-reconcile/marker.json
-          fi
+          node tooling/ops/money-marker-intake.mjs take --out .money-reconcile/marker.json
           NIKATRU_QUIET_EOF
       - name: Yesterday's live transactions and refunds each match an entitlement event
         if: always()
@@ -3720,6 +3795,14 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
+      - name: Seal the money reconcile's last green day
+        if: ${{ always() && hashFiles('.money-reconcile/marker.json') != '' }}
+        env:
+          NIKATRU_MONEY_MARKER_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/money-marker.key
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.16 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/money-marker-intake.mjs seal .money-reconcile/marker.json
+          NIKATRU_QUIET_EOF
       - name: Keep the money reconcile's last green day for the next run
         if: ${{ always() && hashFiles('.money-reconcile/marker.json') != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -3732,12 +3815,12 @@ jobs:
         env:
           PADDLE_API_KEY_READ: ${{ secrets.PADDLE_API_KEY_READ }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.17 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.18 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/paddle-records-copy.mjs --out "$RUNNER_TEMP/paddle-records.json"
           NIKATRU_QUIET_EOF
       - name: Store paddle-records in the bridge's private home (generated)
         if: ${{ !cancelled() }}
-        timeout-minutes: 1
+        timeout-minutes: 3
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -3745,6 +3828,7 @@ jobs:
           NIKATRU_ARTIFACT_NAME: paddle-records
           NIKATRU_IF_NO_FILES: ignore
           NIKATRU_RETENTION_CLASS: release
+          NIKATRU_STEP_MINUTES: '3'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -3754,7 +3838,7 @@ jobs:
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_READ_SERVICE_ACCOUNT_JSON }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.19 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.20 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/feedback/play-week.mjs --out "$RUNNER_TEMP/play-week.json"
           code=$?
@@ -3766,7 +3850,7 @@ jobs:
           NIKATRU_QUIET_EOF
       - name: Store play-week in the bridge's private home (generated)
         if: ${{ !cancelled() }}
-        timeout-minutes: 1
+        timeout-minutes: 3
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -3774,6 +3858,7 @@ jobs:
           NIKATRU_ARTIFACT_NAME: play-week
           NIKATRU_IF_NO_FILES: ignore
           NIKATRU_RETENTION_CLASS: release
+          NIKATRU_STEP_MINUTES: '3'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -3785,7 +3870,7 @@ jobs:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_READ_KEY_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_READ_PRIVATE_KEY }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.21 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.22 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-apple-signing-expiry.mjs
           code=$?
@@ -3805,7 +3890,7 @@ jobs:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_READ_KEY_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_READ_PRIVATE_KEY }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.22 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.23 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/watch-hold.mjs appstore-review -- node tooling/ops/check-appstore-review.mjs
           code=$?
@@ -3824,7 +3909,7 @@ jobs:
           CLOUDFLARE_READ_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.23 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.24 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/worker-secrets.mjs check --names-only
           NIKATRU_QUIET_EOF
       - name: CLOUDFLARE_READ_TOKEN is minted, and the read steps no longer fall back to the deploy token
@@ -3833,9 +3918,9 @@ jobs:
           CLOUDFLARE_READ_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.24 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.25 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
-          node tooling/ops/check-cloudflare-read-token.mjs --page-from 2026-10-14
+          node tooling/ops/check-cloudflare-read-token.mjs --page-from 2026-10-14 --try-reads
           code=$?
           set -e
           if [ "$code" -eq 2 ]; then
@@ -3851,7 +3936,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.25 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.26 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/watch-hold.mjs bridge-failures -- node tooling/ops/check-gh-bridge-unhandled.mjs
           code=$?
@@ -3870,7 +3955,7 @@ jobs:
           CLOUDFLARE_READ_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.26 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.27 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-account-audit.mjs --own-acts .own-acts/account-audit-own-acts.jsonl
           code=$?
@@ -3888,7 +3973,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.27 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.28 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-platform-5xx-rate.mjs
           code=$?
@@ -3907,7 +3992,7 @@ jobs:
         env:
           GLITCHTIP_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.28 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.29 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/watch-hold.mjs glitchtip-errors -- node tooling/ops/check-glitchtip-issues.mjs --resolve-quiet
           code=$?
@@ -3923,7 +4008,7 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 4
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.29 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.config-drift.30 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/check-personal-site-live.mjs
           NIKATRU_QUIET_EOF
       - name: Hand this job's red detail to the report job, sealed (generated)

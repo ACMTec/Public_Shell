@@ -47,6 +47,7 @@ permissions:
 concurrency:
   group: names-render
   cancel-in-progress: false
+  queue: max
 
 jobs:
   nikatru-pin:
@@ -1150,6 +1151,7 @@ jobs:
           NIKATRU_PATHS: ${{ runner.temp }}/merged
           NIKATRU_ARTIFACT_NAME: names-merged-${{ github.run_id }}
           NIKATRU_IF_NO_FILES: error
+          NIKATRU_STEP_MINUTES: '5'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload

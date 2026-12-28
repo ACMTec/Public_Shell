@@ -150,6 +150,7 @@ jobs:
     uses: ./.github/workflows/codeql-unit.yml
     permissions:
       contents: read
+      actions: read
     with:
       nikatru_sha: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
     secrets:

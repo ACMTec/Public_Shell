@@ -22,6 +22,7 @@ on:
 concurrency:
   group: android-key-proof-${{ inputs.app }}
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
@@ -427,6 +428,7 @@ jobs:
           NIKATRU_PATHS: ${{ runner.temp }}/key-proof/
           NIKATRU_ARTIFACT_NAME: android-key-proof-${{ needs.gate.outputs.app }}
           NIKATRU_IF_NO_FILES: error
+          NIKATRU_STEP_MINUTES: '5'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload

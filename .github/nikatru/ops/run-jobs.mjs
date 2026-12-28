@@ -166,6 +166,30 @@ export async function collectRunJobsOrAttempt(runId, { fetchPage, fetchAttemptPa
   }
 }
 
+/** Attempts of one run read for its whole history: a run asked again more often THROWS, never a short answer. */
+export const HISTORY_ATTEMPTS = 60;
+
+/**
+ * Every job of EVERY attempt of a run, `{ total_count, jobs }`: what `filter=all` lists. A big run asked again a few times passes
+ * what one walk reads (run 51754477893 of main, 25 December 2026: 1006 jobs over five attempts, and the failure ledger
+ * graded nothing), and GitHub ends one list at 1000, so such a run is read attempt by attempt instead, each a whole walk of its own.
+ * `fetchPage(page)` reads the list of all attempts, `fetchAttemptPage(page, n)` one attempt in pages of `shape`,
+ * `attempts()` GitHub's count of them. Fewer jobs than the first page promised THROWS.
+ */
+export async function collectEveryAttempt(runId, { fetchPage, fetchAttemptPage, attempts, shape = { size: FALLBACK_JOB_PAGE_SIZE, pages: FALLBACK_JOB_PAGES } }) {
+  const first = await fetchPage(1);
+  const total = first?.total_count;
+  if (!Number.isInteger(total) || total <= (RUN_JOB_PAGES - 1) * JOB_PAGE_SIZE) return collectRunJobs(runId, (page) => (page === 1 ? first : fetchPage(page)));
+  const count = await attempts();
+  if (!Number.isInteger(count) || count < 1 || count > HISTORY_ATTEMPTS) throw new Error(`run ${runId} lists ${total} jobs and says ${JSON.stringify(count)} attempts, which is no count from 1 to ${HISTORY_ATTEMPTS}, so its jobs were not read`);
+  const jobs = [];
+  // The first attempt first, the order of the list of all attempts.
+  for (let n = 1; n <= count; n++) jobs.push(...(await collectRunJobs(runId, (page) => fetchAttemptPage(page, n), shape)).jobs);
+  const carried = new Set(jobs.map((j) => j?.id)).size;
+  if (carried < total) throw new Error(`run ${runId} lists ${total} jobs and its ${count} attempts carried ${carried}, so the rest would read as absent`);
+  return { total_count: jobs.length, jobs };
+}
+
 // Did a job ask for a Mac, and did it never get one? One home for both words (ruling ci:mac-shortage-not-blocking-1225), here
 // because each reader of a run's jobs already loads this file: mac-shortage.mjs asks them of a lane, a version and a commit's
 // debts, gate-verdict.mjs of main's whole run before a store submit.

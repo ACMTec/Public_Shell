@@ -26,6 +26,7 @@ on:
 concurrency:
   group: replay-${{ (github.event.client_payload.sha || github.run_id) }}
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read

@@ -1751,6 +1751,7 @@ jobs:
           NIKATRU_ARTIFACT_NAME: money-leg-results-desktop-linux
           NIKATRU_IF_NO_FILES: warn
           NIKATRU_RECORD_ONLY: 'true'
+          NIKATRU_STEP_MINUTES: '3'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload
@@ -2082,6 +2083,7 @@ jobs:
           NIKATRU_ARTIFACT_NAME: money-leg-results-desktop-windows
           NIKATRU_IF_NO_FILES: warn
           NIKATRU_RECORD_ONLY: 'true'
+          NIKATRU_STEP_MINUTES: '3'
           BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
           NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
         run: node tooling/ops/bridge-artifact.mjs upload

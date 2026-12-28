@@ -37,6 +37,7 @@ on:
 concurrency:
   group: ${{ inputs.worker_slot != '' && 'rollback-rehearsal' || 'rollback' }}
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
@@ -404,6 +405,7 @@ jobs:
         env:
           SMOKE_SCRIPT: ${{ steps.rollback.outputs.smoke_script }}
           SMOKE_ARGS: ${{ steps.rollback.outputs.smoke_args }}
+          SMOKE_ALSO: ${{ steps.rollback.outputs.smoke_also }}
         run: node tooling/ops/rollback.mjs --run-smoke
       - name: Record the re-promotion
         if: always() && steps.rollback.outcome == 'success' && steps.rollback.outputs.dry_run == 'false'

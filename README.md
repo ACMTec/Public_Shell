@@ -60,8 +60,9 @@ verdict back to that repository. It is generated: a pull request here is not how
   `BRIDGE_ARTIFACT_SECRET` (signs a private artifact upload; held only by the private-artifact
   steps), plus what each workflow reads.
 
-## Workflows (81)
+## Workflows (82)
 
+- `ai-help-record.yml`
 - `android-direct.yml`
 - `android-key-proof.yml`
 - `apple-expiry-write.yml`
