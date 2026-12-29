@@ -19,8 +19,11 @@ on:
           unchecked AND confirm names one store AND the dispatch runs on the
           release tag. `keys` asks the three extension stores whether our
           accounts still open our items, sends nothing, and runs nothing else.
+          `pro-door` connects our own Pro test account to the extension through
+          the live pages, reads Pro and signs out, after a reviewer approves it.
+          `android` runs the add-on in the real Firefox on an Android emulator.
         type: choice
-        options: [ci, e2e, release, keys]
+        options: [ci, e2e, android, release, keys, pro-door]
         default: ci
         required: true
       dry_run:
@@ -35,7 +38,8 @@ on:
         description: >-
           Type SUBMIT-TO-FIREFOX-AMO, SUBMIT-TO-CHROME-WEB-STORE or
           SUBMIT-TO-EDGE-ADDONS to publish this tag to that ONE store (dry_run
-          unchecked, dispatched on the tag). Anything else publishes nothing.
+          unchecked, dispatched on the tag). WALK-PRO-ACCOUNT, with lane pro-door,
+          starts that walk. Anything else publishes nothing.
         type: string
         required: false
         default: ''
@@ -65,7 +69,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: extensions-${{ inputs.lane == 'release' && inputs.tag != '' && format('release-{0}', inputs.tag) || (github.event.client_payload.pr || github.event.client_payload.ref || 'refs/heads/main') }}
+  group: extensions-${{ inputs.lane == 'release' && inputs.tag != '' && format('release-{0}', inputs.tag) || (inputs.lane == 'pro-door' && 'pro-door' || (github.event.client_payload.pr || github.event.client_payload.ref || 'refs/heads/main')) }}
   cancel-in-progress: ${{ (github.event.client_payload.pr || github.event.client_payload.ref || 'refs/heads/main') != 'refs/heads/main' && !startsWith((github.event.client_payload.pr || github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') }}
 
 defaults:
@@ -210,7 +214,7 @@ jobs:
   e2e-discover:
     needs: [nikatru-pin]
     name: Discover e2e suites
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((!startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'e2e'))))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((!startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && contains(fromJSON('["e2e","android"]'), inputs.lane)))))
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     permissions:
@@ -615,6 +619,227 @@ jobs:
           key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-extensions.e2e-suite.${{ strategy.job-index }}
           enableCrossOsArchive: true
 
+  e2e-android:
+    name: Firefox on Android · ${{ matrix.suite.dir }}
+    needs: [nikatru-pin, e2e-discover]
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'android' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 46
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.e2e-discover.outputs.suites) }}
+    steps:
+      - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Name the private commit (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_P_BASE_SHA: ${{ github.event.client_payload.base_sha }}
+          NIKATRU_P_BASE_REF: ${{ github.event.client_payload.base_ref }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_PR_CREATED_AT: ${{ github.event.client_payload.pr_created_at }}
+          NIKATRU_P_DRAFT: ${{ github.event.client_payload.draft }}
+          NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          if [ "$NIKATRU_P_EVENT" = pull_request ]; then
+            set -- $(git cat-file -p HEAD | sed -n '1,/^$/s/^parent //p')
+            if [ "${2:-}" != "$NIKATRU_P_SHA" ]; then
+              echo "::error::the checked-out merge of PR #$NIKATRU_P_PR is not the merge of the dispatched head $NIKATRU_P_SHA (its second parent is ${2:-none}); the nikatru-pin job pins it — re-run the whole workflow, not this job"
+              exit 1
+            fi
+          fi
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
+      - name: Check out this shell repository's own step wrapper and reporter (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: .nikatru-shell
+          sparse-checkout: .github/nikatru
+          persist-credentials: false
+      - name: Stage the shell's own copies outside the private checkout (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+        run: |
+          rm -rf ../.nikatru-shell
+          mv .nikatru-shell/.github/nikatru ../.nikatru-shell
+          rm -rf .nikatru-shell
+          py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+          "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" derive
+      - name: Check out private main's composite actions (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: refs/heads/main
+          path: .nikatru-trusted
+          sparse-checkout: .github/actions
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Keep private main's composite actions out of the branch's tree (generated)
+        id: nikatru-trusted-tree
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          NIKATRU_TRUSTED_GIT="$(command -v git)"; case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::git does not resolve to an absolute path ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          main="$(git -C .nikatru-trusted rev-parse HEAD:.github/actions)"
+          if [ -z "$tree" ] || [ "$tree" != "$main" ]; then echo "::error::.nikatru-trusted: the working tree ($tree) is not private main's .github/actions ($main)"; exit 1; fi
+          rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: Verify private main's composite actions are the checked-out tree (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
+          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
+        run: |
+          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
+      - uses: ./.nikatru-trusted/.github/actions/setup-node
+        env:
+          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Verify private main's composite actions are the checked-out tree (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
+          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
+        run: |
+          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
+      - uses: ./.nikatru-trusted/.github/actions/enable-kvm
+        env:
+          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Boot an emulator
+        if: hashFiles(format('extensions/{0}/test/e2e/gecko-phone.mjs', matrix.suite.dir)) != ''
+        working-directory: .
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          bash tooling/ci/boot-emulator.sh --avd phone --api 34
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions.e2e-android.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Install Firefox for Android at the pinned version
+        if: hashFiles(format('extensions/{0}/test/e2e/gecko-phone.mjs', matrix.suite.dir)) != ''
+        working-directory: .
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          bash tooling/ci/steps/firefox-android-install.sh emulator-5554
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions.e2e-android.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: The add-on in the real Firefox on Android
+        if: hashFiles(format('extensions/{0}/test/e2e/gecko-phone.mjs', matrix.suite.dir)) != ''
+        working-directory: .
+        env:
+          FS_E2E_ANDROID: emulator-5554
+          SUITE_DIR: ${{ matrix.suite.dir }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          bash tooling/ci/steps/firefox-android-walk.sh --suite "$SUITE_DIR"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions.e2e-android.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stop the emulator
+        if: always()
+        working-directory: .
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          [ -x "${BOOT_EMULATOR_ADB:-}" ] && timeout 30 "$BOOT_EMULATOR_ADB" emu kill || true
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions.e2e-android.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Hand this job's red detail to the report job, sealed (generated)
+        id: nikatru-handoff
+        if: always()
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_HANDOFF: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-extensions.e2e-android.${{ strategy.job-index }}
+        run: |
+          if [ -s "$RUNNER_TEMP/report-detail.md" ]; then
+            py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+            "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" handoff
+          fi
+      - name: Save the hand-off (generated)
+        if: always() && steps.nikatru-handoff.outputs.has == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-extensions.e2e-android.${{ strategy.job-index }}
+          enableCrossOsArchive: true
+
   e2e-branded:
     name: e2e-branded · ${{ matrix.channel }} · ${{ matrix.suite.dir }} · ${{ matrix.part }}
     needs: [nikatru-pin, e2e-discover]
@@ -876,7 +1101,7 @@ jobs:
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'release'))
     runs-on: ubuntu-24.04
     environment: production
-    timeout-minutes: 95
+    timeout-minutes: 89
     permissions:
       contents: write
       actions: read
@@ -891,12 +1116,13 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 3
+        timeout-minutes: 20
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 2147483647
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1 left running (generated)
@@ -908,12 +1134,13 @@ jobs:
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         id: nikatru-tree-1b
-        timeout-minutes: 3
+        timeout-minutes: 12
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 2147483647
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1b left running (generated)
@@ -924,10 +1151,12 @@ jobs:
         run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, third try (generated)
         if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        timeout-minutes: 12
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-depth: 2147483647
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -951,6 +1180,8 @@ jobs:
             fi
           fi
           s="$(git rev-parse HEAD)"
+          case "$NIKATRU_P_EVENT $NIKATRU_P_BASE_REF $NIKATRU_P_REF" in "pull_request main "*) m="$1" ;; push*" refs/heads/main"|workflow_dispatch*" refs/heads/main") m="$s" ;; *) m="" ;; esac
+          [ -z "$m" ] || [ "$(git rev-parse --is-shallow-repository)" = true ] || git rev-parse -q --verify refs/remotes/origin/main >/dev/null || git update-ref refs/remotes/origin/main "$m"
           printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out private main's composite actions (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -974,6 +1205,21 @@ jobs:
           rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: "Main's commits beside it, and the tags (generated: the private tree)"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: refs/heads/main
+          path: .main-history
+          fetch-depth: 2147483647
+          fetch-tags: true
+          filter: tree:0
+          sparse-checkout: |
+            /.gitignore
+          sparse-checkout-cone-mode: false
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+        timeout-minutes: 5
       - name: A dispatch rehearses unless the owner typed one store's word, on the tag
         id: owner-word
         if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.dry_run != true
@@ -1011,51 +1257,30 @@ jobs:
               exit 1 ;;
           esac
           echo "owner word ${CONFIRM} on ${where}: this run may publish to that one store and to no other."
-      - name: Check out the private tree (generated)
-        id: nikatru-tree-3
-        timeout-minutes: 20
-        continue-on-error: true
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 0
-          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
-          persist-credentials: false
-      - name: Stop the git that nikatru-tree-3 left running (generated)
-        if: ${{ steps.nikatru-tree-3.outcome == 'failure' }}
-        continue-on-error: true
+      - name: Verify private main's composite actions are the checked-out tree (generated)
         shell: bash
-        working-directory: ${{ runner.temp }}
-        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
-      - name: Check out the private tree, second try (generated)
-        if: ${{ steps.nikatru-tree-3.outcome == 'failure' }}
-        id: nikatru-tree-3b
-        timeout-minutes: 12
-        continue-on-error: true
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 0
-          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
-          persist-credentials: false
-      - name: Stop the git that nikatru-tree-3b left running (generated)
-        if: ${{ steps.nikatru-tree-3b.outcome == 'failure' }}
-        continue-on-error: true
-        shell: bash
-        working-directory: ${{ runner.temp }}
-        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
-      - name: Check out the private tree, third try (generated)
-        if: ${{ steps.nikatru-tree-3b.outcome == 'failure' }}
-        timeout-minutes: 12
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
-          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: 0
-          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
-          persist-credentials: false
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
+          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
+        run: |
+          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
+      - name: Lend main's commits to the clone, as origin/main
+        uses: ./.nikatru-trusted/.github/actions/name-branch-commit
+        env:
+          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Name the send's tag in the clone
+        if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.dry_run != true && inputs.tag != ''
+        working-directory: .
+        env:
+          DOOR_TAG: ${{ inputs.tag }}
+        run: bash tooling/ci/steps/extensions-release-name-tag.sh
       - name: Verify private main's composite actions are the checked-out tree (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -1141,7 +1366,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! git rev-parse --verify --quiet refs/remotes/origin/main > /dev/null; then
-            echo "::error::the checkout holds no refs/remotes/origin/main, so whether this commit is on main cannot be read. The release checkout must keep fetch-depth: 0, which fetches every branch; it is never re-fetched here, because the checkout persists no credential."
+            echo "::error::the checkout holds no refs/remotes/origin/main, so whether this commit is on main cannot be read. The step that lends main's commits writes it; it is never fetched here, because the checkout persists no credential."
             exit 1
           fi
           git merge-base --is-ancestor "$JUDGED" refs/remotes/origin/main
@@ -2129,21 +2354,21 @@ jobs:
           out=$(node extensions/scripts/publish-amo.mjs --repo-root tag-tree --tool "$TOOL" --source-dir release-assets/dist/unpacked-firefox --artifacts-dir release-assets/dist/amo --submit 2>&1) || code=$?
           printf '%s\n' "$out"
           if [ "$code" -ne 0 ]; then
-            echo "::error::NOT PUBLISHED to Firefox Add-ons: the AMO publisher exited ${code}."
+            if grep -q '^NOT CONFIRMED: ' <<< "$out"; then
+              echo "::error::NOT CONFIRMED at Firefox Add-ons: read the store's page, send nothing again."
+            else echo "::error::NOT PUBLISHED to Firefox Add-ons: the AMO publisher exited ${code}."; fi
             exit "$code"
           fi
-          if ! grep -q '^publish-amo: SUBMITTED' <<< "$out"; then
+          if ! grep -Eq '^publish-amo: SUBMITTED' <<< "$out"; then
             echo "::error::NOT PUBLISHED to Firefox Add-ons: the AMO publisher exited 0 without printing SUBMITTED, which is its answer for a channel the register does not arm. The owner asked for this store, so a run that sent nothing is a failure, not a pass."
             exit 1
           fi
           # [10]D-9: the listing was READ BACK from AMO after the sign; never typed at dispatch.
           listing=$(sed -n 's/^LISTING_URL=//p' <<< "$out" | tail -n 1)
-          case "$listing" in
-            https://addons.mozilla.org/*) ;;
-            *)
-              echo "::error::SUBMITTED to Firefox Add-ons, and no https://addons.mozilla.org/ listing URL was read back ('${listing}'). The record below cannot name the listing: record it by hand."
-              exit 1 ;;
-          esac
+          if [[ "$listing" != https://addons.mozilla.org/* ]]; then
+            echo "::error::SUBMITTED to Firefox Add-ons, and no https://addons.mozilla.org/ listing URL was read back ('${listing}'). The record below cannot name the listing: record it by hand."
+            exit 1
+          fi
           echo "listing_url=${listing}" >> "$GITHUB_OUTPUT"
           echo "published=yes" >> "$GITHUB_OUTPUT"
       - name: Record the AMO submission in the [10]D-9 ledger
@@ -2210,7 +2435,7 @@ jobs:
             echo "::error::NOT PUBLISHED to the Chrome Web Store: the Chrome publisher exited ${code}."
             exit "$code"
           fi
-          if ! grep -q '^publish-cws: SUBMITTED' <<< "$out"; then
+          if ! grep -Eq '^publish-cws: (SUBMITTED|SENT, NOT YET CONFIRMED)' <<< "$out"; then
             echo "::error::NOT PUBLISHED to the Chrome Web Store: the Chrome publisher exited 0 without printing SUBMITTED, which is its answer for a channel the register does not arm. The owner asked for this store, so a run that sent nothing is a failure, not a pass."
             exit 1
           fi
@@ -2284,22 +2509,52 @@ jobs:
             echo "::error::NOT PUBLISHED to Microsoft Edge Add-ons: the Edge publisher exited ${code}."
             exit "$code"
           fi
-          if ! grep -q '^publish-edge: SUBMITTED' <<< "$out"; then
-            echo "::error::NOT PUBLISHED to Microsoft Edge Add-ons: the Edge publisher exited 0 without printing SUBMITTED, which is its answer for a channel the register does not arm. The owner asked for this store, so a run that sent nothing is a failure, not a pass."
+          if ! grep -q '^publish-edge: HANDED IN' <<< "$out"; then
+            echo "::error::NOT PUBLISHED to Microsoft Edge Add-ons: the Edge publisher exited 0 without printing HANDED IN, which is its answer for a channel the register does not arm. The owner asked for this store, so a run that sent nothing is a failure, not a pass."
             exit 1
           fi
           echo "listing_url=$(sed -n 's/^LISTING_URL=//p' <<< "$out" | tail -n 1)" >> "$GITHUB_OUTPUT"
-          echo "published=yes" >> "$GITHUB_OUTPUT"
+          echo "operation=$(sed -n 's/^PUBLISH_OPERATION=//p' <<< "$out" | tail -n 1)" >> "$GITHUB_OUTPUT"
+      - name: Handed in to Microsoft Edge Add-ons
+        if: always() && steps.edge.outcome == 'success'
+        shell: bash
+        env:
+          TOOL: ${{ steps.tag.outputs.id }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: echo "::notice title=Handed in to Microsoft Edge Add-ons::${TOOL} ${VERSION}"
+      - name: Microsoft Edge Add-ons is asked for its confirmation, 5 minutes at most
+        id: edge_confirmation
+        if: always() && steps.edge.outcome == 'success'
+        shell: bash
+        env:
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+          TOOL: ${{ steps.tag.outputs.id }}
+          OPERATION: ${{ steps.edge.outputs.operation }}
+        run: node extensions/scripts/edge-confirmation.mjs --repo-root tag-tree --tool "$TOOL" --operation "$OPERATION"
+      - name: "Microsoft Edge Add-ons has confirmed (grey: confirmation open, read Partner Center)"
+        if: always() && steps.edge_confirmation.outputs.answer == 'confirmed'
+        shell: bash
+        run: echo "The extension is with Microsoft Edge Add-ons for certification."
       - name: Record the Edge Add-ons submission in the [10]D-9 ledger
         if: always() && steps.edge.outcome == 'success'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TOOL: ${{ steps.tag.outputs.id }}
+          ANSWER: ${{ steps.edge_confirmation.outputs.answer }}
           LISTING_URL: ${{ steps.edge.outputs.listing_url }}
           RUN_NUMBER: ${{ github.run_number }}
           VERSION: ${{ steps.tag.outputs.version }}
-        run: node tooling/ci/record-deployment.mjs "$TOOL-edge-addons" --state in_review --listing-url "$LISTING_URL" --mode production --artifact "release-assets/dist/${TOOL}-chromium.zip" --build-number "$RUN_NUMBER" --release-version "$VERSION"
+        run: |
+          set -euo pipefail
+          if [ "$ANSWER" = confirmed ]; then
+            node tooling/ci/record-deployment.mjs "$TOOL-edge-addons" --state in_review --listing-url "$LISTING_URL" --mode production --artifact "release-assets/dist/${TOOL}-chromium.zip" --build-number "$RUN_NUMBER" --release-version "$VERSION"
+          elif [ "$ANSWER" = refused ]; then
+            echo "Refused by the store: no version is with it, so no row is written."
+          else
+            node tooling/ci/record-deployment.mjs "$TOOL-edge-addons" --state handed_in --listing-url "$LISTING_URL" --mode production --artifact "release-assets/dist/${TOOL}-chromium.zip" --build-number "$RUN_NUMBER" --release-version "$VERSION"
+          fi
       - name: Store publication — what this run did and did not publish
         if: always()
         shell: bash
@@ -2309,7 +2564,8 @@ jobs:
           VERSION: ${{ steps.tag.outputs.version }}
           AMO: ${{ steps.amo.outputs.published }}
           CWS: ${{ steps.cws.outputs.published }}
-          EDGE: ${{ steps.edge.outputs.published }}
+          EDGE: ${{ steps.edge_confirmation.outputs.answer == 'confirmed' && 'yes' || '' }}
+          EDGE_HANDED_IN: ${{ steps.edge.outcome }}
         run: |
           set -euo pipefail
           published=0
@@ -2318,6 +2574,10 @@ jobs:
             if [ "$sent" = yes ]; then
               echo "PUBLISHED to ${store}: ${TOOL:-?} v${VERSION:-?}, on the owner's word ${word}."
               published=$((published + 1))
+              continue
+            fi
+            if [ "$word" = SUBMIT-TO-EDGE-ADDONS ] && [ "${EDGE_HANDED_IN:-}" = success ]; then
+              echo "::notice::SENT to ${store}: NOT YET CONFIRMED or refused, the step above says which. Do not dispatch this version again before the store has answered."
               continue
             fi
             if [ "${CONFIRM:-}" = "$word" ]; then
@@ -2740,9 +3000,174 @@ jobs:
           key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-extensions.scheduled-proof-fresh.${{ strategy.job-index }}
           enableCrossOsArchive: true
 
+  pro-door:
+    needs: [nikatru-pin]
+    name: Pro is active, through the connect page (live, owner-approved)
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'pro-door' && inputs.confirm == 'WALK-PRO-ACCOUNT' && inputs.worker_slot == '' && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    environment: store-publish
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Name the private commit (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_P_BASE_SHA: ${{ github.event.client_payload.base_sha }}
+          NIKATRU_P_BASE_REF: ${{ github.event.client_payload.base_ref }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_PR_CREATED_AT: ${{ github.event.client_payload.pr_created_at }}
+          NIKATRU_P_DRAFT: ${{ github.event.client_payload.draft }}
+          NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          if [ "$NIKATRU_P_EVENT" = pull_request ]; then
+            set -- $(git cat-file -p HEAD | sed -n '1,/^$/s/^parent //p')
+            if [ "${2:-}" != "$NIKATRU_P_SHA" ]; then
+              echo "::error::the checked-out merge of PR #$NIKATRU_P_PR is not the merge of the dispatched head $NIKATRU_P_SHA (its second parent is ${2:-none}); the nikatru-pin job pins it — re-run the whole workflow, not this job"
+              exit 1
+            fi
+          fi
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
+      - name: Check out private main's composite actions (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: refs/heads/main
+          path: .nikatru-trusted
+          sparse-checkout: .github/actions
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Keep private main's composite actions out of the branch's tree (generated)
+        id: nikatru-trusted-tree
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          NIKATRU_TRUSTED_GIT="$(command -v git)"; case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::git does not resolve to an absolute path ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          main="$(git -C .nikatru-trusted rev-parse HEAD:.github/actions)"
+          if [ -z "$tree" ] || [ "$tree" != "$main" ]; then echo "::error::.nikatru-trusted: the working tree ($tree) is not private main's .github/actions ($main)"; exit 1; fi
+          rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: Verify private main's composite actions are the checked-out tree (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
+          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
+        run: |
+          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
+      - uses: ./.nikatru-trusted/.github/actions/setup-node
+        with:
+          cache-dependency-path: ''
+        env:
+          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Install the fleet Playwright
+        timeout-minutes: 5
+        working-directory: _playwright
+        run: node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify private main's composite actions are the checked-out tree (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TRUSTED_TREE: ${{ steps.nikatru-trusted-tree.outputs.tree }}
+          NIKATRU_TRUSTED_GIT: ${{ steps.nikatru-trusted-tree.outputs.git }}
+        run: |
+          case "$NIKATRU_TRUSTED_GIT" in /*) ;; *) echo "::error::.nikatru-trusted: no git path was recorded before the job's own steps ($NIKATRU_TRUSTED_GIT)"; exit 1 ;; esac
+          rm -rf .nikatru-trusted/.github && mkdir -p .nikatru-trusted && cp -R "$RUNNER_TEMP/nikatru-trusted-actions/.github" .nikatru-trusted/
+          if x="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then mkdir -p "${x%/*}"; grep -qxF '/.nikatru-trusted/' "$x" 2>/dev/null || printf '/.nikatru-trusted/\n' >> "$x"; fi
+          tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
+          if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
+      - name: Install Playwright's Chromium (and its system packages)
+        timeout-minutes: 9
+        uses: ./.nikatru-trusted/.github/actions/cached-install
+        with:
+          install: npx playwright install --with-deps chromium
+          working-directory: _playwright
+          cache: 'false'
+        env:
+          NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: The walk can pass and can fail (this tree's page and extension, no secret)
+        timeout-minutes: 4
+        run: node tooling/e2e/ext_pro_door.mjs --selftest
+      - name: Connect our own Pro test account and read Pro, then sign out
+        id: walk
+        timeout-minutes: 6
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node tooling/e2e/ext_pro_door.mjs
+      - name: End every session and link of this run (always, cancel included)
+        if: always() && steps.walk.outcome != 'skipped'
+        timeout-minutes: 2
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node tooling/e2e/ext_pro_door.mjs --cleanup
+
   extensions-lane-accounting:
     name: The lane that should have run, ran
-    needs: [nikatru-pin, ci, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh]
+    needs: [nikatru-pin, ci, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, pro-door]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (always())
     runs-on: ubuntu-24.04
     timeout-minutes: 16
@@ -2846,6 +3271,7 @@ jobs:
           KEEPALIVE: ${{ needs.cws-token-keepalive.result }}
           STORE_KEEPALIVE: ${{ needs.store-key-keepalive.result }}
           PROOF_FRESH: ${{ needs.scheduled-proof-fresh.result }}
+          PRO_DOOR: ${{ needs.pro-door.result }}
           DRY_RUN: ${{ inputs.dry_run }}
           EVENT: ${{ inputs.worker_slot != '' && 'schedule' || (github.event.client_payload.event || github.event_name) }}
           REF: ${{ (github.event.client_payload.ref || 'refs/heads/main') }}
@@ -2884,7 +3310,7 @@ jobs:
 
   nikatru-ran:
     name: Fail this run if it ran nothing (generated)
-    needs: [ci, e2e-discover, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, extensions-lane-accounting]
+    needs: [ci, e2e-discover, e2e-suite, e2e-android, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, pro-door, extensions-lane-accounting]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && !cancelled() && github.event_name != 'repository_dispatch'
     runs-on: ubuntu-24.04
     defaults:
@@ -2904,7 +3330,7 @@ jobs:
       - name: Fail when every job of this run was skipped (generated)
         shell: bash
         env:
-          NIKATRU_RESULTS: ci=${{ needs.ci.result }} e2e-discover=${{ needs.e2e-discover.result }} e2e-suite=${{ needs.e2e-suite.result }} e2e-branded=${{ needs.e2e-branded.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} picture=${{ needs.picture.result }} store-publish=${{ needs.store-publish.result }} cws-token-keepalive=${{ needs.cws-token-keepalive.result }} store-key-keepalive=${{ needs.store-key-keepalive.result }} scheduled-proof-fresh=${{ needs.scheduled-proof-fresh.result }} extensions-lane-accounting=${{ needs.extensions-lane-accounting.result }}
+          NIKATRU_RESULTS: ci=${{ needs.ci.result }} e2e-discover=${{ needs.e2e-discover.result }} e2e-suite=${{ needs.e2e-suite.result }} e2e-android=${{ needs.e2e-android.result }} e2e-branded=${{ needs.e2e-branded.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} picture=${{ needs.picture.result }} store-publish=${{ needs.store-publish.result }} cws-token-keepalive=${{ needs.cws-token-keepalive.result }} store-key-keepalive=${{ needs.store-key-keepalive.result }} scheduled-proof-fresh=${{ needs.scheduled-proof-fresh.result }} pro-door=${{ needs.pro-door.result }} extensions-lane-accounting=${{ needs.extensions-lane-accounting.result }}
         run: |
           for r in $NIKATRU_RESULTS; do
             if [ "${r#*=}" != skipped ]; then echo "ran: $NIKATRU_RESULTS"; exit 0; fi
@@ -2914,7 +3340,7 @@ jobs:
 
   nikatru-collect:
     name: Collect the red detail, without the report secret (generated)
-    needs: [ci, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, e2e-discover, extensions-lane-accounting]
+    needs: [ci, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, pro-door, e2e-discover, e2e-android, extensions-lane-accounting]
     if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
@@ -2943,7 +3369,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          NIKATRU_RESULTS: ci=${{ needs.ci.result }} e2e-suite=${{ needs.e2e-suite.result }} e2e-branded=${{ needs.e2e-branded.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} picture=${{ needs.picture.result }} store-publish=${{ needs.store-publish.result }} cws-token-keepalive=${{ needs.cws-token-keepalive.result }} store-key-keepalive=${{ needs.store-key-keepalive.result }} scheduled-proof-fresh=${{ needs.scheduled-proof-fresh.result }} e2e-discover=${{ needs.e2e-discover.result }} extensions-lane-accounting=${{ needs.extensions-lane-accounting.result }}
+          NIKATRU_RESULTS: ci=${{ needs.ci.result }} e2e-suite=${{ needs.e2e-suite.result }} e2e-branded=${{ needs.e2e-branded.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} picture=${{ needs.picture.result }} store-publish=${{ needs.store-publish.result }} cws-token-keepalive=${{ needs.cws-token-keepalive.result }} store-key-keepalive=${{ needs.store-key-keepalive.result }} scheduled-proof-fresh=${{ needs.scheduled-proof-fresh.result }} pro-door=${{ needs.pro-door.result }} e2e-discover=${{ needs.e2e-discover.result }} e2e-android=${{ needs.e2e-android.result }} extensions-lane-accounting=${{ needs.extensions-lane-accounting.result }}
         run: python3 .github/nikatru/report.py plan .github/nikatru/extensions.json
       - name: Restore hand-off 0 (generated)
         id: slot-0
@@ -4298,7 +4724,7 @@ jobs:
 
   nikatru-report:
     name: Report to the private repository (generated)
-    needs: [ci, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, e2e-discover, extensions-lane-accounting, nikatru-collect]
+    needs: [ci, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, pro-door, e2e-discover, e2e-android, extensions-lane-accounting, nikatru-collect]
     if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
@@ -4331,7 +4757,7 @@ jobs:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_RESULTS: '{"ci": "${{ needs.ci.result }}", "e2e-suite": "${{ needs.e2e-suite.result }}", "e2e-branded": "${{ needs.e2e-branded.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "picture": "${{ needs.picture.result }}", "store-publish": "${{ needs.store-publish.result }}", "cws-token-keepalive": "${{ needs.cws-token-keepalive.result }}", "store-key-keepalive": "${{ needs.store-key-keepalive.result }}", "scheduled-proof-fresh": "${{ needs.scheduled-proof-fresh.result }}", "e2e-discover": "${{ needs.e2e-discover.result }}", "extensions-lane-accounting": "${{ needs.extensions-lane-accounting.result }}"}'
+          NIKATRU_RESULTS: '{"ci": "${{ needs.ci.result }}", "e2e-suite": "${{ needs.e2e-suite.result }}", "e2e-branded": "${{ needs.e2e-branded.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "picture": "${{ needs.picture.result }}", "store-publish": "${{ needs.store-publish.result }}", "cws-token-keepalive": "${{ needs.cws-token-keepalive.result }}", "store-key-keepalive": "${{ needs.store-key-keepalive.result }}", "scheduled-proof-fresh": "${{ needs.scheduled-proof-fresh.result }}", "pro-door": "${{ needs.pro-door.result }}", "e2e-discover": "${{ needs.e2e-discover.result }}", "e2e-android": "${{ needs.e2e-android.result }}", "extensions-lane-accounting": "${{ needs.extensions-lane-accounting.result }}"}'
         run: /usr/bin/python3 -I .github/nikatru/report.py send .github/nikatru/extensions.json
       - name: Report every lane and the gate without detail, as the step above did not run to its end (generated)
         if: always() && steps.send.outputs.reported != 'true'
@@ -4341,7 +4767,7 @@ jobs:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_RESULTS: '{"ci": "${{ needs.ci.result }}", "e2e-suite": "${{ needs.e2e-suite.result }}", "e2e-branded": "${{ needs.e2e-branded.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "picture": "${{ needs.picture.result }}", "store-publish": "${{ needs.store-publish.result }}", "cws-token-keepalive": "${{ needs.cws-token-keepalive.result }}", "store-key-keepalive": "${{ needs.store-key-keepalive.result }}", "scheduled-proof-fresh": "${{ needs.scheduled-proof-fresh.result }}", "e2e-discover": "${{ needs.e2e-discover.result }}", "extensions-lane-accounting": "${{ needs.extensions-lane-accounting.result }}"}'
+          NIKATRU_RESULTS: '{"ci": "${{ needs.ci.result }}", "e2e-suite": "${{ needs.e2e-suite.result }}", "e2e-branded": "${{ needs.e2e-branded.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "picture": "${{ needs.picture.result }}", "store-publish": "${{ needs.store-publish.result }}", "cws-token-keepalive": "${{ needs.cws-token-keepalive.result }}", "store-key-keepalive": "${{ needs.store-key-keepalive.result }}", "scheduled-proof-fresh": "${{ needs.scheduled-proof-fresh.result }}", "pro-door": "${{ needs.pro-door.result }}", "e2e-discover": "${{ needs.e2e-discover.result }}", "e2e-android": "${{ needs.e2e-android.result }}", "extensions-lane-accounting": "${{ needs.extensions-lane-accounting.result }}"}'
         run: /usr/bin/python3 -I .github/nikatru/report.py send .github/nikatru/extensions.json
 
   nikatru-collect-ci:
@@ -5606,6 +6032,107 @@ jobs:
           NIKATRU_LANE: scheduled-proof-fresh
         run: /usr/bin/python3 -I .github/nikatru/report.py partial .github/nikatru/extensions.json
 
+  nikatru-collect-pro-door:
+    name: Collect the early red detail of pro-door, without the report secret (generated)
+    needs: [pro-door]
+    if: always() && needs.pro-door.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      detail: ${{ steps.collect.outputs.detail }}
+      detail_2: ${{ steps.collect.outputs.detail_2 }}
+      detail_3: ${{ steps.collect.outputs.detail_3 }}
+      red_logs: ${{ steps.collect.outputs.red_logs }}
+      red_logs_2: ${{ steps.collect.outputs.red_logs_2 }}
+      red_logs_3: ${{ steps.collect.outputs.red_logs_3 }}
+      red_logs_4: ${{ steps.collect.outputs.red_logs_4 }}
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: List the red detail this run handed over (generated)
+        id: plan
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIKATRU_LANE: pro-door
+          NIKATRU_RESULTS: pro-door=${{ needs.pro-door.result }}
+        run: python3 .github/nikatru/report.py plan .github/nikatru/extensions.json
+      - name: Restore hand-off 0 (generated)
+        id: slot-0
+        if: steps.plan.outputs.key_0 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 0 (generated)
+        if: steps.plan.outputs.key_0 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Carry the sealed detail to the report job (generated)
+        id: collect
+        if: always()
+        env:
+          NIKATRU_OVERFLOW: ${{ steps.plan.outputs.overflow }}
+        run: python3 .github/nikatru/report.py collect .github/nikatru/extensions.json
+
+  nikatru-report-pro-door:
+    name: Early red detail for extensions/pro-door (generated)
+    needs: [pro-door, nikatru-collect-pro-door]
+    if: always() && needs.pro-door.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Send this lane's red detail now, a comment only (generated)
+        env:
+          BRIDGE_REPORT_SECRET: ${{ secrets.BRIDGE_REPORT_SECRET }}
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL: ${{ needs.nikatru-collect-pro-door.outputs.detail }}
+          NIKATRU_DETAIL_2: ${{ needs.nikatru-collect-pro-door.outputs.detail_2 }}
+          NIKATRU_DETAIL_3: ${{ needs.nikatru-collect-pro-door.outputs.detail_3 }}
+          NIKATRU_HEAD_SHA: ${{ github.event.client_payload.sha }}
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
+          NIKATRU_LANE: pro-door
+        run: /usr/bin/python3 -I .github/nikatru/report.py partial .github/nikatru/extensions.json
+
   nikatru-collect-e2e-discover:
     name: Collect the early red detail of e2e-discover, without the report secret (generated)
     needs: [e2e-discover]
@@ -5706,3 +6233,919 @@ jobs:
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
           NIKATRU_LANE: e2e-discover
         run: /usr/bin/python3 -I .github/nikatru/report.py partial .github/nikatru/extensions.json
+
+  nikatru-collect-e2e-android:
+    name: Collect the early red detail of e2e-android, without the report secret (generated)
+    needs: [e2e-android]
+    if: always() && needs.e2e-android.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      detail: ${{ steps.collect.outputs.detail }}
+      detail_2: ${{ steps.collect.outputs.detail_2 }}
+      detail_3: ${{ steps.collect.outputs.detail_3 }}
+      red_logs: ${{ steps.collect.outputs.red_logs }}
+      red_logs_2: ${{ steps.collect.outputs.red_logs_2 }}
+      red_logs_3: ${{ steps.collect.outputs.red_logs_3 }}
+      red_logs_4: ${{ steps.collect.outputs.red_logs_4 }}
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: List the red detail this run handed over (generated)
+        id: plan
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIKATRU_LANE: e2e-android
+          NIKATRU_RESULTS: e2e-android=${{ needs.e2e-android.result }}
+        run: python3 .github/nikatru/report.py plan .github/nikatru/extensions.json
+      - name: Restore hand-off 0 (generated)
+        id: slot-0
+        if: steps.plan.outputs.key_0 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 0 (generated)
+        if: steps.plan.outputs.key_0 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 1 (generated)
+        id: slot-1
+        if: steps.plan.outputs.key_1 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_1 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_1 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 1 (generated)
+        if: steps.plan.outputs.key_1 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 2 (generated)
+        id: slot-2
+        if: steps.plan.outputs.key_2 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_2 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_2 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 2 (generated)
+        if: steps.plan.outputs.key_2 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 3 (generated)
+        id: slot-3
+        if: steps.plan.outputs.key_3 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_3 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_3 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 3 (generated)
+        if: steps.plan.outputs.key_3 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_3 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Carry the sealed detail to the report job (generated)
+        id: collect
+        if: always()
+        env:
+          NIKATRU_OVERFLOW: ${{ steps.plan.outputs.overflow }}
+        run: python3 .github/nikatru/report.py collect .github/nikatru/extensions.json
+
+  nikatru-report-e2e-android:
+    name: Early red detail for extensions/e2e-android (generated)
+    needs: [e2e-android, nikatru-collect-e2e-android]
+    if: always() && needs.e2e-android.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Send this lane's red detail now, a comment only (generated)
+        env:
+          BRIDGE_REPORT_SECRET: ${{ secrets.BRIDGE_REPORT_SECRET }}
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL: ${{ needs.nikatru-collect-e2e-android.outputs.detail }}
+          NIKATRU_DETAIL_2: ${{ needs.nikatru-collect-e2e-android.outputs.detail_2 }}
+          NIKATRU_DETAIL_3: ${{ needs.nikatru-collect-e2e-android.outputs.detail_3 }}
+          NIKATRU_HEAD_SHA: ${{ github.event.client_payload.sha }}
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
+          NIKATRU_LANE: e2e-android
+        run: /usr/bin/python3 -I .github/nikatru/report.py partial .github/nikatru/extensions.json
+
+  nikatru-collect-parts-0:
+    name: Collect the early red detail of parts, round 0, without the report secret (generated)
+    needs: [e2e-discover]
+    if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && needs.e2e-discover.result == 'success' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 95
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      red: ${{ steps.plan.outputs.red }}
+      seen: ${{ steps.plan.outputs.seen }}
+      more: ${{ steps.plan.outputs.more }}
+      detail: ${{ steps.collect.outputs.detail }}
+      detail_2: ${{ steps.collect.outputs.detail_2 }}
+      detail_3: ${{ steps.collect.outputs.detail_3 }}
+      red_logs: ${{ steps.collect.outputs.red_logs }}
+      red_logs_2: ${{ steps.collect.outputs.red_logs_2 }}
+      red_logs_3: ${{ steps.collect.outputs.red_logs_3 }}
+      red_logs_4: ${{ steps.collect.outputs.red_logs_4 }}
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Wait until a part ends red, or all have ended (generated)
+        id: plan
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/nikatru/report.py wait .github/nikatru/extensions.json
+      - name: Restore hand-off 0 (generated)
+        id: slot-0
+        if: steps.plan.outputs.key_0 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 0 (generated)
+        if: steps.plan.outputs.key_0 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 1 (generated)
+        id: slot-1
+        if: steps.plan.outputs.key_1 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_1 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_1 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 1 (generated)
+        if: steps.plan.outputs.key_1 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 2 (generated)
+        id: slot-2
+        if: steps.plan.outputs.key_2 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_2 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_2 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 2 (generated)
+        if: steps.plan.outputs.key_2 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 3 (generated)
+        id: slot-3
+        if: steps.plan.outputs.key_3 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_3 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_3 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 3 (generated)
+        if: steps.plan.outputs.key_3 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_3 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Carry the sealed detail to the report job (generated)
+        id: collect
+        if: always()
+        env:
+          NIKATRU_OVERFLOW: ${{ steps.plan.outputs.overflow }}
+        run: python3 .github/nikatru/report.py collect .github/nikatru/extensions.json
+
+  nikatru-report-parts-0:
+    name: Early red detail for parts, round 0 (generated)
+    needs: [nikatru-collect-parts-0]
+    if: always() && needs.nikatru-collect-parts-0.outputs.red == 'true'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Store the red parts' logs privately now (generated)
+        env:
+          BRIDGE_REPORT_SECRET: ${{ secrets.BRIDGE_REPORT_SECRET }}
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_RED_LOGS: ${{ needs.nikatru-collect-parts-0.outputs.red_logs }}
+          NIKATRU_RED_LOGS_2: ${{ needs.nikatru-collect-parts-0.outputs.red_logs_2 }}
+          NIKATRU_RED_LOGS_3: ${{ needs.nikatru-collect-parts-0.outputs.red_logs_3 }}
+          NIKATRU_RED_LOGS_4: ${{ needs.nikatru-collect-parts-0.outputs.red_logs_4 }}
+        run: /usr/bin/python3 -I .github/nikatru/report.py parts .github/nikatru/extensions.json
+
+  nikatru-collect-parts-1:
+    name: Collect the early red detail of parts, round 1, without the report secret (generated)
+    needs: [e2e-discover, nikatru-collect-parts-0]
+    if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && needs.e2e-discover.result == 'success' && needs.nikatru-collect-parts-0.outputs.more == 'true' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 95
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      red: ${{ steps.plan.outputs.red }}
+      seen: ${{ steps.plan.outputs.seen }}
+      more: ${{ steps.plan.outputs.more }}
+      detail: ${{ steps.collect.outputs.detail }}
+      detail_2: ${{ steps.collect.outputs.detail_2 }}
+      detail_3: ${{ steps.collect.outputs.detail_3 }}
+      red_logs: ${{ steps.collect.outputs.red_logs }}
+      red_logs_2: ${{ steps.collect.outputs.red_logs_2 }}
+      red_logs_3: ${{ steps.collect.outputs.red_logs_3 }}
+      red_logs_4: ${{ steps.collect.outputs.red_logs_4 }}
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Wait until a part ends red, or all have ended (generated)
+        id: plan
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIKATRU_PARTS_SEEN: ${{ needs.nikatru-collect-parts-0.outputs.seen }}
+        run: python3 .github/nikatru/report.py wait .github/nikatru/extensions.json
+      - name: Restore hand-off 0 (generated)
+        id: slot-0
+        if: steps.plan.outputs.key_0 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 0 (generated)
+        if: steps.plan.outputs.key_0 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 1 (generated)
+        id: slot-1
+        if: steps.plan.outputs.key_1 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_1 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_1 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 1 (generated)
+        if: steps.plan.outputs.key_1 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 2 (generated)
+        id: slot-2
+        if: steps.plan.outputs.key_2 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_2 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_2 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 2 (generated)
+        if: steps.plan.outputs.key_2 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 3 (generated)
+        id: slot-3
+        if: steps.plan.outputs.key_3 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_3 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_3 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 3 (generated)
+        if: steps.plan.outputs.key_3 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_3 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Carry the sealed detail to the report job (generated)
+        id: collect
+        if: always()
+        env:
+          NIKATRU_OVERFLOW: ${{ steps.plan.outputs.overflow }}
+        run: python3 .github/nikatru/report.py collect .github/nikatru/extensions.json
+
+  nikatru-report-parts-1:
+    name: Early red detail for parts, round 1 (generated)
+    needs: [nikatru-collect-parts-1]
+    if: always() && needs.nikatru-collect-parts-1.outputs.red == 'true'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Store the red parts' logs privately now (generated)
+        env:
+          BRIDGE_REPORT_SECRET: ${{ secrets.BRIDGE_REPORT_SECRET }}
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_RED_LOGS: ${{ needs.nikatru-collect-parts-1.outputs.red_logs }}
+          NIKATRU_RED_LOGS_2: ${{ needs.nikatru-collect-parts-1.outputs.red_logs_2 }}
+          NIKATRU_RED_LOGS_3: ${{ needs.nikatru-collect-parts-1.outputs.red_logs_3 }}
+          NIKATRU_RED_LOGS_4: ${{ needs.nikatru-collect-parts-1.outputs.red_logs_4 }}
+        run: /usr/bin/python3 -I .github/nikatru/report.py parts .github/nikatru/extensions.json
+
+  nikatru-collect-parts-2:
+    name: Collect the early red detail of parts, round 2, without the report secret (generated)
+    needs: [e2e-discover, nikatru-collect-parts-1]
+    if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && needs.e2e-discover.result == 'success' && needs.nikatru-collect-parts-1.outputs.more == 'true' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 95
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      red: ${{ steps.plan.outputs.red }}
+      seen: ${{ steps.plan.outputs.seen }}
+      more: ${{ steps.plan.outputs.more }}
+      detail: ${{ steps.collect.outputs.detail }}
+      detail_2: ${{ steps.collect.outputs.detail_2 }}
+      detail_3: ${{ steps.collect.outputs.detail_3 }}
+      red_logs: ${{ steps.collect.outputs.red_logs }}
+      red_logs_2: ${{ steps.collect.outputs.red_logs_2 }}
+      red_logs_3: ${{ steps.collect.outputs.red_logs_3 }}
+      red_logs_4: ${{ steps.collect.outputs.red_logs_4 }}
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Wait until a part ends red, or all have ended (generated)
+        id: plan
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIKATRU_PARTS_SEEN: ${{ needs.nikatru-collect-parts-1.outputs.seen }}
+        run: python3 .github/nikatru/report.py wait .github/nikatru/extensions.json
+      - name: Restore hand-off 0 (generated)
+        id: slot-0
+        if: steps.plan.outputs.key_0 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 0 (generated)
+        if: steps.plan.outputs.key_0 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 1 (generated)
+        id: slot-1
+        if: steps.plan.outputs.key_1 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_1 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_1 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 1 (generated)
+        if: steps.plan.outputs.key_1 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 2 (generated)
+        id: slot-2
+        if: steps.plan.outputs.key_2 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_2 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_2 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 2 (generated)
+        if: steps.plan.outputs.key_2 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 3 (generated)
+        id: slot-3
+        if: steps.plan.outputs.key_3 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_3 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_3 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 3 (generated)
+        if: steps.plan.outputs.key_3 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_3 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Carry the sealed detail to the report job (generated)
+        id: collect
+        if: always()
+        env:
+          NIKATRU_OVERFLOW: ${{ steps.plan.outputs.overflow }}
+        run: python3 .github/nikatru/report.py collect .github/nikatru/extensions.json
+
+  nikatru-report-parts-2:
+    name: Early red detail for parts, round 2 (generated)
+    needs: [nikatru-collect-parts-2]
+    if: always() && needs.nikatru-collect-parts-2.outputs.red == 'true'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Store the red parts' logs privately now (generated)
+        env:
+          BRIDGE_REPORT_SECRET: ${{ secrets.BRIDGE_REPORT_SECRET }}
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_RED_LOGS: ${{ needs.nikatru-collect-parts-2.outputs.red_logs }}
+          NIKATRU_RED_LOGS_2: ${{ needs.nikatru-collect-parts-2.outputs.red_logs_2 }}
+          NIKATRU_RED_LOGS_3: ${{ needs.nikatru-collect-parts-2.outputs.red_logs_3 }}
+          NIKATRU_RED_LOGS_4: ${{ needs.nikatru-collect-parts-2.outputs.red_logs_4 }}
+        run: /usr/bin/python3 -I .github/nikatru/report.py parts .github/nikatru/extensions.json
+
+  nikatru-collect-parts-3:
+    name: Collect the early red detail of parts, round 3, without the report secret (generated)
+    needs: [e2e-discover, nikatru-collect-parts-2]
+    if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && needs.e2e-discover.result == 'success' && needs.nikatru-collect-parts-2.outputs.more == 'true' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 95
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      red: ${{ steps.plan.outputs.red }}
+      seen: ${{ steps.plan.outputs.seen }}
+      more: ${{ steps.plan.outputs.more }}
+      detail: ${{ steps.collect.outputs.detail }}
+      detail_2: ${{ steps.collect.outputs.detail_2 }}
+      detail_3: ${{ steps.collect.outputs.detail_3 }}
+      red_logs: ${{ steps.collect.outputs.red_logs }}
+      red_logs_2: ${{ steps.collect.outputs.red_logs_2 }}
+      red_logs_3: ${{ steps.collect.outputs.red_logs_3 }}
+      red_logs_4: ${{ steps.collect.outputs.red_logs_4 }}
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Wait until a part ends red, or all have ended (generated)
+        id: plan
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIKATRU_PARTS_SEEN: ${{ needs.nikatru-collect-parts-2.outputs.seen }}
+        run: python3 .github/nikatru/report.py wait .github/nikatru/extensions.json
+      - name: Restore hand-off 0 (generated)
+        id: slot-0
+        if: steps.plan.outputs.key_0 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 0 (generated)
+        if: steps.plan.outputs.key_0 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 1 (generated)
+        id: slot-1
+        if: steps.plan.outputs.key_1 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_1 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_1 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 1 (generated)
+        if: steps.plan.outputs.key_1 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 2 (generated)
+        id: slot-2
+        if: steps.plan.outputs.key_2 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_2 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_2 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 2 (generated)
+        if: steps.plan.outputs.key_2 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 3 (generated)
+        id: slot-3
+        if: steps.plan.outputs.key_3 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_3 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_3 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 3 (generated)
+        if: steps.plan.outputs.key_3 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_3 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Carry the sealed detail to the report job (generated)
+        id: collect
+        if: always()
+        env:
+          NIKATRU_OVERFLOW: ${{ steps.plan.outputs.overflow }}
+        run: python3 .github/nikatru/report.py collect .github/nikatru/extensions.json
+
+  nikatru-report-parts-3:
+    name: Early red detail for parts, round 3 (generated)
+    needs: [nikatru-collect-parts-3]
+    if: always() && needs.nikatru-collect-parts-3.outputs.red == 'true'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Store the red parts' logs privately now (generated)
+        env:
+          BRIDGE_REPORT_SECRET: ${{ secrets.BRIDGE_REPORT_SECRET }}
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_RED_LOGS: ${{ needs.nikatru-collect-parts-3.outputs.red_logs }}
+          NIKATRU_RED_LOGS_2: ${{ needs.nikatru-collect-parts-3.outputs.red_logs_2 }}
+          NIKATRU_RED_LOGS_3: ${{ needs.nikatru-collect-parts-3.outputs.red_logs_3 }}
+          NIKATRU_RED_LOGS_4: ${{ needs.nikatru-collect-parts-3.outputs.red_logs_4 }}
+        run: /usr/bin/python3 -I .github/nikatru/report.py parts .github/nikatru/extensions.json

@@ -3014,7 +3014,7 @@ jobs:
         app: ${{ fromJSON(needs.gate.outputs.apps) }}
     if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && (inputs.observed_window == '' && needs.gate.outputs.darwin == 'true' && (needs.gate.outputs.targets == 'all' || contains(format(',{0},', needs.gate.outputs.targets), ',ios,')))
     runs-on: macos-26
-    timeout-minutes: 51
+    timeout-minutes: 66
     permissions:
       contents: read
       id-token: write

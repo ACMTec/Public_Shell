@@ -2252,6 +2252,8 @@ jobs:
     runs-on: ubuntu-24.04
     environment: sandbox
     timeout-minutes: 16
+    outputs:
+      not_proven: ${{ steps.send.outputs.not_proven }}
     permissions:
       contents: read
     steps:
@@ -2560,7 +2562,7 @@ jobs:
 
   journey-prepare:
     name: Preflight, the inbox, the orphan sweep and the plan
-    if: inputs.leg == 'new-user'
+    if: inputs.leg == 'new-user' && ((github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' && !github.event.client_payload.pr)
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     permissions:
@@ -2805,7 +2807,7 @@ jobs:
 
   account:
     name: A new customer, end to end (production, ${{ matrix.app }}, n=${{ matrix.n }})
-    if: inputs.leg == 'new-user'
+    if: inputs.leg == 'new-user' && ((github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' && !github.event.client_payload.pr)
     needs: [apps, journey-prepare]
     runs-on: ubuntu-24.04
     timeout-minutes: 51
@@ -3107,7 +3109,7 @@ jobs:
 
   reminder-digest:
     name: The renewal reminder digest (production, ${{ matrix.app }}, read yesterday's, seed today's)
-    if: inputs.leg == 'new-user'
+    if: inputs.leg == 'new-user' && ((github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main' && !github.event.client_payload.pr)
     needs: apps
     runs-on: ubuntu-24.04
     timeout-minutes: 16
@@ -5676,6 +5678,8 @@ jobs:
           LANE_NEEDS: ${{ toJSON(needs) }}
           LEG: ${{ inputs.leg }}
           WORKER_SLOT: ${{ inputs.worker_slot }}
+          REF: ${{ (github.event.client_payload.ref || 'refs/heads/main') }}
+          PR: ${{ github.event.client_payload.pr }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'

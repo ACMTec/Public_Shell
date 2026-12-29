@@ -252,6 +252,18 @@ jobs:
           rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: "The last commits by name, no file (generated: the private tree)"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          path: .bridge-names
+          fetch-depth: 100
+          filter: blob:none
+          sparse-checkout: .github/ISSUE_TEMPLATE
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+        timeout-minutes: 3
       - name: Refuse any ref but main
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -259,7 +271,7 @@ jobs:
           node tooling/ci/assert-deploy-ref.mjs --allow main
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.2 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Verify private main's composite actions are the checked-out tree (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -288,7 +300,15 @@ jobs:
           node tooling/ci/assert-gate-passed.mjs "${NIKATRU_SHA}" --ref "$REF" --timeout-seconds 1200
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: The live bridge is as new as this commit
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          node tooling/ops/bridge-order-gate.mjs --serves "${NIKATRU_SHA}" --history .bridge-names
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Frame the pictures with a line of words, in every language the App Store lists
         env:
           APP: ${{ inputs.app }}
@@ -298,7 +318,7 @@ jobs:
           node tooling/store/compose-store-shots.mjs --app "$APP" --targets appstore-iphone,appstore-ipad,appstore-mac --out "$RUNNER_TEMP/appstore-pictures"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Print the per-language plan (dry run)
         id: plan
         env:
@@ -313,7 +333,7 @@ jobs:
           node tooling/release/sync-appstore-listing.mjs --app "$APP" --channel "$CHANNEL" --pictures "$RUNNER_TEMP/appstore-pictures" --summary "$RUNNER_TEMP/appstore-listing-plan.md"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store appstore-listing-plan-${{ inputs.channel }} in the bridge's private home (generated)
         if: ${{ !cancelled() && steps.plan.outcome != 'skipped' }}
         shell: bash
@@ -437,6 +457,18 @@ jobs:
           rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: "The last commits by name, no file (generated: the private tree)"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          path: .bridge-names
+          fetch-depth: 100
+          filter: blob:none
+          sparse-checkout: .github/ISSUE_TEMPLATE
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+        timeout-minutes: 3
       - name: Refuse any ref but main
         run: node tooling/ci/assert-deploy-ref.mjs --allow main
       - name: Verify private main's composite actions are the checked-out tree (generated)
@@ -462,6 +494,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           REF: ${{ (github.event.client_payload.ref || 'refs/heads/main') }}
         run: node tooling/ci/assert-gate-passed.mjs "${NIKATRU_SHA}" --ref "$REF" --timeout-seconds 1200
+      - name: The live bridge is as new as this commit
+        run: node tooling/ops/bridge-order-gate.mjs --serves "${NIKATRU_SHA}" --history .bridge-names
       - name: Frame the pictures with a line of words, in every language the App Store lists
         env:
           APP: ${{ inputs.app }}

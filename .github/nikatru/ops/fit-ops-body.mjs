@@ -21,7 +21,8 @@
 // The client fits the body, in this order, and stops at the first that fits:
 //   1 · it already fits — sent byte for byte, untouched;
 //   2 · every GREEN section (a fenced block ending `exit: 0`) is reduced to its
-//       summary line (the guard's own last word) and its exit line;
+//       summary line (the guard's own last word) and its exit line; but a section of KEEP_WHOLE is not touched here:
+//       its lines ARE its message, a day each, and it goes only after step 3, when red sections were cut and it was not enough;
 //   3 · non-verdict lines are dropped from the MIDDLE of the largest red
 //       section outward, then the next largest, then any other section; each
 //       run of dropped lines becomes ONE `[… N line(s) / M bytes cut to fit …]`
@@ -159,6 +160,9 @@ export function sections(body) {
   return out;
 }
 
+/** The green sections a person reads line by line: reduced only when nothing else is left to cut. */
+export const KEEP_WHOLE = Object.freeze(['Cloudflare usage, four weeks']);
+
 const join = (secs) => secs.map((s) => s.lines.join('\n')).join('\n');
 const name = (s) => (s.lines[0]?.startsWith('## ') ? s.lines[0].slice(3) : 'the preamble');
 const isRed = (s) => s.exit !== undefined && s.exit !== '0';
@@ -246,11 +250,14 @@ export function fitOpsBody(body, max = OPS_BODY_MAX_BYTES) {
   const over = () => utf8Bytes(join(secs)) > max;
   const secs = sections(body);
   const greens = secs.filter((s) => s.exit === '0');
-  for (const s of greens) {
-    if (!over()) break;
-    const n = reduceGreen(s);
-    if (n) notes.push(n);
-  }
+  const reduce = (some) => {
+    for (const s of some) {
+      if (!over()) break;
+      const n = reduceGreen(s);
+      if (n) notes.push(n);
+    }
+  };
+  reduce(greens.filter((s) => !KEEP_WHOLE.includes(name(s))));
   const size = (s) => utf8Bytes(s.lines.join('\n'));
   const order = [...secs.filter(isRed).sort((a, b) => size(b) - size(a)), ...secs.filter((s) => !isRed(s) && s.exit !== '0').sort((a, b) => size(b) - size(a))];
   for (const s of order) {
@@ -258,6 +265,7 @@ export function fitOpsBody(body, max = OPS_BODY_MAX_BYTES) {
     const n = cutSection(secs, s, max);
     if (n) notes.push(n);
   }
+  reduce(greens.filter((s) => KEEP_WHOLE.includes(name(s))));
   for (const s of greens) {
     if (!over()) break;
     const n = reduceGreen(s, true);

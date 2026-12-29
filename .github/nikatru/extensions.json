@@ -5,6 +5,19 @@
   "prefix": "nikatru-detail-",
   "slots": 48,
   "earlySlots": 4,
+  "parts": {
+    "lanes": [
+      {
+        "job": "e2e-suite",
+        "head": "e2e · "
+      },
+      {
+        "job": "e2e-branded",
+        "head": "e2e-branded · "
+      }
+    ],
+    "waitMin": 80
+  },
   "sendBudgetS": 360,
   "redLogBudgetS": 240,
   "lateWaitsS": [
@@ -92,10 +105,24 @@
       ]
     },
     {
+      "job": "pro-door",
+      "context": "extensions/pro-door",
+      "members": [
+        "extensions.pro-door."
+      ]
+    },
+    {
       "job": "e2e-discover",
       "context": "extensions/e2e-discover",
       "members": [
         "extensions.e2e-discover."
+      ]
+    },
+    {
+      "job": "e2e-android",
+      "context": "extensions/e2e-android",
+      "members": [
+        "extensions.e2e-android."
       ]
     }
   ],

@@ -824,7 +824,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NIKATRU_ADVISORY_OUT: ${{ runner.temp }}/pipeline-watch.md
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.43 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.43 --public --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/branch-census.mjs --advisory
           node tooling/ceilings/measure-github.mjs --advisory --only github.workflow-file,github.repository-size,github.directory-width,github.object-size,github.api-hour
           NIKATRU_QUIET_EOF
@@ -2937,6 +2937,24 @@ jobs:
         with:
           path: .cache/store-vitals
           key: store-vitals-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Google has the list of pages of each of our sites
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        env:
+          PLAY_READ_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_READ_SERVICE_ACCOUNT_JSON }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.store-vitals.7 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/ops/search-console.mjs --lists
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            echo "::error title=Whether Google has our list of pages is UNKNOWN::Search Console was not read for a site. It answers the same for a site nobody added and for one our read account may not see: the step log names the site and the step in the console. Unread is never a pass."
+          elif [ "$code" -eq 1 ]; then
+            echo "::error title=Google does not have the list of pages of one of our sites::The list was never handed in, holds errors, or Google has not read it for two weeks. The step log names the site and the clicks in Search Console."
+          fi
+          exit "$code"
+          NIKATRU_QUIET_EOF
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()
@@ -3001,7 +3019,7 @@ jobs:
     needs: [nikatru-pin, status, extension-stores-state]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 26
+    timeout-minutes: 30
     outputs:
       red_listings: ${{ steps.listings.outputs.red_marks }}
       red_texts: ${{ steps.texts.outputs.red_marks }}
@@ -3172,12 +3190,27 @@ jobs:
           fi
           exit "$code"
           NIKATRU_QUIET_EOF
+      - name: Every field of every store page, beside ours
+        id: fields
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.extension-stores.9 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          set +e
+          node tooling/ops/live-read.mjs --out "$RUNNER_TEMP/LIVE-READ.tsv"
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            echo "::error title=Store page fields are UNKNOWN - coverage lost::A store page could not be read, or its field in the tree is missing. The log names each. An unread page is not a healthy one."
+          fi
+          exit "$code"
+          NIKATRU_QUIET_EOF
       - name: Every store page shows our pictures
         id: pictures
         if: ${{ !cancelled() }}
         timeout-minutes: 6
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.extension-stores.9 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.extension-stores.10 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
           node tooling/ops/check-listing-pictures.mjs
           code=$?

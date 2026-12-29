@@ -654,6 +654,7 @@ jobs:
         env:
           RELEASE_LINE: ${{ steps.ver.outputs.release_line }}
           BASE_HREF: /
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'

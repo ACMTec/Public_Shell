@@ -246,7 +246,7 @@ export function isTransientStatus(status) {
 /** The error codes and names a dropped connection arrives as. Listed rather than
  *  pattern-matched so that adding one is a reviewed diff, and so a message this
  *  module never wrote cannot accidentally read as retryable. */
-const TRANSPORT_CODES = new Set([
+export const TRANSPORT_CODES = new Set([
   'ECONNRESET',
   'ECONNREFUSED',
   'ETIMEDOUT',
@@ -260,6 +260,8 @@ const TRANSPORT_CODES = new Set([
   'UND_ERR_BODY_TIMEOUT',
   'UND_ERR_SOCKET',
 ]);
+/** The same codes where only a printed line is left of the failure. */
+export const TRANSPORT_CODE_WORD = new RegExp(`\\b(?:${[...TRANSPORT_CODES].join('|')})\\b`);
 
 /** PURE. Did this thrown value come from the WIRE rather than from the answer?
  *
@@ -739,7 +741,7 @@ export function requestDeadline(ms) {
 /** The codes a request arrives as when it NEVER LEFT the runner: no name, no route, no
  *  listener, no connect. Listed for the reason TRANSPORT_CODES is. ETIMEDOUT is NOT
  *  here: a socket that timed out may have carried the whole request first. */
-const NEVER_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
+export const NEVER_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
 
 /** PURE. Did this thrown value come from a request that provably never reached the
  *  server? The cause chain is walked exactly as `isTransportFailure` walks it. */

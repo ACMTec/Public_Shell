@@ -1064,17 +1064,22 @@ jobs:
 
   kept-walk:
     needs: [nikatru-pin]
-    name: Every setting is kept and applied when the app starts again (${{ matrix.on }})
+    name: Every setting is kept and applied when the app starts again (${{ matrix.is }})
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
         include:
-          - { on: linux, os: ubuntu-24.04 }
-          - { on: web, os: ubuntu-24.04 }
-          - { on: android, os: ubuntu-24.04 }
-          - { on: ios, os: macos-26 }
-          - { on: macos, os: macos-26 }
-          - { on: windows, os: windows-2025 }
+          - { is: 'linux', on: linux, os: ubuntu-24.04 }
+          - { is: 'web', on: web, os: ubuntu-24.04 }
+          - { is: 'android 34, starts', on: android, os: ubuntu-24.04, api: '34', part: starts }
+          - { is: 'android 34, settings', on: android, os: ubuntu-24.04, api: '34', part: settings }
+          - { is: 'android 24, starts', on: android, os: ubuntu-24.04, api: '24', part: starts }
+          - { is: 'android 24, settings', on: android, os: ubuntu-24.04, api: '24', part: settings }
+          - { is: 'ios, starts', on: ios, os: macos-26, part: starts }
+          - { is: 'ios, settings', on: ios, os: macos-26, part: settings }
+          - { is: 'macos', on: macos, os: macos-26 }
+          - { is: 'windows', on: windows, os: windows-2025 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 66
     permissions:
@@ -1308,6 +1313,8 @@ jobs:
       - name: Change every setting, end the app, start it cold, read the screen
         env:
           ON: ${{ matrix.on }}
+          KEPT_PART: ${{ matrix.part }}
+          KEPT_APIS: ${{ matrix.api }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"

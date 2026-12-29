@@ -1338,6 +1338,9 @@ def post_red_log(url, secret, name, body, env, opener, token):
         return None, f'no answer ({type(e).__name__})', None
 
 
+ALREADY_STORED = 'HTTP 409: exists'
+
+
 def store_red_logs(env, cfg, details, opener=urllib.request.urlopen, deadline=None, clock=time.monotonic):
     """(details, not_stored): every red log the collect job carried, unsealed and stored through POST /artifact, and
     each `handed to the report job` line of `details` ({context: text}) turned into where its log IS. `not_stored`
@@ -1420,6 +1423,10 @@ def store_red_logs(env, cfg, details, opener=urllib.request.urlopen, deadline=No
                 time.sleep(pause)
             stored, why, now_kept = post_red_log(url, secret, name, body, env, opener, token)
             kept = now_kept or kept
+            if why == ALREADY_STORED and cfg.get('parts'):
+                # A round of `parts` stored this log while the run went on. The door writes a name once and takes a red
+                # log from a report job alone, so what is kept under it is this log, whole or in its small form.
+                stored = f"{env['GITHUB_RUN_ID']}/{env['GITHUB_RUN_ATTEMPT']}/{name}"
             if stored or not transient(why):
                 break
         # Kept but not listed: the reader finds it all the same (tooling/ops/read-run-detail.mjs asks the bucket).
@@ -2558,6 +2565,95 @@ def partial(env, cfg, opener=urllib.request.urlopen):
     return 0
 
 
+# ── wait and parts: a red part's log the minute that part ends ───────────────
+#
+# A job that needs a matrix waits for all its parts, so `partial` above cannot speak for one of them. gen-public-shell.mjs
+# partsJobs gives a root named in earlyDetail.parts rounds of two jobs. `wait` runs in the first, which holds no secret
+# but the run's own read token: it asks GitHub which parts have ended red and picks their hand-offs, as `plan` does.
+# `parts` runs in the second and stores the sealed logs the first carried. Both are advisory, as `partial` is: they exit
+# 0 whatever GitHub or the bridge answers, because the final report still carries everything.
+PARTS_SEEN_ENV = 'NIKATRU_PARTS_SEEN'
+# @ceiling none: how often a waiting round asks, 80 reads in an hour of the 1,000 a run's token has.
+PART_POLL_S = 45
+# A list that cannot be read this many times running ends the wait: the final report is then the one to tell.
+PART_READ_FAILS = 10
+RED_CONCLUSIONS = ('failure', 'timed_out')
+
+
+def list_jobs(env, opener=urllib.request.urlopen):
+    """[{name, status, conclusion}] of this run attempt, every page."""
+    api = env.get('GITHUB_API_URL', 'https://api.github.com').rstrip('/')
+    jobs = []
+    for page in range(1, 6):
+        req = urllib.request.Request(
+            f"{api}/repos/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}/attempts/{env['GITHUB_RUN_ATTEMPT']}/jobs?per_page=100&page={page}",
+            headers={'authorization': f"Bearer {env.get('GH_TOKEN', '')}", 'accept': 'application/vnd.github+json'})
+        with opener(req, timeout=CACHE_LIST_TIMEOUT_S) as r:
+            got = json.load(r)['jobs']
+        jobs += got
+        if len(got) < 100:
+            break
+    return jobs
+
+
+def parts_state(jobs, heads):
+    """(red, over): how many parts have ended red, and whether every part has ended. A lane with no part listed yet is
+    not over: GitHub lists a matrix's parts a moment after the job they wait for ends. PURE."""
+    mine = [[j for j in jobs if str(j.get('name', '')).startswith(h)] for h in heads]
+    red = sum(j.get('status') == 'completed' and j.get('conclusion') in RED_CONCLUSIONS for lane in mine for j in lane)
+    return red, all(lane and all(j.get('status') == 'completed' for j in lane) for lane in mine)
+
+
+def wait(env, cfg, opener=urllib.request.urlopen, sleep=time.sleep, clock=time.monotonic):
+    parts = cfg.get('parts')
+    if not parts:
+        raise Lost('the config names no parts to wait for')
+    prefix, slots = run_prefix(cfg, env), int(cfg['earlySlots'])
+    lanes = {p['job'] for p in parts['lanes']}
+    members = [m for item in cfg['lanes'] if item['job'] in lanes for m in item['members']]
+    heads = [p['head'] for p in parts['lanes']]
+    told, _, taken = env.get(PARTS_SEEN_ENV, '').partition(':')
+    told = int(told) if told.isdigit() else 0
+    seen = [k for k in taken.split(',') if k]
+    end, fails, keys, red, over = clock() + parts['waitMin'] * 60, 0, [], told, False
+    while True:
+        try:
+            red, over = parts_state(list_jobs(env, opener), heads)
+            # A part saves its hand-off before it ends, so a part that has ended red has its hand-off listed.
+            if red > told or over:
+                keys = [k for k in list_keys(env, prefix, opener) if k not in seen and member_of(k, prefix) is not None
+                        and any(f'{member_of(k, prefix)}.'.startswith(m) for m in members)] if red else []
+            fails = 0
+        except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+            fails += 1
+            print(f'-- wait: GitHub could not be asked ({type(e).__name__}), {fails} time(s) running')
+        if keys or over or fails >= PART_READ_FAILS or clock() + PART_POLL_S > end:
+            break
+        sleep(PART_POLL_S)
+    take = keys[:slots]
+    left = len(keys) > len(take)
+    more = bool(take) and (left or not over)
+    # Hand-offs left behind are asked for again at once: the reds they belong to are not told yet.
+    lines = [f'key_{i}={take[i] if i < len(take) else ""}' for i in range(slots)] + [
+        'overflow=', f"red={'true' if take else 'false'}", f"more={'true' if more else 'false'}",
+        f"seen={told if left else red}:{','.join(seen + take)}"]
+    with open(env['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+        f.write('\n'.join(lines) + '\n')
+    print(f'ok wait: {red} red part(s) so far, {len(take)} hand-off(s) taken now'
+          + ('; every part has ended' if over else '') + ('; another round follows' if more else ''))
+    return 0
+
+
+def parts(env, cfg, opener=urllib.request.urlopen, clock=time.monotonic):
+    if not env.get('BRIDGE_REPORT_SECRET', ''):
+        raise Lost('BRIDGE_REPORT_SECRET is not set: no log can be stored')
+    _, not_stored = store_red_logs(env, cfg, {}, opener, deadline=clock() + cfg['redLogBudgetS'], clock=clock)
+    if not_stored:
+        # PUBLIC log: a count, never a name.
+        print(f'::warning title=early red logs not stored::{len(not_stored)} log(s); the final report carries them')
+    return 0
+
+
 # ── pr-meta: the gate's live read, by the shell's own copy ──────────────────
 #
 # ⏱ 2026-10-08 · A7-05/A7-06 (system review A7-security-supply). The gate's read of the private PR as it is
@@ -2935,10 +3031,10 @@ def main(argv, env):
             return baseline_seal(env, argv[1])
         if len(argv) == 2 and argv[0] == 'baseline-verify':
             return baseline_verify(env, argv[1])
-        if len(argv) == 2 and argv[0] in ('plan', 'collect', 'send', 'partial'):
+        if len(argv) == 2 and argv[0] in ('plan', 'collect', 'send', 'partial', 'wait', 'parts'):
             cfg = load_config(argv[1])
-            return {'plan': plan, 'collect': collect, 'send': send, 'partial': partial}[argv[0]](env, cfg)
-        print('usage: report.py handoff | derive | pr-meta | tier | deploy-red | plan <config> | place <key> | collect <config> | send <config> | partial <config> | baseline-keys | baseline-seal <dir> | baseline-verify <dir>', file=sys.stderr)
+            return {'plan': plan, 'collect': collect, 'send': send, 'partial': partial, 'wait': wait, 'parts': parts}[argv[0]](env, cfg)
+        print('usage: report.py handoff | derive | pr-meta | tier | deploy-red | plan <config> | place <key> | collect <config> | send <config> | partial <config> | wait <config> | parts <config> | baseline-keys | baseline-seal <dir> | baseline-verify <dir>', file=sys.stderr)
         return 2
     except Lost as e:
         print(f'x COVERAGE LOST - report.py: {e}', file=sys.stderr)

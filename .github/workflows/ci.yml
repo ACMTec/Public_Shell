@@ -1330,7 +1330,7 @@ jobs:
         if: ${{ !cancelled() && ((github.event.client_payload.event || github.event_name) == 'pull_request' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') }}
         run: |
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ci.ci-gate.7 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
-          bash tooling/ci/steps/names-of-history.sh .names-of-history
+          node tooling/scripts/names-of-history.mjs .names-of-history
           NIKATRU_QUIET_EOF
       - name: A pull request names the rows it moves, or says why none (the body as it is now)
         if: ${{ !cancelled() && ((github.event.client_payload.event || github.event_name) == 'pull_request' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') }}

@@ -537,7 +537,7 @@ jobs:
 
   money-model-nightly:
     needs: [nikatru-pin, nikatru-detail-keys]
-    if: inputs.worker_slot != '' || inputs.model_seed != ''
+    if: inputs.worker_slot != '' || inputs.model_seed != '' || ((github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && inputs.only_testing == '')
     name: Money model — 100,000 sequences (${{ matrix.rail }}, part ${{ matrix.part }} of 4)
     runs-on: ubuntu-24.04
     timeout-minutes: 61

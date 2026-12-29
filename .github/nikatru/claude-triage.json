@@ -20,7 +20,15 @@
       "claude-triage.triage."
     ]
   },
-  "lanes": [],
+  "lanes": [
+    {
+      "job": "look",
+      "context": "claude-triage/look",
+      "members": [
+        "claude-triage.look."
+      ]
+    }
+  ],
   "leadDispatch": true,
   "artifactUrl": "https://gh-bridge.nikatru.workers.dev/artifact"
 }

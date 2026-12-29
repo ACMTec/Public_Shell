@@ -441,6 +441,7 @@ jobs:
           node tooling/ci/assert-android-vapt-manifest.mjs
           node --single-threaded tooling/ci/assert-elf-page-alignment.mjs "$APK"
           node tooling/ci/assert-artifact-size.mjs --app "$APP" --channel android-direct "$APK"
+          node tooling/ci/walk-mark.mjs --refuse "$APK"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name android-direct.build.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
