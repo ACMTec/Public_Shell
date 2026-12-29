@@ -57,6 +57,13 @@
       ]
     },
     {
+      "job": "picture",
+      "context": "extensions/picture",
+      "members": [
+        "extensions.picture."
+      ]
+    },
+    {
       "job": "store-publish",
       "context": "extensions/store-publish",
       "members": [

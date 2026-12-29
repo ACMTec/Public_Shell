@@ -840,6 +840,7 @@ jobs:
       tool: ${{ steps.tag.outputs.id }}
       gates_tail: ${{ steps.gates.outputs.tail }}
       commit: ${{ steps.commit.outputs.sha }}
+      picture_commit: ${{ steps.picture.outputs.picture_commit }}
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -1067,6 +1068,14 @@ jobs:
           DISPATCH_TAG: ${{ inputs.tag }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: bash "$GITHUB_WORKSPACE/tooling/ci/steps/extensions-release-commit.sh"
+      - name: Which commit outside main the package's pictures name
+        id: picture
+        if: (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.dry_run != true
+        working-directory: .
+        env:
+          TOOL: ${{ steps.tag.outputs.id }}
+          JUDGED: ${{ steps.commit.outputs.sha }}
+        run: node tooling/store/picture-commits.mjs outside --tool "$TOOL" --at "$JUDGED" >> "$GITHUB_OUTPUT"
       - name: The gate passed for the commit this run judges
         working-directory: .
         env:
@@ -1541,9 +1550,177 @@ jobs:
           --attestation-id "$ATTESTATION_ID" --attestation-url "$ATTESTATION_URL"
           --out "${RUNNER_TEMP}/provenance.json"
 
+  picture:
+    name: The commit the pictures were taken at
+    needs: [nikatru-pin, release]
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'release' && inputs.dry_run != true)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 21
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Check out the private tree (generated)
+        id: nikatru-tree-1
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1 left running (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, second try (generated)
+        if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
+        id: nikatru-tree-1b
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stop the git that nikatru-tree-1b left running (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
+      - name: Check out the private tree, third try (generated)
+        if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Name the private commit (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event || github.event_name }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
+          NIKATRU_P_BASE_SHA: ${{ github.event.client_payload.base_sha }}
+          NIKATRU_P_BASE_REF: ${{ github.event.client_payload.base_ref }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_PR_CREATED_AT: ${{ github.event.client_payload.pr_created_at }}
+          NIKATRU_P_DRAFT: ${{ github.event.client_payload.draft }}
+          NIKATRU_P_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          if [ "$NIKATRU_P_EVENT" = pull_request ]; then
+            set -- $(git cat-file -p HEAD | sed -n '1,/^$/s/^parent //p')
+            if [ "${2:-}" != "$NIKATRU_P_SHA" ]; then
+              echo "::error::the checked-out merge of PR #$NIKATRU_P_PR is not the merge of the dispatched head $NIKATRU_P_SHA (its second parent is ${2:-none}); the nikatru-pin job pins it — re-run the whole workflow, not this job"
+              exit 1
+            fi
+          fi
+          s="$(git rev-parse HEAD)"
+          printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
+      - name: Check out this shell repository's own step wrapper and reporter (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: .nikatru-shell
+          sparse-checkout: .github/nikatru
+          persist-credentials: false
+      - name: Stage the shell's own copies outside the private checkout (generated)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+        run: |
+          rm -rf ../.nikatru-shell
+          mv .nikatru-shell/.github/nikatru ../.nikatru-shell
+          rm -rf .nikatru-shell
+          py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+          "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" derive
+      - name: "Check out that commit, one small file of it (generated: the private tree)"
+        if: needs.release.outputs.picture_commit != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.release.outputs.picture_commit }}
+          path: .picture-commit
+          fetch-depth: 1
+          sparse-checkout: |
+            /.gitignore
+          sparse-checkout-cone-mode: false
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Its commit and trees, as one git pack
+        if: needs.release.outputs.picture_commit != ''
+        env:
+          PICTURE_COMMIT: ${{ needs.release.outputs.picture_commit }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          mkdir -p picture-commit
+          node tooling/store/picture-commits.mjs pack --from .picture-commit --sha "$PICTURE_COMMIT" --out picture-commit/commit.pack
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions.picture.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Stage picture-commit for this run's later jobs (generated)
+        id: nikatru-stage-3
+        if: needs.release.outputs.picture_commit != ''
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: picture-commit
+          NIKATRU_IF_NO_FILES: error
+        run: node tooling/ci/shell-handoff.mjs stage
+      - name: Seal picture-commit for this run's later jobs (generated)
+        id: nikatru-seal-3
+        if: ${{ (needs.release.outputs.picture_commit != '') && steps.nikatru-stage-3.outputs.has == 'true' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-picture-commit-${{ github.run_id }}-run
+        run: node tooling/ci/shell-handoff.mjs seal
+      - name: Hand off picture-commit to this run's later jobs, sealed (generated)
+        if: ${{ (needs.release.outputs.picture_commit != '') && steps.nikatru-seal-3.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikatru-handoff-picture-commit
+          path: .nikatru-handoff/sealed
+          if-no-files-found: error
+          retention-days: 30
+          include-hidden-files: true
+          overwrite: true
+      - name: Hand this job's red detail to the report job, sealed (generated)
+        id: nikatru-handoff
+        if: always()
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/detail.key
+          NIKATRU_HANDOFF: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-extensions.picture.${{ strategy.job-index }}
+        run: |
+          if [ -s "$RUNNER_TEMP/report-detail.md" ]; then
+            py=python3; python3 -c '' >/dev/null 2>&1 || py=python
+            "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" handoff
+          fi
+      - name: Save the hand-off (generated)
+        if: always() && steps.nikatru-handoff.outputs.has == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: nikatru-detail-${{ github.run_id }}-${{ github.run_attempt }}-extensions.picture.${{ strategy.job-index }}
+          enableCrossOsArchive: true
+
   store-publish:
     name: Store publish — the owner's word, on the tag's released bytes
-    needs: [nikatru-pin, release, attest]
+    needs: [nikatru-pin, release, attest, picture]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'release' && inputs.dry_run != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 74
@@ -1753,6 +1930,39 @@ jobs:
         env:
           JUDGED: ${{ needs.release.outputs.commit }}
         run: git worktree add --quiet --detach tag-tree "$JUDGED"
+      - name: Restore the picture-commit hand-off from this run (generated)
+        id: nikatru-restore-4
+        if: inputs.dry_run != true && needs.release.outputs.picture_commit != ''
+        timeout-minutes: 6
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nikatru-handoff-picture-commit
+          path: .nikatru-handoff/sealed
+      - name: Unseal the picture-commit hand-off (generated)
+        id: nikatru-unseal-4
+        if: ${{ (inputs.dry_run != true && needs.release.outputs.picture_commit != '') && steps.nikatru-restore-4.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_HANDOFF_KEY: nikatru-handoff-picture-commit-${{ github.run_id }}-run
+          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-picture-commit-${{ github.run_id }}-
+        run: node tooling/ci/shell-handoff.mjs unseal
+      - name: Place the picture-commit hand-off where download-artifact put it (generated)
+        if: ${{ (inputs.dry_run != true && needs.release.outputs.picture_commit != '') && steps.nikatru-unseal-4.outcome == 'success' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_TO: picture-commit
+        run: |
+          mkdir -p "$NIKATRU_TO"
+          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
+          rm -rf .nikatru-handoff/x
+      - name: Its history beside main's
+        if: needs.release.outputs.picture_commit != ''
+        env:
+          PICTURE_COMMIT: ${{ needs.release.outputs.picture_commit }}
+        run: node tooling/store/picture-commits.mjs join --pack picture-commit/commit.pack --sha "$PICTURE_COMMIT"
       - name: Every zip carries this workflow's signed provenance
         shell: bash
         timeout-minutes: 10
@@ -2485,7 +2695,7 @@ jobs:
 
   extensions-lane-accounting:
     name: The lane that should have run, ran
-    needs: [nikatru-pin, ci, e2e-suite, e2e-branded, release, attest, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh]
+    needs: [nikatru-pin, ci, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (always())
     runs-on: ubuntu-24.04
     timeout-minutes: 16
@@ -2582,6 +2792,7 @@ jobs:
           BRANDED: ${{ needs.e2e-branded.result }}
           RELEASE: ${{ needs.release.result }}
           ATTEST: ${{ needs.attest.result }}
+          PICTURE: ${{ needs.picture.result }}
           STORE: ${{ needs.store-publish.result }}
           KEEPALIVE: ${{ needs.cws-token-keepalive.result }}
           STORE_KEEPALIVE: ${{ needs.store-key-keepalive.result }}
@@ -2624,7 +2835,7 @@ jobs:
 
   nikatru-ran:
     name: Fail this run if it ran nothing (generated)
-    needs: [ci, e2e-discover, e2e-suite, e2e-branded, release, attest, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, extensions-lane-accounting]
+    needs: [ci, e2e-discover, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, extensions-lane-accounting]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && !cancelled() && github.event_name != 'repository_dispatch'
     runs-on: ubuntu-24.04
     defaults:
@@ -2644,7 +2855,7 @@ jobs:
       - name: Fail when every job of this run was skipped (generated)
         shell: bash
         env:
-          NIKATRU_RESULTS: ci=${{ needs.ci.result }} e2e-discover=${{ needs.e2e-discover.result }} e2e-suite=${{ needs.e2e-suite.result }} e2e-branded=${{ needs.e2e-branded.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} store-publish=${{ needs.store-publish.result }} cws-token-keepalive=${{ needs.cws-token-keepalive.result }} store-key-keepalive=${{ needs.store-key-keepalive.result }} scheduled-proof-fresh=${{ needs.scheduled-proof-fresh.result }} extensions-lane-accounting=${{ needs.extensions-lane-accounting.result }}
+          NIKATRU_RESULTS: ci=${{ needs.ci.result }} e2e-discover=${{ needs.e2e-discover.result }} e2e-suite=${{ needs.e2e-suite.result }} e2e-branded=${{ needs.e2e-branded.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} picture=${{ needs.picture.result }} store-publish=${{ needs.store-publish.result }} cws-token-keepalive=${{ needs.cws-token-keepalive.result }} store-key-keepalive=${{ needs.store-key-keepalive.result }} scheduled-proof-fresh=${{ needs.scheduled-proof-fresh.result }} extensions-lane-accounting=${{ needs.extensions-lane-accounting.result }}
         run: |
           for r in $NIKATRU_RESULTS; do
             if [ "${r#*=}" != skipped ]; then echo "ran: $NIKATRU_RESULTS"; exit 0; fi
@@ -2654,7 +2865,7 @@ jobs:
 
   nikatru-collect:
     name: Collect the red detail, without the report secret (generated)
-    needs: [ci, e2e-suite, e2e-branded, release, attest, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, e2e-discover, extensions-lane-accounting]
+    needs: [ci, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, e2e-discover, extensions-lane-accounting]
     if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
@@ -2683,7 +2894,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          NIKATRU_RESULTS: ci=${{ needs.ci.result }} e2e-suite=${{ needs.e2e-suite.result }} e2e-branded=${{ needs.e2e-branded.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} store-publish=${{ needs.store-publish.result }} cws-token-keepalive=${{ needs.cws-token-keepalive.result }} store-key-keepalive=${{ needs.store-key-keepalive.result }} scheduled-proof-fresh=${{ needs.scheduled-proof-fresh.result }} e2e-discover=${{ needs.e2e-discover.result }} extensions-lane-accounting=${{ needs.extensions-lane-accounting.result }}
+          NIKATRU_RESULTS: ci=${{ needs.ci.result }} e2e-suite=${{ needs.e2e-suite.result }} e2e-branded=${{ needs.e2e-branded.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} picture=${{ needs.picture.result }} store-publish=${{ needs.store-publish.result }} cws-token-keepalive=${{ needs.cws-token-keepalive.result }} store-key-keepalive=${{ needs.store-key-keepalive.result }} scheduled-proof-fresh=${{ needs.scheduled-proof-fresh.result }} e2e-discover=${{ needs.e2e-discover.result }} extensions-lane-accounting=${{ needs.extensions-lane-accounting.result }}
         run: python3 .github/nikatru/report.py plan .github/nikatru/extensions.json
       - name: Restore hand-off 0 (generated)
         id: slot-0
@@ -4038,7 +4249,7 @@ jobs:
 
   nikatru-report:
     name: Report to the private repository (generated)
-    needs: [ci, e2e-suite, e2e-branded, release, attest, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, e2e-discover, extensions-lane-accounting, nikatru-collect]
+    needs: [ci, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, e2e-discover, extensions-lane-accounting, nikatru-collect]
     if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
@@ -4071,7 +4282,7 @@ jobs:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_RESULTS: '{"ci": "${{ needs.ci.result }}", "e2e-suite": "${{ needs.e2e-suite.result }}", "e2e-branded": "${{ needs.e2e-branded.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "store-publish": "${{ needs.store-publish.result }}", "cws-token-keepalive": "${{ needs.cws-token-keepalive.result }}", "store-key-keepalive": "${{ needs.store-key-keepalive.result }}", "scheduled-proof-fresh": "${{ needs.scheduled-proof-fresh.result }}", "e2e-discover": "${{ needs.e2e-discover.result }}", "extensions-lane-accounting": "${{ needs.extensions-lane-accounting.result }}"}'
+          NIKATRU_RESULTS: '{"ci": "${{ needs.ci.result }}", "e2e-suite": "${{ needs.e2e-suite.result }}", "e2e-branded": "${{ needs.e2e-branded.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "picture": "${{ needs.picture.result }}", "store-publish": "${{ needs.store-publish.result }}", "cws-token-keepalive": "${{ needs.cws-token-keepalive.result }}", "store-key-keepalive": "${{ needs.store-key-keepalive.result }}", "scheduled-proof-fresh": "${{ needs.scheduled-proof-fresh.result }}", "e2e-discover": "${{ needs.e2e-discover.result }}", "extensions-lane-accounting": "${{ needs.extensions-lane-accounting.result }}"}'
         run: /usr/bin/python3 -I .github/nikatru/report.py send .github/nikatru/extensions.json
       - name: Report every lane and the gate without detail, as the step above did not run to its end (generated)
         if: always() && steps.send.outputs.reported != 'true'
@@ -4081,7 +4292,7 @@ jobs:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_RESULTS: '{"ci": "${{ needs.ci.result }}", "e2e-suite": "${{ needs.e2e-suite.result }}", "e2e-branded": "${{ needs.e2e-branded.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "store-publish": "${{ needs.store-publish.result }}", "cws-token-keepalive": "${{ needs.cws-token-keepalive.result }}", "store-key-keepalive": "${{ needs.store-key-keepalive.result }}", "scheduled-proof-fresh": "${{ needs.scheduled-proof-fresh.result }}", "e2e-discover": "${{ needs.e2e-discover.result }}", "extensions-lane-accounting": "${{ needs.extensions-lane-accounting.result }}"}'
+          NIKATRU_RESULTS: '{"ci": "${{ needs.ci.result }}", "e2e-suite": "${{ needs.e2e-suite.result }}", "e2e-branded": "${{ needs.e2e-branded.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "picture": "${{ needs.picture.result }}", "store-publish": "${{ needs.store-publish.result }}", "cws-token-keepalive": "${{ needs.cws-token-keepalive.result }}", "store-key-keepalive": "${{ needs.store-key-keepalive.result }}", "scheduled-proof-fresh": "${{ needs.scheduled-proof-fresh.result }}", "e2e-discover": "${{ needs.e2e-discover.result }}", "extensions-lane-accounting": "${{ needs.extensions-lane-accounting.result }}"}'
         run: /usr/bin/python3 -I .github/nikatru/report.py send .github/nikatru/extensions.json
 
   nikatru-collect-ci:
@@ -4839,6 +5050,107 @@ jobs:
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
           NIKATRU_LANE: attest
+        run: /usr/bin/python3 -I .github/nikatru/report.py partial .github/nikatru/extensions.json
+
+  nikatru-collect-picture:
+    name: Collect the early red detail of picture, without the report secret (generated)
+    needs: [picture]
+    if: always() && needs.picture.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      detail: ${{ steps.collect.outputs.detail }}
+      detail_2: ${{ steps.collect.outputs.detail_2 }}
+      detail_3: ${{ steps.collect.outputs.detail_3 }}
+      red_logs: ${{ steps.collect.outputs.red_logs }}
+      red_logs_2: ${{ steps.collect.outputs.red_logs_2 }}
+      red_logs_3: ${{ steps.collect.outputs.red_logs_3 }}
+      red_logs_4: ${{ steps.collect.outputs.red_logs_4 }}
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: List the red detail this run handed over (generated)
+        id: plan
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIKATRU_LANE: picture
+          NIKATRU_RESULTS: picture=${{ needs.picture.result }}
+        run: python3 .github/nikatru/report.py plan .github/nikatru/extensions.json
+      - name: Restore hand-off 0 (generated)
+        id: slot-0
+        if: steps.plan.outputs.key_0 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 0 (generated)
+        if: steps.plan.outputs.key_0 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Carry the sealed detail to the report job (generated)
+        id: collect
+        if: always()
+        env:
+          NIKATRU_OVERFLOW: ${{ steps.plan.outputs.overflow }}
+        run: python3 .github/nikatru/report.py collect .github/nikatru/extensions.json
+
+  nikatru-report-picture:
+    name: Early red detail for extensions/picture (generated)
+    needs: [picture, nikatru-collect-picture]
+    if: always() && needs.picture.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Send this lane's red detail now, a comment only (generated)
+        env:
+          BRIDGE_REPORT_SECRET: ${{ secrets.BRIDGE_REPORT_SECRET }}
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL: ${{ needs.nikatru-collect-picture.outputs.detail }}
+          NIKATRU_DETAIL_2: ${{ needs.nikatru-collect-picture.outputs.detail_2 }}
+          NIKATRU_DETAIL_3: ${{ needs.nikatru-collect-picture.outputs.detail_3 }}
+          NIKATRU_HEAD_SHA: ${{ github.event.client_payload.sha }}
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
+          NIKATRU_LANE: picture
         run: /usr/bin/python3 -I .github/nikatru/report.py partial .github/nikatru/extensions.json
 
   nikatru-collect-store-publish:
