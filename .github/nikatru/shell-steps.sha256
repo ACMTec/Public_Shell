@@ -68,7 +68,7 @@ shell/.github/workflows/apple-expiry-write.yml
 shell/.github/workflows/apple-sitting-record.yml
 993a08481575a86544e722335b21a6e99bf360bd4efb964dfa3c278c25678ce7
 shell/.github/workflows/appstore-listing-sync.yml
-bf8dd1478c68e7045d85cf04371ce4aec5dc218b87494c26b26bf3b42b801172
+a74eabf71af542f51f3acff79457e250772ebd7dfcc9173f1f458cede380ec70
 shell/.github/workflows/artifact-drill.yml
 0fdaed33e540d7225d92907c3d3349ea0cbbcc13069ccf9875417c5e0462b3a2
 shell/.github/workflows/autopilot-watch.yml
@@ -118,7 +118,7 @@ shell/.github/workflows/extensions-beta.yml
 shell/.github/workflows/extensions-ci.yml
 c6a63079823217246e180d8f47d490b804054f7192cebe2c8915a8c77df9f2d9
 shell/.github/workflows/extensions.yml
-de777ccb67be5010fb2cc0bb6735745b11566d665319355663e5e679b65a2c2d
+33b96ad15ca16b4799d868be0558ac41cbacb4f4bb0e926f79ad64e3c72fc273
 shell/.github/workflows/guards-only.yml
 8af2c5eafa79a07c64f3980d957474bb2344201bfe787e7763e717b7b5b2b40f
 shell/.github/workflows/heard.yml

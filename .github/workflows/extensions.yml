@@ -357,17 +357,25 @@ jobs:
           enableCrossOsArchive: true
 
   e2e-suite:
-    name: e2e · ${{ matrix.suite.dir }}
+    name: e2e · ${{ matrix.suite.dir }} · ${{ matrix.part }}
     needs: [nikatru-pin, e2e-discover]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((!startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'e2e'))) && (needs.e2e-discover.result == 'success' && needs.e2e-discover.outputs.count != '0'))
     runs-on: ubuntu-24.04
     timeout-minutes: 66
     permissions:
       contents: read
+    outputs:
+      part_1: ${{ steps.ran.outputs.part_1 }}
+      part_2: ${{ steps.ran.outputs.part_2 }}
+      part_3: ${{ steps.ran.outputs.part_3 }}
+      part_4: ${{ steps.ran.outputs.part_4 }}
+      part_5: ${{ steps.ran.outputs.part_5 }}
+      part_6: ${{ steps.ran.outputs.part_6 }}
     strategy:
       fail-fast: false
       matrix:
         suite: ${{ fromJSON(needs.e2e-discover.outputs.suites) }}
+        part: ['1 of 6', '2 of 6', '3 of 6', '4 of 6', '5 of 6', '6 of 6']
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -564,6 +572,7 @@ jobs:
         working-directory: extensions/${{ matrix.suite.dir }}/test/e2e
         env:
           SUITE_DIR: ${{ matrix.suite.dir }}
+          E2E_PART: ${{ matrix.part }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -572,6 +581,19 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions.e2e-suite.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: This part ran to its end
+        id: ran
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          echo "part_${PART%% *}=${PART}" >> "$GITHUB_OUTPUT"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions.e2e-suite.8 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()
@@ -594,7 +616,7 @@ jobs:
           enableCrossOsArchive: true
 
   e2e-branded:
-    name: e2e-branded · ${{ matrix.channel }} · ${{ matrix.suite.dir }}
+    name: e2e-branded · ${{ matrix.channel }} · ${{ matrix.suite.dir }} · ${{ matrix.part }}
     needs: [nikatru-pin, e2e-discover]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((!startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'e2e'))) && (needs.e2e-discover.result == 'success' && needs.e2e-discover.outputs.count != '0'))
     runs-on: windows-2025
@@ -605,11 +627,21 @@ jobs:
       run:
         shell: bash
         working-directory: extensions
+    outputs:
+      msedge_part_1: ${{ steps.ran.outputs.msedge_part_1 }}
+      msedge_part_2: ${{ steps.ran.outputs.msedge_part_2 }}
+      msedge_part_3: ${{ steps.ran.outputs.msedge_part_3 }}
+      msedge_part_4: ${{ steps.ran.outputs.msedge_part_4 }}
+      chrome_part_1: ${{ steps.ran.outputs.chrome_part_1 }}
+      chrome_part_2: ${{ steps.ran.outputs.chrome_part_2 }}
+      chrome_part_3: ${{ steps.ran.outputs.chrome_part_3 }}
+      chrome_part_4: ${{ steps.ran.outputs.chrome_part_4 }}
     strategy:
       fail-fast: false
       matrix:
         suite: ${{ fromJSON(needs.e2e-discover.outputs.suites) }}
         channel: [msedge, chrome]
+        part: ['1 of 4', '2 of 4', '3 of 4', '4 of 4']
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -795,6 +827,7 @@ jobs:
           FS_E2E_CHANNEL: ${{ matrix.channel }}
           HEADFUL: '1'
           SUITE_DIR: ${{ matrix.suite.dir }}
+          E2E_PART: ${{ matrix.part }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -803,6 +836,20 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions.e2e-branded.6 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
+      - name: This part ran to its end
+        id: ran
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+          CHANNEL: ${{ matrix.channel }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          echo "${CHANNEL}_part_${PART%% *}=${PART}" >> "$GITHUB_OUTPUT"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions.e2e-branded.7 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: Hand this job's red detail to the report job, sealed (generated)
         id: nikatru-handoff
         if: always()
@@ -2790,6 +2837,8 @@ jobs:
           CI: ${{ needs.ci.result }}
           E2E: ${{ needs.e2e-suite.result }}
           BRANDED: ${{ needs.e2e-branded.result }}
+          E2E_PARTS: ${{ toJSON(needs.e2e-suite.outputs) }}
+          BRANDED_PARTS: ${{ toJSON(needs.e2e-branded.outputs) }}
           RELEASE: ${{ needs.release.result }}
           ATTEST: ${{ needs.attest.result }}
           PICTURE: ${{ needs.picture.result }}

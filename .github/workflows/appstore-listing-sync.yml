@@ -300,6 +300,7 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Print the per-language plan (dry run)
+        id: plan
         env:
           APP: ${{ inputs.app }}
           CHANNEL: ${{ inputs.channel }}
@@ -309,10 +310,22 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/release/sync-appstore-listing.mjs --app "$APP" --channel "$CHANNEL" --pictures "$RUNNER_TEMP/appstore-pictures" --summary "$GITHUB_STEP_SUMMARY"
+          node tooling/release/sync-appstore-listing.mjs --app "$APP" --channel "$CHANNEL" --pictures "$RUNNER_TEMP/appstore-pictures" --summary "$RUNNER_TEMP/appstore-listing-plan.md"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name appstore-listing-sync.dry-run.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: Store appstore-listing-plan-${{ inputs.channel }} in the bridge's private home (generated)
+        if: ${{ !cancelled() && steps.plan.outcome != 'skipped' }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: ${{ runner.temp }}/appstore-listing-plan.md
+          NIKATRU_ARTIFACT_NAME: appstore-listing-plan-${{ inputs.channel }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -454,6 +467,7 @@ jobs:
           APP: ${{ inputs.app }}
         run: node tooling/store/compose-store-shots.mjs --app "$APP" --targets appstore-iphone,appstore-ipad,appstore-mac --out "$RUNNER_TEMP/appstore-pictures"
       - name: Write the listing, then read it back
+        id: apply
         env:
           APP: ${{ inputs.app }}
           CHANNEL: ${{ inputs.channel }}
@@ -462,7 +476,23 @@ jobs:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
-        run: node tooling/release/sync-appstore-listing.mjs --apply $PUBLISH_FLAG --app "$APP" --channel "$CHANNEL" --pictures "$RUNNER_TEMP/appstore-pictures" --summary "$GITHUB_STEP_SUMMARY" --backup-dir "$RUNNER_TEMP/appstore-listing/backups"
+        run: |
+          code=0
+          node tooling/release/sync-appstore-listing.mjs --apply $PUBLISH_FLAG --app "$APP" --channel "$CHANNEL" --pictures "$RUNNER_TEMP/appstore-pictures" --backup-dir "$RUNNER_TEMP/appstore-listing/backups" > "$RUNNER_TEMP/appstore-listing-readback.log" 2>&1 || code=$?
+          echo "appstore-listing-sync --apply exited $code; what it wrote and read back is the private file appstore-listing-readback-$CHANNEL (never this log)."
+          exit "$code"
+      - name: Store appstore-listing-readback-${{ inputs.channel }} in the bridge's private home (generated)
+        if: always() && steps.apply.outcome != 'skipped'
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          NIKATRU_PATHS: ${{ runner.temp }}/appstore-listing-readback.log
+          NIKATRU_ARTIFACT_NAME: appstore-listing-readback-${{ inputs.channel }}
+          NIKATRU_IF_NO_FILES: error
+          NIKATRU_RETENTION_CLASS: diag
+          BRIDGE_ARTIFACT_SECRET: ${{ secrets.BRIDGE_ARTIFACT_SECRET }}
+          NIKATRU_BRIDGE_ARTIFACT_URL: https://gh-bridge.nikatru.workers.dev/artifact
+        run: node tooling/ops/bridge-artifact.mjs upload
       - name: Store appstore-listing-backups in the bridge's private home (generated)
         if: always()
         shell: bash
