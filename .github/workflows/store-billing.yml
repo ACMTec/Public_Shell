@@ -545,7 +545,7 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        rail: [apple, google-play, razorpay, paddle, open-pages, open-pages-plans]
+        rail: [open-pages-plans, razorpay, open-pages, apple, google-play, paddle]
         part: [1, 2, 3, 4]
     defaults:
       run:
@@ -694,10 +694,18 @@ jobs:
             echo "::error title=Refused::model_seed is not a whole number from 0 to 2147483647."
             exit 1
           fi
-          MODEL_SEED=$(( (10#$MODEL_SEED + PART - 1) % 2147483648 ))
-          export MODEL_SEED
-          echo "money model ${RAIL} part ${PART} of 4: MODEL_RUNS=${MODEL_RUNS} MODEL_SEED=${MODEL_SEED}" | tee -a "$GITHUB_STEP_SUMMARY"
-          npx vitest run --silent --project platform "test/model/${RAIL}.model.test.ts" -t "agrees with the reference model"
+          case "$RAIL" in open-pages*) AT_ONCE=4 ;; *) AT_ONCE=1 ;; esac
+          export MODEL_RUNS=$(( MODEL_RUNS / AT_ONCE ))
+          walks=()
+          for (( n = 0; n < AT_ONCE; n++ )); do
+            seed=$(( (10#$MODEL_SEED + PART - 1 + 4 * n) % 2147483648 ))
+            echo "money model ${RAIL} part ${PART} of 4: MODEL_RUNS=${MODEL_RUNS} MODEL_SEED=${seed}" | tee -a "$GITHUB_STEP_SUMMARY"
+            MODEL_SEED="$seed" MODEL_FAILURE_DIR="${MODEL_FAILURE_DIR}/${seed}" npx vitest run --silent --project platform "test/model/${RAIL}.model.test.ts" -t "agrees with the reference model" &
+            walks+=("$!")
+          done
+          red=0
+          for walk in "${walks[@]}"; do wait "$walk" || red=1; done
+          exit "$red"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-billing.money-model-nightly.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
