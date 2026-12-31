@@ -1047,11 +1047,18 @@ jobs:
             exit 1
           fi
           if ! convert -list format 2>/dev/null | awk '/^ *WEBP/ { hit = 1 } END { exit !hit }'; then
-            # why the rm: nothing here installs from the runner's packages.microsoft.com source, and a fault there fails the
-            # update; the same drop as ci-install-cache.mjs UNUSED_APT_SOURCES (assert-cached-installs refuses an update without it).
-            sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq "imagemagick=${IMAGEMAGICK_VERSION}" "libmagickcore-6.q16-7-extra=${IMAGEMAGICK_VERSION}"
+            # why cached_install: bounded, with another mirror when one is slow, as the Snap frames' step below; no cache step.
+            cached_install() {
+              if [ -f "$GITHUB_WORKSPACE/tooling/ops/ci-install-cache.mjs" ]; then
+                node "$GITHUB_WORKSPACE/tooling/ops/ci-install-cache.mjs" run --cache-dir "${DEBS_DIR:-$RUNNER_TEMP/ci-install-debs}" --attempt-minutes "${ATTEMPT_MINUTES:-4}" -- "$@"
+                return
+              fi
+              bound="$(awk -v m="${ATTEMPT_MINUTES:-4}" 'BEGIN { print int(m * 120) + 1 }')"
+              echo "::warning title=Install uncached::this checkout has no tooling/ops/ci-install-cache.mjs (it predates #981): $* runs uncached, bounded at ${bound} s"
+              if [ "$1" = sudo ]; then sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources; timeout -k 15 "$bound" sudo apt-get update; fi
+              timeout -k 15 "$bound" "$@"
+            }
+            cached_install sudo apt-get install -y -qq "imagemagick=${IMAGEMAGICK_VERSION}" "libmagickcore-6.q16-7-extra=${IMAGEMAGICK_VERSION}"
           fi
           convert -version | sed -n 1p
           echo "ImageMagick that cut the site copies: $(dpkg-query -W -f='${Version}' imagemagick 2>/dev/null || echo 'not a dpkg install') (pin ${IMAGEMAGICK_VERSION})" >> "$GITHUB_STEP_SUMMARY"

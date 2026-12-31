@@ -360,7 +360,7 @@ jobs:
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: ${{ (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main') && '1' || (((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0') }}
+          fetch-depth: ${{ (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main') && '1' || (github.event.client_payload.event || github.event_name) == 'pull_request' && github.event.client_payload.base_ref == 'main' && '2' || (((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0') }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1 left running (generated)
@@ -378,7 +378,7 @@ jobs:
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: ${{ (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main') && '1' || (((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0') }}
+          fetch-depth: ${{ (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main') && '1' || (github.event.client_payload.event || github.event_name) == 'pull_request' && github.event.client_payload.base_ref == 'main' && '2' || (((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0') }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1b left running (generated)
@@ -394,7 +394,7 @@ jobs:
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: ${{ (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main') && '1' || (((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0') }}
+          fetch-depth: ${{ (((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main') && '1' || (github.event.client_payload.event || github.event_name) == 'pull_request' && github.event.client_payload.base_ref == 'main' && '2' || (((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch')) && '2147483647' || '0') }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -472,6 +472,47 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name rehearsal.first-pass.2 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           echo "main - the first pass is first-red (1 of 6) of this run, and ci-gate waits for it"
           NIKATRU_QUIET_EOF
+      - name: "Every commit of this history, without its big files (generated: the private tree)"
+        if: ${{ (github.event.client_payload.event || github.event_name) == 'pull_request' && github.event.client_payload.base_ref == 'main' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          path: .history
+          fetch-depth: 2147483647
+          filter: blob:limit=2m
+          sparse-checkout: |
+            /.gitignore
+          sparse-checkout-cone-mode: false
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+        timeout-minutes: 8
+      - name: How deep the change's own commits go
+        id: own
+        if: ${{ (github.event.client_payload.event || github.event_name) == 'pull_request' && github.event.client_payload.base_ref == 'main' }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name rehearsal.first-pass.4 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          own="$(git -C .history rev-list --count HEAD^1..HEAD)"
+          echo "depth=$((own + 2))" >> "$GITHUB_OUTPUT"
+          echo "the change: ${own} commit(s) with its merge"
+          NIKATRU_QUIET_EOF
+      - name: "The change's own commits, each with its files (generated: the private tree)"
+        if: ${{ steps.own.outputs.depth > 3 }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          path: .own-commits
+          fetch-depth: ${{ steps.own.outputs.depth || '2' }}
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
+        timeout-minutes: 15
+      - name: Join them to the first, and name main
+        if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.own.outcome == 'success')) && ((github.event.client_payload.event || github.event_name) == 'pull_request' && github.event.client_payload.base_ref == 'main') }}
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name rehearsal.first-pass.6 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          bash tooling/ci/steps/join-clones.sh .history .own-commits
+          NIKATRU_QUIET_EOF
       - name: Verify private main's composite actions are the checked-out tree (generated)
         if: ${{ !(((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main') }}
         shell: bash
@@ -486,17 +527,17 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-node
-        id: nikatru-setup-3
+        id: nikatru-setup-7
         if: ${{ !(((github.event.client_payload.event || github.event_name) == 'push' || (github.event.client_payload.event || github.event_name) == 'workflow_dispatch') && (github.event.client_payload.ref || 'refs/heads/main') == 'refs/heads/main') }}
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: A money change's Worker config is one the sandbox deploy takes (limb T, early)
-        if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-3.outcome == 'success')) && ((github.event.client_payload.event || github.event_name) == 'pull_request') }}
+        if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.own.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success')) && ((github.event.client_payload.event || github.event_name) == 'pull_request') }}
         timeout-minutes: 3
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name rehearsal.first-pass.4 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name rehearsal.first-pass.8 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node --single-threaded tooling/ci/assert-sandbox-config-walkable.mjs
           NIKATRU_QUIET_EOF
       - name: Is Dart in play (affected-guards' own selection)
@@ -506,7 +547,7 @@ jobs:
           FP_BASE: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_sha || '') || (github.event.client_payload.event == 'push' && github.event.client_payload.base_sha || '') }}
           FP_PR_HEAD: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.sha || '') }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name rehearsal.first-pass.5 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name rehearsal.first-pass.9 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           if [ -z "${FP_BASE}" ] || [ "${NIKATRU_EVENT_NAME}" = "workflow_dispatch" ]; then FP_BASE="$(git rev-parse --verify HEAD^1)"; fi
           node tooling/scripts/first-pass.mjs --plan --base "${FP_BASE}" ${FP_PR_HEAD:+--pr-head "${FP_PR_HEAD}"}
           NIKATRU_QUIET_EOF
@@ -524,17 +565,17 @@ jobs:
           tree="$(for v in $(compgen -e); do case "$v" in (GIT_*) unset "$v" ;; esac; done && d="$RUNNER_TEMP/nikatru-trusted.$$.$RANDOM" && [ ! -e "$d.git" ] && [ ! -e "$d.index" ] && export GIT_DIR="$d.git" GIT_INDEX_FILE="$d.index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && "$NIKATRU_TRUSTED_GIT" init -q --bare --template= "$GIT_DIR" && "$NIKATRU_TRUSTED_GIT" -C .nikatru-trusted --work-tree=. add -A -f .github/actions && "$NIKATRU_TRUSTED_GIT" write-tree --prefix=.github/actions/)"
           if [ -z "$NIKATRU_TRUSTED_TREE" ] || [ "$tree" != "$NIKATRU_TRUSTED_TREE" ]; then echo "::error::.nikatru-trusted is not the tree checked out from private main ($NIKATRU_TRUSTED_TREE, now $tree): a step of this job edited its copy"; exit 1; fi
       - uses: ./.nikatru-trusted/.github/actions/setup-flutter
-        id: nikatru-setup-6
+        id: nikatru-setup-10
         if: steps.plan.outputs.dart == 'true'
         env:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Activate melos
-        id: nikatru-setup-7
-        if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.nikatru-setup-3.outcome == 'success' && steps.plan.outcome == 'success' && steps.nikatru-setup-6.outcome == 'success')) && (steps.plan.outputs.dart == 'true') }}
+        id: nikatru-setup-11
+        if: ${{ (success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success' && steps.own.outcome == 'success' && steps.nikatru-setup-7.outcome == 'success' && steps.plan.outcome == 'success' && steps.nikatru-setup-10.outcome == 'success')) && (steps.plan.outputs.dart == 'true') }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name rehearsal.first-pass.7 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name rehearsal.first-pass.11 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ops/dart-tools.mjs melos
           NIKATRU_QUIET_EOF
       - name: The first pass (affected guards, secret and workflow scanners, Dart analyze and format)
@@ -545,7 +586,7 @@ jobs:
           FP_KIND: ${{ (github.event.client_payload.event || github.event_name) == 'pull_request' && 'pr' || 'push' }}
           FP_PR_HEAD: ${{ (github.event.client_payload.event == 'pull_request' && github.event.client_payload.sha || '') }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name rehearsal.first-pass.8 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name rehearsal.first-pass.12 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           if [ -z "${FP_BASE}" ] || [ "${NIKATRU_EVENT_NAME}" = "workflow_dispatch" ]; then FP_BASE="$(git rev-parse --verify HEAD^1)"; fi
           node tooling/scripts/first-pass.mjs --ci --base "${FP_BASE}" ${FP_PR_HEAD:+--pr-head "${FP_PR_HEAD}"} --head HEAD --range-kind "${FP_KIND}"
           NIKATRU_QUIET_EOF

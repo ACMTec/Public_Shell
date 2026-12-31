@@ -608,7 +608,7 @@ jobs:
         run: |
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name ops-watch.heartbeats.20 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set +e
-          node tooling/ops/check-digilocker-audit.mjs
+          node tooling/ops/watch-hold.mjs digilocker-audit -- node tooling/ops/check-digilocker-audit.mjs
           code=$?
           set -e
           if [ "$code" -eq 2 ]; then

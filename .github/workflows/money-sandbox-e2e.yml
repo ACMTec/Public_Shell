@@ -327,6 +327,7 @@ jobs:
             tooling/kit
             tooling/store
             tooling/app-yaml
+            tooling/sites
             .github/workflows
             services
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}

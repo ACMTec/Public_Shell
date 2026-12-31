@@ -198,7 +198,7 @@ jobs:
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set +e
-          node tooling/scripts/all-guards.mjs --out "$RUNNER_TEMP/all-guards.json"
+          node tooling/scripts/all-guards.mjs --whose --out "$RUNNER_TEMP/all-guards.json"
           code=$?
           set -e
           echo "exit ${code}"
