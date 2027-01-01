@@ -1080,6 +1080,8 @@ jobs:
           - { is: 'ios, settings', on: ios, os: macos-26, part: settings }
           - { is: 'macos', on: macos, os: macos-26 }
           - { is: 'windows', on: windows, os: windows-2025 }
+          - { is: 'android 34, over', on: android, os: ubuntu-24.04, api: '34', part: over }
+          - { is: 'windows, over', on: windows, os: windows-2025, part: over }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 66
     permissions:
@@ -1096,6 +1098,7 @@ jobs:
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-tags: true
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1 left running (generated)
@@ -1113,6 +1116,7 @@ jobs:
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-tags: true
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1b left running (generated)
@@ -1127,6 +1131,7 @@ jobs:
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          fetch-tags: true
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)

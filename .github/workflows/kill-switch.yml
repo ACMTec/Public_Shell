@@ -65,7 +65,7 @@ on:
         default: false
 
 concurrency:
-  group: kill-switch
+  group: kill-switch-${{ inputs.environment }}-${{ endsWith(inputs.switch, '-rail') && 'rail' || startsWith(inputs.switch, 'paywall-') && 'paywall' || startsWith(inputs.switch, 'ai-') && 'ai' || startsWith(inputs.switch, 'native-') && 'native' || startsWith(inputs.switch, 'iap-') && 'iap' || 'refunds' }}
   cancel-in-progress: false
   queue: max
 
