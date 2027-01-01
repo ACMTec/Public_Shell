@@ -379,6 +379,8 @@ jobs:
     environment: sandbox
     permissions:
       contents: read
+    outputs:
+      paddle_before: ${{ steps.paddle-before.outputs.before }}
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -482,6 +484,14 @@ jobs:
           NIKATRU_REF: ${{ github.event.client_payload.ref || 'refs/heads/main' }}
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
+      - name: Read what Paddle's sandbox currencies and methods are (changes nothing)
+        id: paddle-before
+        if: ${{ inputs.rail != 'razorpay' && inputs.methods != 'uk-checkout-look' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          PADDLE_SANDBOX_API_KEY: ${{ secrets.PADDLE_SANDBOX_API_KEY }}
+        run: node tooling/e2e/money/paddle-currencies.mjs --read
       - name: Open the paywall on the SANDBOX Worker only
         env:
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
@@ -614,6 +624,14 @@ jobs:
         timeout-minutes: 5
         working-directory: _playwright
         run: node node_modules/playwright/cli.js install chromium
+      - name: Switch Paddle's currencies and methods on, in the SANDBOX only
+        if: ${{ matrix.rail == 'paddle' && inputs.methods != 'uk-checkout-look' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          PADDLE_SANDBOX_API_KEY: ${{ secrets.PADDLE_SANDBOX_API_KEY }}
+          PADDLE_SETTINGS_BEFORE: ${{ needs.open-paywall.outputs.paddle_before }}
+        run: node tooling/e2e/money/paddle-currencies.mjs --on
       - name: Pay every drivable method of this part on this rail
         timeout-minutes: 65
         env:
@@ -984,6 +1002,13 @@ jobs:
         env:
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
         run: node tooling/e2e/money/sandbox-paywall.mjs --close --by "$GITHUB_RUN_ID"
+      - name: Put Paddle's sandbox currencies and methods back, and read them back
+        if: ${{ always() && needs.open-paywall.outputs.paddle_before != '' }}
+        timeout-minutes: 3
+        env:
+          PADDLE_SANDBOX_API_KEY: ${{ secrets.PADDLE_SANDBOX_API_KEY }}
+          PADDLE_SETTINGS_BEFORE: ${{ needs.open-paywall.outputs.paddle_before }}
+        run: node tooling/e2e/money/paddle-currencies.mjs --back
 
   nikatru-ran:
     name: Fail this run if it ran nothing (generated)

@@ -886,9 +886,13 @@ jobs:
         run: node tooling/ops/bridge-artifact.mjs upload
 
   producers:
-    name: The pipeline producers' pushes, through the pre-push, on main + the machinery head
+    name: The pipeline producers' pushes (${{ matrix.producers }}), through the pre-push, on main + the machinery head
     needs: [nikatru-pin, plan]
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        producers: [export, lane, 'import,regen']
     timeout-minutes: 104
     permissions:
       contents: read
@@ -1026,17 +1030,20 @@ jobs:
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
       - name: Refuse anything but a 40-hex machinery sha, and name the producers
         env:
+          ONLY: ${{ matrix.producers }}
           MACHINERY: ${{ inputs.machinery_sha }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/canary-producers.mjs --plan --machinery "$MACHINERY"
+          node tooling/ci/canary-producers.mjs --plan --machinery "$MACHINERY" --only "$ONLY"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name machinery-canary.producers.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Join the machinery head's objects to the main checkout, and keep main's judge
         env:
           MACHINERY: ${{ inputs.machinery_sha }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
@@ -1053,16 +1060,20 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name machinery-canary.producers.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Each producer's commit through the pre-push, on main + the machinery head (only GREEN passes this job)
         env:
+          ONLY: ${{ matrix.producers }}
           MACHINERY: ${{ inputs.machinery_sha }}
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node "$RUNNER_TEMP/canary-producers.mjs" --machinery "$MACHINERY" --main "$(cat "$RUNNER_TEMP/main.sha")" --out "$RUNNER_TEMP/producers.json"
+          node "$RUNNER_TEMP/canary-producers.mjs" --machinery "$MACHINERY" --only "$ONLY" --main "$(cat "$RUNNER_TEMP/main.sha")" --out "$RUNNER_TEMP/producers.json"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name machinery-canary.producers.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Put the tree back at main
         if: always()
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'

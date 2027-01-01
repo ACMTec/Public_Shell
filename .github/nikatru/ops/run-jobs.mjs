@@ -193,7 +193,8 @@ export async function collectEveryAttempt(runId, { fetchPage, fetchAttemptPage, 
 // Did a job ask for a Mac, and did it never get one? One home for both words (ruling ci:mac-shortage-not-blocking-1225), here
 // because each reader of a run's jobs already loads this file: mac-shortage.mjs asks them of a lane, a version and a commit's
 // debts, gate-verdict.mjs of main's whole run before a store submit.
-const MAC_LABEL = /^macos-\d+(?:-[a-z0-9]+)*$/;
+// GitHub names a Mac by its system or by its Xcode (xcode-27, tooling/versions.json runner_macos_next).
+const MAC_LABEL = /^(?:macos|xcode)-\d+(?:-[a-z0-9]+)*$/;
 
 /** PURE. Does every label of the job ask for one of GitHub's Macs? No label is no Mac. */
 export const asksForAMac = (job) => Array.isArray(job?.labels) && job.labels.length > 0 && job.labels.every((l) => MAC_LABEL.test(String(l)));

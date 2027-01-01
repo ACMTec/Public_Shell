@@ -2353,24 +2353,9 @@ jobs:
           code=0
           out=$(node extensions/scripts/publish-amo.mjs --repo-root tag-tree --tool "$TOOL" --source-dir release-assets/dist/unpacked-firefox --artifacts-dir release-assets/dist/amo --submit 2>&1) || code=$?
           printf '%s\n' "$out"
-          if [ "$code" -ne 0 ]; then
-            if grep -q '^NOT CONFIRMED: ' <<< "$out"; then
-              echo "::error::NOT CONFIRMED at Firefox Add-ons: read the store's page, send nothing again."
-            else echo "::error::NOT PUBLISHED to Firefox Add-ons: the AMO publisher exited ${code}."; fi
-            exit "$code"
-          fi
-          if ! grep -Eq '^publish-amo: SUBMITTED' <<< "$out"; then
-            echo "::error::NOT PUBLISHED to Firefox Add-ons: the AMO publisher exited 0 without printing SUBMITTED, which is its answer for a channel the register does not arm. The owner asked for this store, so a run that sent nothing is a failure, not a pass."
-            exit 1
-          fi
-          # [10]D-9: the listing was READ BACK from AMO after the sign; never typed at dispatch.
-          listing=$(sed -n 's/^LISTING_URL=//p' <<< "$out" | tail -n 1)
-          if [[ "$listing" != https://addons.mozilla.org/* ]]; then
-            echo "::error::SUBMITTED to Firefox Add-ons, and no https://addons.mozilla.org/ listing URL was read back ('${listing}'). The record below cannot name the listing: record it by hand."
-            exit 1
-          fi
-          echo "listing_url=${listing}" >> "$GITHUB_OUTPUT"
-          echo "published=yes" >> "$GITHUB_OUTPUT"
+          # why: Linux refuses a variable over 128 KiB, and then a version Mozilla has is recorded nowhere. What ended stands last.
+          export AMO_CODE="$code" AMO_SAID="$(tail -n 300 <<< "$out")"
+          bash "$GITHUB_WORKSPACE/tooling/ci/steps/extensions-amo-answer.sh"
       - name: Record the AMO submission in the [10]D-9 ledger
         if: always() && steps.amo.outcome == 'success'
         shell: bash
@@ -2563,6 +2548,7 @@ jobs:
           TOOL: ${{ steps.tag.outputs.id }}
           VERSION: ${{ steps.tag.outputs.version }}
           AMO: ${{ steps.amo.outputs.published }}
+          AMO_END: ${{ steps.amo.outputs.end }}
           CWS: ${{ steps.cws.outputs.published }}
           EDGE: ${{ steps.edge_confirmation.outputs.answer == 'confirmed' && 'yes' || '' }}
           EDGE_HANDED_IN: ${{ steps.edge.outcome }}
@@ -2576,6 +2562,7 @@ jobs:
               published=$((published + 1))
               continue
             fi
+            if [ "$word" = SUBMIT-TO-FIREFOX-AMO ] && [ -n "${AMO_END:-}" ]; then continue; fi
             if [ "$word" = SUBMIT-TO-EDGE-ADDONS ] && [ "${EDGE_HANDED_IN:-}" = success ]; then
               echo "::notice::SENT to ${store}: NOT YET CONFIRMED or refused, the step above says which. Do not dispatch this version again before the store has answered."
               continue
@@ -2588,6 +2575,8 @@ jobs:
             echo "::notice::NOT PUBLISHED to ${store}: ${why}. To publish, dispatch extensions.yml ON the release tag with lane=release, dry_run unchecked and confirm=${word}."
           done
           echo "${published} store(s) published by this run."
+          # Red, and the last line: what Mozilla has and what it has not. Never "to publish, dispatch": that would send the version twice.
+          if [ -n "${AMO_END:-}" ]; then echo "::error::${AMO_END//%/%25}"; exit 1; fi
 
   cws-token-keepalive:
     needs: [nikatru-pin]

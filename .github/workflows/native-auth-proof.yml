@@ -207,7 +207,7 @@ jobs:
       run:
         working-directory: ${{ github.workspace }}
     timeout-minutes: 5
-    environment: store-publish
+    environment: unmerged-code
     permissions:
       contents: read
     steps:

@@ -1201,10 +1201,12 @@ jobs:
       - name: Every setup step of this job succeeded (generated)
         id: nikatru-setup-ok
         run: echo "every setup step before the first check succeeded"
-      - run: |
+      - name: No key and no identity number stands in what we commit
+        timeout-minutes: 2
+        run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node scripts/secret-scan.mjs .
+          node --single-threaded scripts/secret-scan.mjs .
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.secrets-scan.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -2357,13 +2359,14 @@ jobs:
           enableCrossOsArchive: true
 
   gecko:
-    name: gecko · ${{ matrix.tool }}
+    name: gecko · ${{ matrix.tool }} · ${{ matrix.part }}
     needs: [detect, discover, sims]
     if: needs.detect.outputs.affected == 'true' && needs.discover.outputs.count != '0'
     strategy:
       fail-fast: false
       matrix:
         tool: ${{ fromJSON(needs.discover.outputs.tools) }}
+        part: ['1 of 6', '2 of 6', '3 of 6', '4 of 6', '5 of 6', '6 of 6']
     runs-on: ubuntu-24.04
     timeout-minutes: 36
     permissions:
@@ -2545,11 +2548,12 @@ jobs:
         timeout-minutes: 15
         env:
           TOOL: ${{ matrix.tool }}
+          PART: ${{ matrix.part }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node scripts/run-gecko.mjs "${TOOL}"
+          node scripts/run-gecko.mjs "${TOOL}" --part "${PART}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name extensions-ci.gecko.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"

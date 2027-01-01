@@ -124,6 +124,17 @@ jobs:
           rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: "Check out the private history beside it (every branch's commits, root files only) (generated: the private tree)"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ env.NIKATRU_PRIVATE_REPO }}
+          ref: main
+          path: .code-history
+          fetch-depth: 0
+          filter: tree:0
+          sparse-checkout: .github/ISSUE_TEMPLATE
+          ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Verify private main's composite actions are the checked-out tree (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -154,7 +165,7 @@ jobs:
           fi
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Check out the corpus at the pushed sha
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -175,7 +186,7 @@ jobs:
           node tooling/ci/corpus-guards-layout.mjs --code . --corpus .nikatru-corpus --sha "$NIKATRU_CORPUS_SHA" --out "$RUNNER_TEMP/corpus-guards-ws"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Run the corpus's declared ci set
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
@@ -183,7 +194,7 @@ jobs:
           node tooling/ci/corpus-guards-layout.mjs --run spec-ci
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Run the corpus's sweep, its declared exclusions printed
         if: ${{ !cancelled() && steps.layout.outcome == 'success' }}
         run: |
@@ -192,7 +203,7 @@ jobs:
           node tooling/ci/corpus-guards-layout.mjs --run sweep
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install gitleaks (version and digest from tooling/versions.json)
         id: gitleaks
         if: ${{ !cancelled() && steps.layout.outcome == 'success' }}
@@ -204,16 +215,16 @@ jobs:
           node tooling/ci/install-pinned-tool.mjs gitleaks --out "${RUNNER_TEMP}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Secret scan of the corpus tree (self-test first)
         if: ${{ !cancelled() && steps.gitleaks.outcome == 'success' }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/scan-branch-secrets.mjs --corpus "$NIKATRU_CORPUS_DIR" --gitleaks "${RUNNER_TEMP}/gitleaks"
+          node tooling/ci/scan-branch-secrets.mjs --corpus "$NIKATRU_CORPUS_DIR" --gitleaks "${RUNNER_TEMP}/gitleaks" --history .code-history
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name corpus-guards.guards.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true

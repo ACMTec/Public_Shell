@@ -3784,6 +3784,7 @@ jobs:
   auth-mail:
     name: Auth-mail scenario matrix + account journeys (ephemeral identity)
     if: inputs.leg == 'new-user'
+    needs: apps
     runs-on: ubuntu-24.04
     timeout-minutes: 36
     permissions:
@@ -3791,6 +3792,7 @@ jobs:
     env:
       WRANGLER_SEND_METRICS: 'false'
       WORKER_URL: http://127.0.0.1:8787
+      APP_API_URL: https://127.0.0.1:8788
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -3952,26 +3954,14 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.auth-mail.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Start the platform Worker against the ephemeral GoTrue
+      - name: Start the app Worker and the platform Worker against the ephemeral GoTrue
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
-        working-directory: services/platform
+        env:
+          NUJ_APP: ${{ fromJSON(needs.apps.outputs.apps)[0] }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          set -euo pipefail
-          envfile="$(node ../../tooling/e2e/first-sign-in/stack.mjs worker-env)"
-          nohup npx wrangler dev --env sandbox --local --ip 127.0.0.1 --port 8787 \
-            --persist-to "$RUNNER_TEMP/wrangler-state" --env-file "$envfile" \
-            > "$RUNNER_TEMP/wrangler.log" 2>&1 &
-          tries=0
-          while [ "$tries" -lt 90 ]; do
-            if curl -sf --max-time 5 http://127.0.0.1:8787/v1/health > /dev/null; then exit 0; fi
-            tries=$((tries + 1))
-            sleep 1
-          done
-          echo "::error::the Worker did not answer on :8787"
-          tail -60 "$RUNNER_TEMP/wrangler.log"
-          exit 2
+          bash tooling/ci/steps/ephemeral-workers.sh start
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.auth-mail.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -4009,8 +3999,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/e2e/first-sign-in/stack.mjs logs
-          tail -150 "$RUNNER_TEMP/wrangler.log"
+          bash tooling/ci/steps/ephemeral-workers.sh logs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name e2e-leg.auth-mail.10 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
