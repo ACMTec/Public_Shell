@@ -421,6 +421,7 @@ jobs:
           ref: main
           path: .gate-main
           sparse-checkout: |
+            .github
             tooling/app-yaml
             tooling/ci
             tooling/lib

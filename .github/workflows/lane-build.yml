@@ -1502,6 +1502,7 @@ jobs:
       fail-fast: false
       matrix:
         app: ${{ fromJSON(needs.detect.outputs.apps) }}
+        part: [1, 2]
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -1886,6 +1887,7 @@ jobs:
           WEB_ENGINE_APP: ${{ matrix.app }}
           WEB_BUILD_DIR: apps/${{ matrix.app }}/build/web
           WEB_ENGINE_OUT: ${{ runner.temp }}/web-engines
+          WEB_ENGINE_PART: ${{ matrix.part }}/2
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"

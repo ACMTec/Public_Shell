@@ -2354,7 +2354,7 @@ jobs:
           out=$(node extensions/scripts/publish-amo.mjs --repo-root tag-tree --tool "$TOOL" --source-dir release-assets/dist/unpacked-firefox --artifacts-dir release-assets/dist/amo --submit 2>&1) || code=$?
           printf '%s\n' "$out"
           # why: Linux refuses a variable over 128 KiB, and then a version Mozilla has is recorded nowhere. What ended stands last.
-          export AMO_CODE="$code" AMO_SAID="$(tail -n 300 <<< "$out")"
+          export AMO_CODE="$code" AMO_SAID="$(tail -c 100000 <<< "$out")"
           bash "$GITHUB_WORKSPACE/tooling/ci/steps/extensions-amo-answer.sh"
       - name: Record the AMO submission in the [10]D-9 ledger
         if: always() && steps.amo.outcome == 'success'
