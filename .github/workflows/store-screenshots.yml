@@ -46,7 +46,7 @@ on:
         default: false
         type: boolean
       draw_stores:
-        description: "Only with draw: the stores to draw, a comma list of channels (android-play,linux-snap,windows-store). Empty draws every store, which is more than one run may hand over."
+        description: "Only with draw: the stores to draw, a comma list of channels (android-play,linux-snap,windows-store), each with languages if not all (windows-store:en). Only the systems these stores need are started. Empty draws every store, which is more than one run may hand over."
         required: false
         default: ''
         type: string
@@ -65,7 +65,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: store-screenshots-${{ inputs.app }}-${{ inputs.channel == 'macos-appstore' && 'apple' || inputs.channel == 'ios-appstore' && 'apple' || inputs.channel || 'android-play' }}
+  group: store-screenshots-${{ inputs.app }}-${{ inputs.draw && 'draw' || inputs.channel || 'android-play' }}
   cancel-in-progress: false
   queue: max
 
@@ -226,6 +226,7 @@ jobs:
       apps: ${{ steps.app.outputs.apps }}
       matrix: ${{ steps.locales.outputs.matrix }}
       locale_legs: ${{ steps.locales.outputs.locale_legs }}
+      machines: ${{ steps.machines.outputs.machines }}
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -442,6 +443,20 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.gate.8 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: The machines this drawing needs
+        id: machines
+        if: ${{ inputs.draw }}
+        env:
+          APP: ${{ steps.app.outputs.app }}
+          DRAW_STORES: ${{ inputs.draw_stores }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          machines="$(node tooling/store/draw-store-frames.mjs --app "$APP" --channels "$DRAW_STORES" --machines)"
+          echo "$machines" | tee -a "$GITHUB_OUTPUT"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.gate.9 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Seal this job's red detail to this run's one-time key (generated)
         id: nikatru-seal-detail
         if: always()
@@ -636,7 +651,7 @@ jobs:
     if: needs.nikatru-pin.result == 'success' && (needs.nikatru-approve.result == 'success' || (needs.nikatru-approve.result == 'skipped' && !((inputs.private_ref || '') != ''))) && !cancelled() && !failure() && needs.gate.result == 'success' && needs.play-graphics.result == 'success' && ((github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && !inputs.draw && (inputs.channel == '' || inputs.channel == 'android-play'))
     needs: [nikatru-pin, nikatru-approve, gate, play-graphics]
     runs-on: ubuntu-24.04
-    timeout-minutes: 194
+    timeout-minutes: 156
     permissions:
       contents: read
       id-token: write
@@ -652,13 +667,18 @@ jobs:
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
-        timeout-minutes: 20
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: ${{ ((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.private_ref || 'refs/heads/main') == 'refs/heads/main')) && '2147483647' || '0' }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/tooling/i18n/tm/
+          sparse-checkout-cone-mode: false
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1 left running (generated)
@@ -670,13 +690,18 @@ jobs:
       - name: Check out the private tree, second try (generated)
         if: ${{ steps.nikatru-tree-1.outcome == 'failure' }}
         id: nikatru-tree-1b
-        timeout-minutes: 12
+        timeout-minutes: 3
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: ${{ ((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.private_ref || 'refs/heads/main') == 'refs/heads/main')) && '2147483647' || '0' }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/tooling/i18n/tm/
+          sparse-checkout-cone-mode: false
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1b left running (generated)
@@ -687,12 +712,16 @@ jobs:
         run: mkdir -p ~/.ssh && printf 'Host github.com\n  ConnectTimeout 15\n  ServerAliveInterval 10\n' > ~/.ssh/config; pkill -9 -x ssh || true; pkill -9 git || taskkill //F //IM git.exe || true
       - name: Check out the private tree, third try (generated)
         if: ${{ steps.nikatru-tree-1b.outcome == 'failure' }}
-        timeout-minutes: 12
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
-          fetch-depth: ${{ ((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.private_ref || 'refs/heads/main') == 'refs/heads/main')) && '2147483647' || '0' }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/tooling/i18n/tm/
+          sparse-checkout-cone-mode: false
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -716,8 +745,6 @@ jobs:
             fi
           fi
           s="$(git rev-parse HEAD)"
-          case "$NIKATRU_P_EVENT $NIKATRU_P_BASE_REF $NIKATRU_P_REF" in "pull_request main "*) m="$1" ;; push*" refs/heads/main"|workflow_dispatch*" refs/heads/main") m="$s" ;; *) m="" ;; esac
-          [ -z "$m" ] || [ "$(git rev-parse --is-shallow-repository)" = true ] || git rev-parse -q --verify refs/remotes/origin/main >/dev/null || git update-ref refs/remotes/origin/main "$m"
           printf 'NIKATRU_%s\n' "SHA=$s" "HEAD_SHA=${NIKATRU_P_SHA:-$s}" "EVENT_NAME=$NIKATRU_P_EVENT" "REF=$NIKATRU_P_REF" "REF_NAME=${NIKATRU_P_REF#refs/*/}" "BASE_SHA=$NIKATRU_P_BASE_SHA" "BASE_REF=$NIKATRU_P_BASE_REF" "PR=$NIKATRU_P_PR" "PR_CREATED_AT=$NIKATRU_P_PR_CREATED_AT" "DRAFT=$NIKATRU_P_DRAFT" >> "$GITHUB_ENV"
       - name: Check out this shell repository's own step wrapper and reporter (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -976,18 +1003,41 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+      - name: A font for every script, for the comparison
+        if: ${{ !matrix.more_1 }}
+        timeout-minutes: 5
+        env:
+          ATTEMPT_MINUTES: '2'
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          cached_install() {
+            if [ -f "$GITHUB_WORKSPACE/tooling/ops/ci-install-cache.mjs" ]; then
+              node "$GITHUB_WORKSPACE/tooling/ops/ci-install-cache.mjs" run --cache-dir "${DEBS_DIR:-$RUNNER_TEMP/ci-install-debs}" --attempt-minutes "${ATTEMPT_MINUTES:-4}" -- "$@"
+              return
+            fi
+            bound="$(awk -v m="${ATTEMPT_MINUTES:-4}" 'BEGIN { print int(m * 120) + 1 }')"
+            echo "::warning title=Install uncached::this checkout has no tooling/ops/ci-install-cache.mjs (it predates #981): $* runs uncached, bounded at ${bound} s"
+            if [ "$1" = sudo ]; then sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources; timeout -k 15 "$bound" sudo apt-get update; fi
+            timeout -k 15 "$bound" "$@"
+          }
+          cached_install sudo apt-get install -y fonts-noto-core fonts-noto-extra fonts-noto-cjk || echo "::warning title=No fonts for the comparison::this set comes back unmeasured, and drawn-set.mjs prove will say so"
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: How far the drawn pictures are from these
-        if: matrix.dir == ''
+        if: ${{ !matrix.more_1 }}
         timeout-minutes: 7
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node --single-threaded tooling/store/measure-drawn-live.mjs --app "$APP" --channel android-play --out "$RUNNER_TEMP/drawn-against-live" --summary "$GITHUB_STEP_SUMMARY"
+          node --single-threaded tooling/store/measure-drawn-live.mjs --app "$APP" --channel android-play --locales "$LOCALE" --record --out "$RUNNER_TEMP/drawn-against-live" --summary "$GITHUB_STEP_SUMMARY"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.17 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: No string overflowed its box in a captured frame
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
@@ -997,7 +1047,7 @@ jobs:
           node tooling/store/capture-overflow.mjs --channel android-play --locale "$LOCALE" --profile-blind
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.18 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The captured set satisfies the listing-asset guard
         id: listing
         env:
@@ -1008,7 +1058,7 @@ jobs:
           node --single-threaded tooling/ci/assert-listing-assets.mjs --for-submission --channel android-play --locale "$LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.19 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Re-derive every set the register derives from this capture
         id: finish
         env:
@@ -1021,7 +1071,7 @@ jobs:
           echo "paths=$(tr '\n' ' ' < "${RUNNER_TEMP}/finish-capture.txt")" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.20 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every derived set was derived from the files in this tree
         id: first_done
         env:
@@ -1032,7 +1082,7 @@ jobs:
           node tooling/ci/assert-derived-sets.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.21 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Re-derive the site copies of the Play phone frames (tooling/site-shots.json)
         id: site
         env:
@@ -1066,7 +1116,7 @@ jobs:
           echo "paths=$(tr '\n' ' ' < "${RUNNER_TEMP}/site-shots.txt")" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.22 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Every site copy is derived from the frame on disk
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
@@ -1076,7 +1126,7 @@ jobs:
           node tooling/sites/derive-site-shots.mjs --check
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.23 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Install the fleet Playwright (lockfile)
         working-directory: _playwright
         env:
@@ -1087,7 +1137,7 @@ jobs:
           node "$GITHUB_WORKSPACE/tooling/ops/npm-ci-retry.mjs" -- npm ci --ignore-scripts --no-audit --no-fund
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.24 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.25 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Re-render the social cards drawn from a re-captured frame (tooling/sites/nikatru-og-cards.json)
         id: og
         env:
@@ -1101,7 +1151,7 @@ jobs:
           echo "paths=$(tr '\n' ' ' < "${RUNNER_TEMP}/og-cards.txt")" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.25 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.26 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Site integrity — the frames, the site copies and the social cards agree
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
@@ -1115,7 +1165,7 @@ jobs:
           node tooling/ci/check-site-integrity.mjs . $sites
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.26 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.27 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store FAILED-not-a-listing-set-${{ github.run_id }}-${{ matrix.app }}${{ matrix.suffix }} in the bridge's private home (generated)
         if: (failure() || cancelled())
         shell: bash
@@ -1141,7 +1191,7 @@ jobs:
           node --single-threaded tooling/store/measure-frame-ink.mjs "apps/${APP}/store/android-play/${LOCALE_DIR}screenshots" "apps/${APP}/store/android-play/${LOCALE_DIR}screenshots-tablet"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.28 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.29 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store play-screenshots-${{ matrix.app }}${{ matrix.suffix }} in the bridge's private home (generated)
         if: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
         shell: bash
@@ -1225,7 +1275,7 @@ jobs:
           node tooling/store/capture-batch.mjs run --channel android-play --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.32 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.33 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_1 }} for this run's later jobs (generated)
         id: nikatru-stage-2
         if: ${{ !cancelled() && steps.more1.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -1288,7 +1338,7 @@ jobs:
           node tooling/store/capture-batch.mjs run --channel android-play --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.35 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.36 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_2 }} for this run's later jobs (generated)
         id: nikatru-stage-3
         if: ${{ !cancelled() && steps.more2.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -1351,7 +1401,7 @@ jobs:
           node tooling/store/capture-batch.mjs run --channel android-play --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.38 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.39 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_3 }} for this run's later jobs (generated)
         id: nikatru-stage-4
         if: ${{ !cancelled() && steps.more3.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -1414,7 +1464,7 @@ jobs:
           node tooling/store/capture-batch.mjs run --channel android-play --app "$APP" --locale "$MORE_LOCALE"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.41 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.42 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Stage locale-set-${{ matrix.more_4 }} for this run's later jobs (generated)
         id: nikatru-stage-5
         if: ${{ !cancelled() && steps.more4.outcome == 'success' && !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' }}
@@ -1472,7 +1522,7 @@ jobs:
           node tooling/store/capture-batch.mjs report --first "$LOCALE" --first-outcome "$FIRST_OUTCOME" --more "$MORE_LOCALES" --handoff-expected "$HANDOFF_EXPECTED" --first-handoff "$FIRST_HANDOFF" --handoffs "$HANDOFFS"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.44 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.45 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Propose the set for human review (pull request)
         if: ${{ !inputs.dry_run && (github.event.client_payload.ref || inputs.private_ref || 'refs/heads/main') == 'refs/heads/main' && matrix.dir == '' }}
         env:
@@ -1509,7 +1559,7 @@ jobs:
           node tooling/ops/bridge-propose.mjs
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.45 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.46 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Purge the throwaway user
         if: always()
         env:
@@ -1528,7 +1578,7 @@ jobs:
           node tooling/store/capture-account.mjs purge
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.46 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture.47 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Store this job's red detail in the bridge's private home (generated)
         if: always()
         continue-on-error: true
@@ -2106,7 +2156,7 @@ jobs:
       LOCALE_DIR: ${{ matrix.dir }}
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.channel == 'windows-store' && 16 || 5 }}
+      max-parallel: ${{ inputs.channel == 'windows-store' && 16 || 3 }}
       matrix:
         include: ${{ fromJSON(needs.gate.outputs.matrix) }}
     steps:
@@ -2367,14 +2417,14 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.13 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
       - name: How far the drawn pictures are from these
-        if: matrix.dir == ''
+        if: ${{ !matrix.more_1 }}
         timeout-minutes: 7
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node --single-threaded tooling/store/measure-drawn-live.mjs --app "$APP" --channel "$STORE_CHANNEL" --out "$RUNNER_TEMP/drawn-against-live" --summary "$GITHUB_STEP_SUMMARY"
+          node --single-threaded tooling/store/measure-drawn-live.mjs --app "$APP" --channel "$STORE_CHANNEL" --locales "$LOCALE" --record --out "$RUNNER_TEMP/drawn-against-live" --summary "$GITHUB_STEP_SUMMARY"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-desktop-native.14 -- "$NIKATRU_SHELL" --noprofile --norc -eo pipefail "$NIKATRU_QUIET"
@@ -3574,14 +3624,14 @@ jobs:
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.15 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: How far the drawn pictures are from these
-        if: matrix.dir == ''
+        if: ${{ !matrix.more_1 }}
         timeout-minutes: 7
         env:
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node --single-threaded tooling/store/measure-drawn-live.mjs --app "$APP" --channel ios-appstore --out "$RUNNER_TEMP/drawn-against-live" --summary "$GITHUB_STEP_SUMMARY"
+          node --single-threaded tooling/store/measure-drawn-live.mjs --app "$APP" --channel ios-appstore --locales "$LOCALE" --record --out "$RUNNER_TEMP/drawn-against-live" --summary "$GITHUB_STEP_SUMMARY"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name store-screenshots.capture-ios.16 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -4923,71 +4973,23 @@ jobs:
       DRAW_STORES: ${{ inputs.draw_stores }}
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 14
       matrix:
-        include:
-          - runner: ubuntu-24.04
-            system: linux
-            part: 1
-            of: 5
-          - runner: ubuntu-24.04
-            system: linux
-            part: 2
-            of: 5
-          - runner: ubuntu-24.04
-            system: linux
-            part: 3
-            of: 5
-          - runner: ubuntu-24.04
-            system: linux
-            part: 4
-            of: 5
-          - runner: ubuntu-24.04
-            system: linux
-            part: 5
-            of: 5
-          - runner: macos-26
-            system: macos
-            part: 1
-            of: 5
-          - runner: macos-26
-            system: macos
-            part: 2
-            of: 5
-          - runner: macos-26
-            system: macos
-            part: 3
-            of: 5
-          - runner: macos-26
-            system: macos
-            part: 4
-            of: 5
-          - runner: macos-26
-            system: macos
-            part: 5
-            of: 5
-          - runner: windows-2025
-            system: windows
-            part: 1
-            of: 4
-          - runner: windows-2025
-            system: windows
-            part: 2
-            of: 4
-          - runner: windows-2025
-            system: windows
-            part: 3
-            of: 4
-          - runner: windows-2025
-            system: windows
-            part: 4
-            of: 4
+        include: ${{ fromJSON(needs.gate.outputs.machines) }}
     steps:
       - name: Check out the private tree (generated)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/sites/
+            !/extensions/
+            !/content/
+            !/tooling/i18n/tm/
+          sparse-checkout-cone-mode: false
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
         timeout-minutes: 5

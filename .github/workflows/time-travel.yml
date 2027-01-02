@@ -343,7 +343,7 @@ jobs:
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
-          groups="$(node tooling/ci/dart-test-groups.mjs --emit --reads-clock-seam --app-legs 3)"
+          groups="$(node tooling/ci/dart-test-groups.mjs --emit --reads-clock-seam --app-legs 4)"
           echo "groups=${groups}" >> "$GITHUB_OUTPUT"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
@@ -1152,7 +1152,7 @@ jobs:
       max-parallel: 8
       matrix:
         instant: ${{ fromJSON(needs.plan.outputs.instants) }}
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -1163,6 +1163,7 @@ jobs:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
           fetch-depth: ${{ ((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.private_ref || 'refs/heads/main') == 'refs/heads/main')) && '2147483647' || '0' }}
+          filter: ${{ matrix.shard > 2 && 'blob:limit=2m' || '' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1 left running (generated)
@@ -1181,6 +1182,7 @@ jobs:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
           fetch-depth: ${{ ((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.private_ref || 'refs/heads/main') == 'refs/heads/main')) && '2147483647' || '0' }}
+          filter: ${{ matrix.shard > 2 && 'blob:limit=2m' || '' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Stop the git that nikatru-tree-1b left running (generated)
@@ -1197,6 +1199,7 @@ jobs:
           repository: ${{ env.NIKATRU_PRIVATE_REPO }}
           ref: ${{ needs.nikatru-pin.outputs.sha || 'nikatru-pin-did-not-succeed..' }}
           fetch-depth: ${{ ((github.event.client_payload.event == 'pull_request' && github.event.client_payload.base_ref == 'main') || (github.event.client_payload.event == 'push' && github.event.client_payload.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.private_ref || 'refs/heads/main') == 'refs/heads/main')) && '2147483647' || '0' }}
+          filter: ${{ matrix.shard > 2 && 'blob:limit=2m' || '' }}
           ssh-key: ${{ secrets.PRIVATE_DEPLOY_KEY }}
           persist-credentials: false
       - name: Name the private commit (generated)
@@ -1258,6 +1261,16 @@ jobs:
           rm -rf "$RUNNER_TEMP/nikatru-trusted-actions" && mkdir -p "$RUNNER_TEMP/nikatru-trusted-actions" && cp -R .nikatru-trusted/.github "$RUNNER_TEMP/nikatru-trusted-actions/"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "git=$NIKATRU_TRUSTED_GIT" >> "$GITHUB_OUTPUT"
+      - name: Git knows at once what this clone does not hold
+        env:
+          NIKATRU_STEP_LEG: ${{ strategy.job-index }}
+        run: |
+          NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
+          cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
+          find "$(git rev-parse --git-path objects/pack)" -name '*.promisor' -delete
+          NIKATRU_QUIET_EOF
+          NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.tooling.2 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Verify private main's composite actions are the checked-out tree (generated)
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -1289,7 +1302,7 @@ jobs:
           echo "NO_NETWORK_IN_TESTS=$nonet" >> "$GITHUB_ENV"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.tooling.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.tooling.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: This shard's guard suites, from the measured plan
         env:
           SHARD: ${{ matrix.shard }}
@@ -1299,10 +1312,10 @@ jobs:
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/time-travel"
-          node tooling/ci/guard-test-shards.mjs --plan --shards 18 --shard "${SHARD}" --out "$RUNNER_TEMP/time-travel/files.txt" > /dev/null
+          node tooling/ci/guard-test-shards.mjs --plan --shards 24 --shard "${SHARD}" --out "$RUNNER_TEMP/time-travel/files.txt" > /dev/null
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.tooling.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.tooling.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The guards' suites, on another day
         env:
           NIKATRU_TEST_NOW: ${{ matrix.instant }}
@@ -1321,7 +1334,7 @@ jobs:
           exit "${code:-0}"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.tooling.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.tooling.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: The pipeline's suites, on another day
         if: ${{ !cancelled() && matrix.shard == 1 }}
         env:
@@ -1334,7 +1347,7 @@ jobs:
           timeout --kill-after=60 --signal=INT 120 node --import "$SPAWN_CEILING" --import "$TEST_CLOCK" --test-timeout=600000 --test "tooling/content_pipeline/test/*.test.mjs"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.tooling.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.tooling.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
       - name: Seal this job's red detail to this run's one-time key (generated)
         id: nikatru-seal-detail
         if: always()
@@ -1548,7 +1561,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ops/flutter-suite.mjs --apps-share "$GROUP" --shares 3
+          node tooling/ops/flutter-suite.mjs --apps-share "$GROUP" --shares 4
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.dart.7 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -1578,7 +1591,7 @@ jobs:
 
   near-future:
     needs: [nikatru-pin, nikatru-detail-keys]
-    name: The clock-reading guards on the real tree at now+${{ matrix.days }}d
+    name: The clock-reading guards on the real tree at now+${{ matrix.days }}d (part ${{ matrix.part }} of 2)
     if: ${{ ((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.instant == '') && inputs.through == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 76
@@ -1591,6 +1604,7 @@ jobs:
       max-parallel: 8
       matrix:
         days: [1, 2, 7, 30]
+        part: [1, 2]
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -1726,12 +1740,13 @@ jobs:
       - name: Every clock-reading guard, today and at now+${{ matrix.days }}d
         env:
           DAYS: ${{ matrix.days }}
+          PART: ${{ matrix.part }}/2
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NIKATRU_STEP_LEG: ${{ strategy.job-index }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/ci/clock-flip.mjs --days "$DAYS" --forecast-past 7 --keep-token --json "$RUNNER_TEMP/clock-flip.json" --summary "$GITHUB_STEP_SUMMARY"
+          node tooling/ci/clock-flip.mjs --days "$DAYS" --forecast-past 7 --keep-token --part "$PART" --json "$RUNNER_TEMP/clock-flip.json" --summary "$GITHUB_STEP_SUMMARY"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name time-travel.near-future.4 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"

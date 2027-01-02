@@ -2380,6 +2380,24 @@ jobs:
           NIKATRU_EVENT_NAME: ${{ github.event.client_payload.event || github.event_name }}
           NIKATRU_PR: ${{ github.event.client_payload.pr }}
         id: nikatru-step-4
+      - name: Install SpamAssassin, the second judge of a mail without a score
+        timeout-minutes: 3
+        env:
+          ATTEMPT_MINUTES: '1'
+        run: |
+          cached_install() {
+            if [ -f "$GITHUB_WORKSPACE/tooling/ops/ci-install-cache.mjs" ]; then
+              node "$GITHUB_WORKSPACE/tooling/ops/ci-install-cache.mjs" run --cache-dir "${DEBS_DIR:-$RUNNER_TEMP/ci-install-debs}" --attempt-minutes "${ATTEMPT_MINUTES:-4}" -- "$@"
+              return
+            fi
+            bound="$(awk -v m="${ATTEMPT_MINUTES:-4}" 'BEGIN { print int(m * 120) + 1 }')"
+            echo "::warning title=Install uncached::this checkout has no tooling/ops/ci-install-cache.mjs (it predates #981): $* runs uncached, bounded at ${bound} s"
+            if [ "$1" = sudo ]; then sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources; timeout -k 15 "$bound" sudo apt-get update; fi
+            timeout -k 15 "$bound" "$@"
+          }
+          cached_install sudo apt-get install -y --no-install-recommends spamassassin libmail-spf-perl \
+            || echo "::warning title=No second judge::SpamAssassin could not be installed; a mail without testmail's score stays unproven"
+        id: nikatru-step-5
       - name: Send the three mails and read them back from testmail
         id: send
         timeout-minutes: 6
@@ -2396,7 +2414,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node tooling/ops/testmail-arrival.mjs --cleanup --probe-file "$RUNNER_TEMP/testmail-probe"
-        id: nikatru-step-6
+        id: nikatru-step-7
       - name: Write the failed steps' red detail for the hand-off (generated)
         if: failure()
         continue-on-error: true
@@ -2408,10 +2426,12 @@ jobs:
           NIKATRU_STEP_1_NAME: "Keep private main's composite actions out of the branch's tree (generated)"
           NIKATRU_STEP_2: ${{ steps.nikatru-step-4.outcome }}
           NIKATRU_STEP_2_NAME: "Run ./.nikatru-trusted/.github/actions/setup-node"
-          NIKATRU_STEP_3: ${{ steps.send.outcome }}
-          NIKATRU_STEP_3_NAME: "Send the three mails and read them back from testmail"
-          NIKATRU_STEP_4: ${{ steps.nikatru-step-6.outcome }}
-          NIKATRU_STEP_4_NAME: "Delete the throwaway user if the send left one (always, cancel included)"
+          NIKATRU_STEP_3: ${{ steps.nikatru-step-5.outcome }}
+          NIKATRU_STEP_3_NAME: "Install SpamAssassin, the second judge of a mail without a score"
+          NIKATRU_STEP_4: ${{ steps.send.outcome }}
+          NIKATRU_STEP_4_NAME: "Send the three mails and read them back from testmail"
+          NIKATRU_STEP_5: ${{ steps.nikatru-step-7.outcome }}
+          NIKATRU_STEP_5_NAME: "Delete the throwaway user if the send left one (always, cancel included)"
         run: |
           py=python3; python3 -c '' >/dev/null 2>&1 || py=python
           "$py" -I "$GITHUB_WORKSPACE/../.nikatru-shell/report.py" deploy-red
@@ -5471,6 +5491,56 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
           E2E_USER_ID: ${{ steps.who.outputs.user_id }}
+        run: E2E_APP_ID="$APP" E2E_PURGE_SANDBOX_ACCOUNT=1 node tooling/e2e/purge.mjs
+      - name: Provision the partner leg's two throwaway accounts
+        id: partner-who
+        if: ${{ !cancelled() && steps.sandbox-app.outcome == 'success' }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -uo pipefail
+          for who in owner viewer; do
+            out="$RUNNER_TEMP/partner-leg-$who"
+            : > "$out"
+            code=0
+            APP="$APP" GITHUB_OUTPUT="$out" node tooling/e2e/provision_user.mjs || code=$?
+            # why before the failure exit: a user created before a failed mint still reaches the always() purge below.
+            email="$(sed -n 's/^email=//p' "$out" | sed -n 1p)"
+            uid="$(sed -n 's/^user_id=//p' "$out" | sed -n 1p)"
+            if [ -n "$email" ]; then echo "::add-mask::$email"; fi
+            echo "${who}_email=$email" >> "$GITHUB_OUTPUT"
+            echo "${who}_id=$uid" >> "$GITHUB_OUTPUT"
+            if [ "$code" -ne 0 ]; then
+              echo "::error::the partner leg's $who account was not provisioned (exit $code); a created user is still purged"
+              exit 2
+            fi
+          done
+      - name: Partner leg (two accounts on the sandbox, the chosen plan and no other, ended from both sides)
+        if: ${{ !cancelled() && steps.partner-who.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          PARTNER_LEG_OWNER_EMAIL: ${{ steps.partner-who.outputs.owner_email }}
+          PARTNER_LEG_VIEWER_EMAIL: ${{ steps.partner-who.outputs.viewer_email }}
+        run: node tooling/e2e/partner-leg.mjs
+      - name: Purge the partner leg's owner account
+        if: always() && steps.partner-who.outputs.owner_id != ''
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
+          E2E_USER_ID: ${{ steps.partner-who.outputs.owner_id }}
+        run: E2E_APP_ID="$APP" E2E_PURGE_SANDBOX_ACCOUNT=1 node tooling/e2e/purge.mjs
+      - name: Purge the partner leg's viewer account
+        if: always() && steps.partner-who.outputs.viewer_id != ''
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SANDBOX_ADMIN_ROUTE_SECRET: ${{ secrets.SANDBOX_ADMIN_ROUTE_SECRET }}
+          E2E_USER_ID: ${{ steps.partner-who.outputs.viewer_id }}
         run: E2E_APP_ID="$APP" E2E_PURGE_SANDBOX_ACCOUNT=1 node tooling/e2e/purge.mjs
       - name: Restore the sandbox-web-build hand-off from this run (generated)
         id: nikatru-restore-2

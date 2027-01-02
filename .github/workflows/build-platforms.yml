@@ -38,6 +38,11 @@ on:
         default: 'no'
         type: choice
         options: ['no', 'yes']
+      app:
+        description: 'One app id builds that app alone, as its tag will. Empty (default) builds every app of the workspace. Hand dispatch only.'
+        required: false
+        default: ''
+        type: string
       red_drill:
         description: 'A drill: the quiet step of this exact name (e.g. build-platforms.gate.2) goes red after it runs green, so its red detail must reach the private home. Empty: no drill.'
         required: false
@@ -411,16 +416,26 @@ jobs:
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.prepare.5 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           node tooling/ci/assert-release-notes.mjs --tag "$REF_NAME" --ref-type "$REF_TYPE"
           NIKATRU_QUIET_EOF
+      - name: The input app comes with a hand dispatch of a branch only
+        if: inputs.app != '' && ((startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') == 'tag' || inputs.worker_slot != '')
+        run: |
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.prepare.6 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          echo "::error title=The input app::a tag names its own app, and the weekly slot proves every app: the input app is for a hand dispatch of a branch only"
+          exit 1
+          NIKATRU_QUIET_EOF
       - name: The matrix comes from the workspace, never from this file
         id: workspace
         env:
           REF_NAME: ${{ env.NIKATRU_REF_NAME }}
           REF_TYPE: ${{ (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') }}
+          APP_INPUT: ${{ inputs.app }}
         run: |
-          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.prepare.6 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
+          node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name build-platforms.prepare.7 --stdin-script -- "$BASH" -e <<'NIKATRU_QUIET_EOF'
           set -euo pipefail
           if [ "$REF_TYPE" = "tag" ]; then
             apps="$(node tooling/ci/assert-release-lane-generic.mjs --emit-apps --tag "$REF_NAME")"
+          elif [ -n "$APP_INPUT" ]; then
+            apps="$(node tooling/ci/assert-release-lane-generic.mjs --emit-apps --app "$APP_INPUT")"
           else
             apps="$(node tooling/ci/assert-release-lane-generic.mjs --emit-apps)"
           fi
@@ -3933,7 +3948,7 @@ jobs:
     permissions:
       contents: read
     env:
-      APP: subscriptiontracker
+      APP: ${{ inputs.app || 'subscriptiontracker' }}
       ASK: ${{ (github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && (startsWith(github.event.client_payload.ref || 'refs/heads/main', 'refs/tags/') && 'tag' || 'branch') != 'tag' && inputs.worker_slot == '' && 'yes' || 'no' }}
     steps:
       - name: Check out the private tree (generated)

@@ -622,7 +622,7 @@ jobs:
   e2e-android:
     name: Firefox on Android · ${{ matrix.suite.dir }}
     needs: [nikatru-pin, e2e-discover]
-    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && inputs.lane == 'android' && !startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/'))
+    if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && ((!startsWith((github.event.client_payload.ref || 'refs/heads/main'), 'refs/tags/') && (((github.event.client_payload.event || github.event_name) == 'schedule' || inputs.worker_slot != '') || ((github.event.client_payload.event || github.event_name) == 'workflow_dispatch' && contains(fromJSON('["e2e","android"]'), inputs.lane)))) && needs.e2e-discover.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 46
     permissions:
@@ -3156,7 +3156,7 @@ jobs:
 
   extensions-lane-accounting:
     name: The lane that should have run, ran
-    needs: [nikatru-pin, ci, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, pro-door]
+    needs: [nikatru-pin, ci, e2e-suite, e2e-android, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, pro-door]
     if: (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v'))) && (always())
     runs-on: ubuntu-24.04
     timeout-minutes: 16
@@ -3250,6 +3250,7 @@ jobs:
         env:
           CI: ${{ needs.ci.result }}
           E2E: ${{ needs.e2e-suite.result }}
+          ANDROID: ${{ needs.e2e-android.result }}
           BRANDED: ${{ needs.e2e-branded.result }}
           E2E_PARTS: ${{ toJSON(needs.e2e-suite.outputs) }}
           BRANDED_PARTS: ${{ toJSON(needs.e2e-branded.outputs) }}
@@ -3329,7 +3330,7 @@ jobs:
 
   nikatru-collect:
     name: Collect the red detail, without the report secret (generated)
-    needs: [ci, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, pro-door, e2e-discover, e2e-android, extensions-lane-accounting]
+    needs: [ci, e2e-suite, e2e-android, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, pro-door, e2e-discover, extensions-lane-accounting]
     if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
@@ -3358,7 +3359,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          NIKATRU_RESULTS: ci=${{ needs.ci.result }} e2e-suite=${{ needs.e2e-suite.result }} e2e-branded=${{ needs.e2e-branded.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} picture=${{ needs.picture.result }} store-publish=${{ needs.store-publish.result }} cws-token-keepalive=${{ needs.cws-token-keepalive.result }} store-key-keepalive=${{ needs.store-key-keepalive.result }} scheduled-proof-fresh=${{ needs.scheduled-proof-fresh.result }} pro-door=${{ needs.pro-door.result }} e2e-discover=${{ needs.e2e-discover.result }} e2e-android=${{ needs.e2e-android.result }} extensions-lane-accounting=${{ needs.extensions-lane-accounting.result }}
+          NIKATRU_RESULTS: ci=${{ needs.ci.result }} e2e-suite=${{ needs.e2e-suite.result }} e2e-android=${{ needs.e2e-android.result }} e2e-branded=${{ needs.e2e-branded.result }} release=${{ needs.release.result }} attest=${{ needs.attest.result }} picture=${{ needs.picture.result }} store-publish=${{ needs.store-publish.result }} cws-token-keepalive=${{ needs.cws-token-keepalive.result }} store-key-keepalive=${{ needs.store-key-keepalive.result }} scheduled-proof-fresh=${{ needs.scheduled-proof-fresh.result }} pro-door=${{ needs.pro-door.result }} e2e-discover=${{ needs.e2e-discover.result }} extensions-lane-accounting=${{ needs.extensions-lane-accounting.result }}
         run: python3 .github/nikatru/report.py plan .github/nikatru/extensions.json
       - name: Restore hand-off 0 (generated)
         id: slot-0
@@ -4713,7 +4714,7 @@ jobs:
 
   nikatru-report:
     name: Report to the private repository (generated)
-    needs: [ci, e2e-suite, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, pro-door, e2e-discover, e2e-android, extensions-lane-accounting, nikatru-collect]
+    needs: [ci, e2e-suite, e2e-android, e2e-branded, release, attest, picture, store-publish, cws-token-keepalive, store-key-keepalive, scheduled-proof-fresh, pro-door, e2e-discover, extensions-lane-accounting, nikatru-collect]
     if: always() && (github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
     runs-on: ubuntu-24.04
     defaults:
@@ -4746,7 +4747,7 @@ jobs:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_RESULTS: '{"ci": "${{ needs.ci.result }}", "e2e-suite": "${{ needs.e2e-suite.result }}", "e2e-branded": "${{ needs.e2e-branded.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "picture": "${{ needs.picture.result }}", "store-publish": "${{ needs.store-publish.result }}", "cws-token-keepalive": "${{ needs.cws-token-keepalive.result }}", "store-key-keepalive": "${{ needs.store-key-keepalive.result }}", "scheduled-proof-fresh": "${{ needs.scheduled-proof-fresh.result }}", "pro-door": "${{ needs.pro-door.result }}", "e2e-discover": "${{ needs.e2e-discover.result }}", "e2e-android": "${{ needs.e2e-android.result }}", "extensions-lane-accounting": "${{ needs.extensions-lane-accounting.result }}"}'
+          NIKATRU_RESULTS: '{"ci": "${{ needs.ci.result }}", "e2e-suite": "${{ needs.e2e-suite.result }}", "e2e-android": "${{ needs.e2e-android.result }}", "e2e-branded": "${{ needs.e2e-branded.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "picture": "${{ needs.picture.result }}", "store-publish": "${{ needs.store-publish.result }}", "cws-token-keepalive": "${{ needs.cws-token-keepalive.result }}", "store-key-keepalive": "${{ needs.store-key-keepalive.result }}", "scheduled-proof-fresh": "${{ needs.scheduled-proof-fresh.result }}", "pro-door": "${{ needs.pro-door.result }}", "e2e-discover": "${{ needs.e2e-discover.result }}", "extensions-lane-accounting": "${{ needs.extensions-lane-accounting.result }}"}'
         run: /usr/bin/python3 -I .github/nikatru/report.py send .github/nikatru/extensions.json
       - name: Report every lane and the gate without detail, as the step above did not run to its end (generated)
         if: always() && steps.send.outputs.reported != 'true'
@@ -4756,7 +4757,7 @@ jobs:
           NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_RESULTS: '{"ci": "${{ needs.ci.result }}", "e2e-suite": "${{ needs.e2e-suite.result }}", "e2e-branded": "${{ needs.e2e-branded.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "picture": "${{ needs.picture.result }}", "store-publish": "${{ needs.store-publish.result }}", "cws-token-keepalive": "${{ needs.cws-token-keepalive.result }}", "store-key-keepalive": "${{ needs.store-key-keepalive.result }}", "scheduled-proof-fresh": "${{ needs.scheduled-proof-fresh.result }}", "pro-door": "${{ needs.pro-door.result }}", "e2e-discover": "${{ needs.e2e-discover.result }}", "e2e-android": "${{ needs.e2e-android.result }}", "extensions-lane-accounting": "${{ needs.extensions-lane-accounting.result }}"}'
+          NIKATRU_RESULTS: '{"ci": "${{ needs.ci.result }}", "e2e-suite": "${{ needs.e2e-suite.result }}", "e2e-android": "${{ needs.e2e-android.result }}", "e2e-branded": "${{ needs.e2e-branded.result }}", "release": "${{ needs.release.result }}", "attest": "${{ needs.attest.result }}", "picture": "${{ needs.picture.result }}", "store-publish": "${{ needs.store-publish.result }}", "cws-token-keepalive": "${{ needs.cws-token-keepalive.result }}", "store-key-keepalive": "${{ needs.store-key-keepalive.result }}", "scheduled-proof-fresh": "${{ needs.scheduled-proof-fresh.result }}", "pro-door": "${{ needs.pro-door.result }}", "e2e-discover": "${{ needs.e2e-discover.result }}", "extensions-lane-accounting": "${{ needs.extensions-lane-accounting.result }}"}'
         run: /usr/bin/python3 -I .github/nikatru/report.py send .github/nikatru/extensions.json
 
   nikatru-collect-ci:
@@ -5127,6 +5128,191 @@ jobs:
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
           NIKATRU_LANE: e2e-suite
+        run: /usr/bin/python3 -I .github/nikatru/report.py partial .github/nikatru/extensions.json
+
+  nikatru-collect-e2e-android:
+    name: Collect the early red detail of e2e-android, without the report secret (generated)
+    needs: [e2e-android]
+    if: always() && needs.e2e-android.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      detail: ${{ steps.collect.outputs.detail }}
+      detail_2: ${{ steps.collect.outputs.detail_2 }}
+      detail_3: ${{ steps.collect.outputs.detail_3 }}
+      red_logs: ${{ steps.collect.outputs.red_logs }}
+      red_logs_2: ${{ steps.collect.outputs.red_logs_2 }}
+      red_logs_3: ${{ steps.collect.outputs.red_logs_3 }}
+      red_logs_4: ${{ steps.collect.outputs.red_logs_4 }}
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: List the red detail this run handed over (generated)
+        id: plan
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIKATRU_LANE: e2e-android
+          NIKATRU_RESULTS: e2e-android=${{ needs.e2e-android.result }}
+        run: python3 .github/nikatru/report.py plan .github/nikatru/extensions.json
+      - name: Restore hand-off 0 (generated)
+        id: slot-0
+        if: steps.plan.outputs.key_0 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 0 again (generated)
+        if: steps.slot-0.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_0 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 0 (generated)
+        if: steps.plan.outputs.key_0 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 1 (generated)
+        id: slot-1
+        if: steps.plan.outputs.key_1 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_1 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 1 again (generated)
+        if: steps.slot-1.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_1 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 1 (generated)
+        if: steps.plan.outputs.key_1 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 2 (generated)
+        id: slot-2
+        if: steps.plan.outputs.key_2 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_2 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 2 again (generated)
+        if: steps.slot-2.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_2 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 2 (generated)
+        if: steps.plan.outputs.key_2 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Restore hand-off 3 (generated)
+        id: slot-3
+        if: steps.plan.outputs.key_3 != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_3 }}
+          fail-on-cache-miss: true
+      - name: Pause before hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
+        run: sleep 20
+      - name: Restore hand-off 3 again (generated)
+        if: steps.slot-3.outcome == 'failure'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nikatru-detail
+          key: ${{ steps.plan.outputs.key_3 }}
+          fail-on-cache-miss: true
+      - name: File hand-off 3 (generated)
+        if: steps.plan.outputs.key_3 != ''
+        continue-on-error: true
+        env:
+          NIKATRU_KEY: ${{ steps.plan.outputs.key_3 }}
+        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
+      - name: Carry the sealed detail to the report job (generated)
+        id: collect
+        if: always()
+        env:
+          NIKATRU_OVERFLOW: ${{ steps.plan.outputs.overflow }}
+        run: python3 .github/nikatru/report.py collect .github/nikatru/extensions.json
+
+  nikatru-report-e2e-android:
+    name: Early red detail for extensions/e2e-android (generated)
+    needs: [e2e-android, nikatru-collect-e2e-android]
+    if: always() && needs.e2e-android.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out this shell repository only, no private code (generated)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/nikatru
+      - name: Send this lane's red detail now, a comment only (generated)
+        env:
+          BRIDGE_REPORT_SECRET: ${{ secrets.BRIDGE_REPORT_SECRET }}
+          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
+          NIKATRU_DETAIL: ${{ needs.nikatru-collect-e2e-android.outputs.detail }}
+          NIKATRU_DETAIL_2: ${{ needs.nikatru-collect-e2e-android.outputs.detail_2 }}
+          NIKATRU_DETAIL_3: ${{ needs.nikatru-collect-e2e-android.outputs.detail_3 }}
+          NIKATRU_HEAD_SHA: ${{ github.event.client_payload.sha }}
+          NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
+          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
+          NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
+          NIKATRU_LANE: e2e-android
         run: /usr/bin/python3 -I .github/nikatru/report.py partial .github/nikatru/extensions.json
 
   nikatru-collect-e2e-branded:
@@ -6221,191 +6407,6 @@ jobs:
           NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
           NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
           NIKATRU_LANE: e2e-discover
-        run: /usr/bin/python3 -I .github/nikatru/report.py partial .github/nikatru/extensions.json
-
-  nikatru-collect-e2e-android:
-    name: Collect the early red detail of e2e-android, without the report secret (generated)
-    needs: [e2e-android]
-    if: always() && needs.e2e-android.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: ${{ github.workspace }}
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      detail: ${{ steps.collect.outputs.detail }}
-      detail_2: ${{ steps.collect.outputs.detail_2 }}
-      detail_3: ${{ steps.collect.outputs.detail_3 }}
-      red_logs: ${{ steps.collect.outputs.red_logs }}
-      red_logs_2: ${{ steps.collect.outputs.red_logs_2 }}
-      red_logs_3: ${{ steps.collect.outputs.red_logs_3 }}
-      red_logs_4: ${{ steps.collect.outputs.red_logs_4 }}
-    steps:
-      - name: Check out this shell repository only, no private code (generated)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/nikatru
-      - name: List the red detail this run handed over (generated)
-        id: plan
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NIKATRU_LANE: e2e-android
-          NIKATRU_RESULTS: e2e-android=${{ needs.e2e-android.result }}
-        run: python3 .github/nikatru/report.py plan .github/nikatru/extensions.json
-      - name: Restore hand-off 0 (generated)
-        id: slot-0
-        if: steps.plan.outputs.key_0 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_0 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 0 again (generated)
-        if: steps.slot-0.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 0 again (generated)
-        if: steps.slot-0.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_0 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 0 (generated)
-        if: steps.plan.outputs.key_0 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_0 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 1 (generated)
-        id: slot-1
-        if: steps.plan.outputs.key_1 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_1 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 1 again (generated)
-        if: steps.slot-1.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 1 again (generated)
-        if: steps.slot-1.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_1 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 1 (generated)
-        if: steps.plan.outputs.key_1 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_1 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 2 (generated)
-        id: slot-2
-        if: steps.plan.outputs.key_2 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_2 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 2 again (generated)
-        if: steps.slot-2.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 2 again (generated)
-        if: steps.slot-2.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_2 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 2 (generated)
-        if: steps.plan.outputs.key_2 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_2 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Restore hand-off 3 (generated)
-        id: slot-3
-        if: steps.plan.outputs.key_3 != ''
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_3 }}
-          fail-on-cache-miss: true
-      - name: Pause before hand-off 3 again (generated)
-        if: steps.slot-3.outcome == 'failure'
-        run: sleep 20
-      - name: Restore hand-off 3 again (generated)
-        if: steps.slot-3.outcome == 'failure'
-        timeout-minutes: 1
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nikatru-detail
-          key: ${{ steps.plan.outputs.key_3 }}
-          fail-on-cache-miss: true
-      - name: File hand-off 3 (generated)
-        if: steps.plan.outputs.key_3 != ''
-        continue-on-error: true
-        env:
-          NIKATRU_KEY: ${{ steps.plan.outputs.key_3 }}
-        run: python3 .github/nikatru/report.py place "$NIKATRU_KEY"
-      - name: Carry the sealed detail to the report job (generated)
-        id: collect
-        if: always()
-        env:
-          NIKATRU_OVERFLOW: ${{ steps.plan.outputs.overflow }}
-        run: python3 .github/nikatru/report.py collect .github/nikatru/extensions.json
-
-  nikatru-report-e2e-android:
-    name: Early red detail for extensions/e2e-android (generated)
-    needs: [e2e-android, nikatru-collect-e2e-android]
-    if: always() && needs.e2e-android.result == 'failure' && github.event_name == 'repository_dispatch' && (github.event_name != 'repository_dispatch' || (github.event.client_payload.event == 'push' && startsWith(github.event.client_payload.ref, 'refs/tags/fullpagescreenshot-v')))
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: ${{ github.workspace }}
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Check out this shell repository only, no private code (generated)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/nikatru
-      - name: Send this lane's red detail now, a comment only (generated)
-        env:
-          BRIDGE_REPORT_SECRET: ${{ secrets.BRIDGE_REPORT_SECRET }}
-          NIKATRU_DETAIL_KEY: ${{ secrets.NIKATRU_DETAIL_KEY }}
-          NIKATRU_DETAIL: ${{ needs.nikatru-collect-e2e-android.outputs.detail }}
-          NIKATRU_DETAIL_2: ${{ needs.nikatru-collect-e2e-android.outputs.detail_2 }}
-          NIKATRU_DETAIL_3: ${{ needs.nikatru-collect-e2e-android.outputs.detail_3 }}
-          NIKATRU_HEAD_SHA: ${{ github.event.client_payload.sha }}
-          NIKATRU_P_EVENT: ${{ github.event.client_payload.event }}
-          NIKATRU_P_PR: ${{ github.event.client_payload.pr }}
-          NIKATRU_P_REF: ${{ github.event.client_payload.ref }}
-          NIKATRU_LANE: e2e-android
         run: /usr/bin/python3 -I .github/nikatru/report.py partial .github/nikatru/extensions.json
 
   nikatru-collect-parts-0:

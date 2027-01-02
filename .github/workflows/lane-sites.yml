@@ -1316,7 +1316,7 @@ jobs:
           enableCrossOsArchive: true
 
   a11y-scan:
-    name: Accessibility scan (shard ${{ matrix.shard }} of 6)
+    name: Accessibility scan (shard ${{ matrix.shard }} of 11)
     needs: [detect]
     if: needs.detect.outputs.affected == 'true'
     runs-on: ubuntu-24.04
@@ -1325,8 +1325,9 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 11
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -1520,7 +1521,7 @@ jobs:
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/a11y/scan.mjs --shard "${SHARD}"/6 --findings-out "$RUNNER_TEMP/a11y/findings.json"
+          node tooling/a11y/scan.mjs --shard "${SHARD}"/11 --findings-out "$RUNNER_TEMP/a11y/findings.json"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-sites.a11y-scan.6 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
@@ -1581,6 +1582,7 @@ jobs:
     timeout-minutes: 36
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Check out the private tree (generated)
         id: nikatru-tree-1
@@ -1722,174 +1724,43 @@ jobs:
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-sites.a11y-verdict.3 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"
-      - name: Restore the a11y-findings-shard-1 hand-off from this run (generated)
+      - name: List this run's artifacts, to name a single flattened a11y-findings-shard-* hand-off (generated)
+        id: nikatru-names-2
+        timeout-minutes: 6
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tooling/ops/run-artifact-names.mjs --out "$RUNNER_TEMP/nikatru-run-artifacts-legs-2.json"
+      - name: Restore every a11y-findings-shard-* hand-off of this run (generated)
         id: nikatru-restore-2
         timeout-minutes: 6
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: nikatru-handoff-a11y-findings-shard-1
-          path: .nikatru-handoff/sealed
-      - name: Unseal the a11y-findings-shard-1 hand-off (generated)
+          pattern: nikatru-handoff-a11y-findings-shard-*
+          path: .nikatru-handoff/legs-2
+      - name: Unseal and place each a11y-findings-shard-* hand-off (generated)
         id: nikatru-unseal-2
         if: ${{ (success()) && steps.nikatru-restore-2.outcome == 'success' }}
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
           NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
-          NIKATRU_HANDOFF_KEY: nikatru-handoff-a11y-findings-shard-1-${{ github.run_id }}-run
-          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-a11y-findings-shard-1-${{ github.run_id }}-
-        run: node tooling/ci/shell-handoff.mjs unseal
-      - name: Place the a11y-findings-shard-1 hand-off where download-artifact put it (generated)
-        if: ${{ (success()) && steps.nikatru-unseal-2.outcome == 'success' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_TO: ${{ runner.temp }}/a11y-shards/a11y-findings-shard-1
-        run: |
-          mkdir -p "$NIKATRU_TO"
-          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
-          rm -rf .nikatru-handoff/x
-      - name: Restore the a11y-findings-shard-2 hand-off from this run (generated)
-        id: nikatru-restore-3
-        timeout-minutes: 6
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: nikatru-handoff-a11y-findings-shard-2
-          path: .nikatru-handoff/sealed
-      - name: Unseal the a11y-findings-shard-2 hand-off (generated)
-        id: nikatru-unseal-3
-        if: ${{ (success()) && steps.nikatru-restore-3.outcome == 'success' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
-          NIKATRU_HANDOFF_KEY: nikatru-handoff-a11y-findings-shard-2-${{ github.run_id }}-run
-          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-a11y-findings-shard-2-${{ github.run_id }}-
-        run: node tooling/ci/shell-handoff.mjs unseal
-      - name: Place the a11y-findings-shard-2 hand-off where download-artifact put it (generated)
-        if: ${{ (success()) && steps.nikatru-unseal-3.outcome == 'success' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_TO: ${{ runner.temp }}/a11y-shards/a11y-findings-shard-2
-        run: |
-          mkdir -p "$NIKATRU_TO"
-          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
-          rm -rf .nikatru-handoff/x
-      - name: Restore the a11y-findings-shard-3 hand-off from this run (generated)
-        id: nikatru-restore-4
-        timeout-minutes: 6
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: nikatru-handoff-a11y-findings-shard-3
-          path: .nikatru-handoff/sealed
-      - name: Unseal the a11y-findings-shard-3 hand-off (generated)
-        id: nikatru-unseal-4
-        if: ${{ (success()) && steps.nikatru-restore-4.outcome == 'success' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
-          NIKATRU_HANDOFF_KEY: nikatru-handoff-a11y-findings-shard-3-${{ github.run_id }}-run
-          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-a11y-findings-shard-3-${{ github.run_id }}-
-        run: node tooling/ci/shell-handoff.mjs unseal
-      - name: Place the a11y-findings-shard-3 hand-off where download-artifact put it (generated)
-        if: ${{ (success()) && steps.nikatru-unseal-4.outcome == 'success' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_TO: ${{ runner.temp }}/a11y-shards/a11y-findings-shard-3
-        run: |
-          mkdir -p "$NIKATRU_TO"
-          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
-          rm -rf .nikatru-handoff/x
-      - name: Restore the a11y-findings-shard-4 hand-off from this run (generated)
-        id: nikatru-restore-5
-        timeout-minutes: 6
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: nikatru-handoff-a11y-findings-shard-4
-          path: .nikatru-handoff/sealed
-      - name: Unseal the a11y-findings-shard-4 hand-off (generated)
-        id: nikatru-unseal-5
-        if: ${{ (success()) && steps.nikatru-restore-5.outcome == 'success' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
-          NIKATRU_HANDOFF_KEY: nikatru-handoff-a11y-findings-shard-4-${{ github.run_id }}-run
-          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-a11y-findings-shard-4-${{ github.run_id }}-
-        run: node tooling/ci/shell-handoff.mjs unseal
-      - name: Place the a11y-findings-shard-4 hand-off where download-artifact put it (generated)
-        if: ${{ (success()) && steps.nikatru-unseal-5.outcome == 'success' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_TO: ${{ runner.temp }}/a11y-shards/a11y-findings-shard-4
-        run: |
-          mkdir -p "$NIKATRU_TO"
-          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
-          rm -rf .nikatru-handoff/x
-      - name: Restore the a11y-findings-shard-5 hand-off from this run (generated)
-        id: nikatru-restore-6
-        timeout-minutes: 6
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: nikatru-handoff-a11y-findings-shard-5
-          path: .nikatru-handoff/sealed
-      - name: Unseal the a11y-findings-shard-5 hand-off (generated)
-        id: nikatru-unseal-6
-        if: ${{ (success()) && steps.nikatru-restore-6.outcome == 'success' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
-          NIKATRU_HANDOFF_KEY: nikatru-handoff-a11y-findings-shard-5-${{ github.run_id }}-run
-          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-a11y-findings-shard-5-${{ github.run_id }}-
-        run: node tooling/ci/shell-handoff.mjs unseal
-      - name: Place the a11y-findings-shard-5 hand-off where download-artifact put it (generated)
-        if: ${{ (success()) && steps.nikatru-unseal-6.outcome == 'success' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_TO: ${{ runner.temp }}/a11y-shards/a11y-findings-shard-5
-        run: |
-          mkdir -p "$NIKATRU_TO"
-          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
-          rm -rf .nikatru-handoff/x
-      - name: Restore the a11y-findings-shard-6 hand-off from this run (generated)
-        id: nikatru-restore-7
-        timeout-minutes: 6
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: nikatru-handoff-a11y-findings-shard-6
-          path: .nikatru-handoff/sealed
-      - name: Unseal the a11y-findings-shard-6 hand-off (generated)
-        id: nikatru-unseal-7
-        if: ${{ (success()) && steps.nikatru-restore-7.outcome == 'success' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_HANDOFF_KEY_FILE: ${{ github.workspace }}/../.nikatru-shell/handoff.key
-          NIKATRU_HANDOFF_KEY: nikatru-handoff-a11y-findings-shard-6-${{ github.run_id }}-run
-          NIKATRU_HANDOFF_PREFIX: nikatru-handoff-a11y-findings-shard-6-${{ github.run_id }}-
-        run: node tooling/ci/shell-handoff.mjs unseal
-      - name: Place the a11y-findings-shard-6 hand-off where download-artifact put it (generated)
-        if: ${{ (success()) && steps.nikatru-unseal-7.outcome == 'success' }}
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          NIKATRU_TO: ${{ runner.temp }}/a11y-shards/a11y-findings-shard-6
-        run: |
-          mkdir -p "$NIKATRU_TO"
-          cp -a .nikatru-handoff/x/. "$NIKATRU_TO/"
-          rm -rf .nikatru-handoff/x
+          NIKATRU_HANDOFF_LEGS: .nikatru-handoff/legs-2
+          NIKATRU_HANDOFF_LEG: '^a11y-findings-shard-[A-Za-z0-9._-]+$'
+          NIKATRU_HANDOFF_RUN: ${{ github.run_id }}
+          NIKATRU_TO: ${{ runner.temp }}/a11y-shards
+          NIKATRU_HANDOFF_FLAT: 'false'
+          NIKATRU_RUN_NAMES: ${{ runner.temp }}/nikatru-run-artifacts-legs-2.json
+        run: node tooling/ci/shell-handoff.mjs unseal-legs
       - name: Every indexable page passes the accessibility scan, or its gap is registered
         if: ${{ success() || (!cancelled() && (github.event.client_payload.event == 'pull_request' && startsWith(github.event.client_payload.ref, 'refs/heads/rehearsal/')) && steps.nikatru-setup-ok.outcome == 'success') }}
         run: |
           NIKATRU_QUIET="$(mktemp "${RUNNER_TEMP:-/tmp}/nikatru-step.XXXXXX")"
           cat > "$NIKATRU_QUIET" <<'NIKATRU_QUIET_EOF'
-          node tooling/a11y/scan.mjs --merge --shards 6 --dir "${RUNNER_TEMP}/a11y-shards"
+          node tooling/a11y/scan.mjs --merge --shards 11 --dir "${RUNNER_TEMP}/a11y-shards"
           NIKATRU_QUIET_EOF
           NIKATRU_SHELL="${BASH:-bash}"; if command -v cygpath >/dev/null 2>&1; then NIKATRU_SHELL="$(cygpath -w "$NIKATRU_SHELL")"; fi
           node "$GITHUB_WORKSPACE/../.nikatru-shell/quiet-step.mjs" --name lane-sites.a11y-verdict.5 -- "$NIKATRU_SHELL" -e "$NIKATRU_QUIET"

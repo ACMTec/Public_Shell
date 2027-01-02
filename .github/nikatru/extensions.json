@@ -49,6 +49,13 @@
       ]
     },
     {
+      "job": "e2e-android",
+      "context": "extensions/e2e-android",
+      "members": [
+        "extensions.e2e-android."
+      ]
+    },
+    {
       "job": "e2e-branded",
       "context": "extensions/e2e-branded",
       "members": [
@@ -116,13 +123,6 @@
       "context": "extensions/e2e-discover",
       "members": [
         "extensions.e2e-discover."
-      ]
-    },
-    {
-      "job": "e2e-android",
-      "context": "extensions/e2e-android",
-      "members": [
-        "extensions.e2e-android."
       ]
     }
   ],
